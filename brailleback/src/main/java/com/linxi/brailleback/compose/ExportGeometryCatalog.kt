@@ -35,12 +35,18 @@ internal object ExportGeometryCatalog {
     /** 可用的方数下限：再低就不是一行盲文了，按设备方数排也不成立。 */
     const val MIN_FOLLOW_CELLS = 8
 
-    /** 可用的方数上限：常见点显器 12–80 方，超出视为驱动误报。 */
-    const val MAX_FOLLOW_CELLS = 80
-
-    /** 设备上报的方数是否可用；未连接（null）、0、负数、超上限都视为不可用。 */
+    /**
+     * 设备上报的方数是否可用，以及实际该按多少方排。
+     *
+     * 下限不接受（低于 8 方不是一行盲文）；**上限不是拒绝而是钳制**：
+     * 中文盲文每行最宽 40 方（[PageGeometry.MAX_COLUMNS]），80 方设备不是
+     * 不能用，只是排在左 40 格。原先「超过 80 直接判为误报丢弃」会让这类
+     * 设备悄悄回落到上次的固定版面（可能是 20 方），比钳制更离谱。
+     */
     fun followCells(reportedCells: Int?): Int? =
-        reportedCells?.takeIf { it in MIN_FOLLOW_CELLS..MAX_FOLLOW_CELLS }
+        reportedCells
+            ?.takeIf { it >= MIN_FOLLOW_CELLS }
+            ?.coerceAtMost(PageGeometry.MAX_COLUMNS)
 
     /**
      * 版面菜单项：能跟随时第一项是 [GeometryChoice.FollowDisplay]，

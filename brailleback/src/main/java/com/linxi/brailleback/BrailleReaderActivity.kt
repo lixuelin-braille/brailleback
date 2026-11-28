@@ -463,19 +463,20 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             // 仅对明显异常的值兜底：0 表示尚未就绪，过大则是驱动误报，
             // 若照单全收会让「一屏」变成整本书、步进失控。
             val cells = mDisplay?.displayProperties?.numTextCells ?: 0
-            mDisplayCells = when {
-                cells <= 0 -> {
+            val resolved = DisplayCellPolicy.resolve(cells, DEFAULT_CELLS)
+            mDisplayCells = resolved.cells
+            when (resolved.reason) {
+                DisplayCellPolicy.Reason.NOT_REPORTED ->
                     Log.w(LOG_TAG, "点显器方数未上报($cells)，暂用默认 $DEFAULT_CELLS")
-                    DEFAULT_CELLS
-                }
-                cells > MAX_DISPLAY_CELLS -> {
+                DisplayCellPolicy.Reason.IMPLAUSIBLE ->
                     Log.w(LOG_TAG, "点显器方数上报异常($cells)，回退默认 $DEFAULT_CELLS")
-                    DEFAULT_CELLS
-                }
-                else -> cells
+                DisplayCellPolicy.Reason.CLAMPED ->
+                    Log.i(LOG_TAG, "点显器方数 $cells 超过每行规范上限" +
+                        " ${PageGeometry.MAX_COLUMNS}，按 ${resolved.cells} 方排版")
+                DisplayCellPolicy.Reason.DEVICE -> Unit
             }
             // 只有驱动真正上报的有效方数才留给导出排版（兜底出来的默认值不算设备方数）。
-            mReportedCells = cells.takeIf { it in 1..MAX_DISPLAY_CELLS }
+            mReportedCells = DisplayCellPolicy.reportedForExport(cells)
         } else {
             mReportedCells = null
             // 独占标记不在这里清。onResume 会先灌一次 NOT_CONNECTED 做初始化，
@@ -827,8 +828,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
          * 点显器方数上限，仅用于兜住驱动误报。
          * 常见单行点显器为 12–80 方，多行显示器最多数百方；
          * 超过此值基本可判定为上报异常（照单全收会让「一屏」变成整本书）。
+         *
+         * 注意这不是排版上限：每行最多 [PageGeometry.MAX_COLUMNS] 方，
+         * 真实但超宽的设备由 [DisplayCellPolicy] 钳制，两者不要混。
          */
-        internal const val MAX_DISPLAY_CELLS = 4096
+        internal const val MAX_DISPLAY_CELLS = DisplayCellPolicy.MAX_REPORTED_CELLS
         /**
          * 低于此值视为布局未完成或极端小屏，不据此重排。
          * 横屏时分屏只剩几行可显示，一页 3 行会把页码撑到一两万页，
@@ -861,7 +865,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         /** 导出折行是否按词断（空方处断行）；默认开启。 */
         internal const val KEY_EXPORT_WORD_WRAP = "export_word_wrap"
         internal const val EXPORT_MIN_COLUMNS = 20
-        internal const val EXPORT_MAX_COLUMNS = 40
+        /** 导出自定义方数上限，与规范上限同源（每行不超过 40 方）。 */
+        internal const val EXPORT_MAX_COLUMNS = PageGeometry.MAX_COLUMNS
         internal const val EXPORT_MIN_LINES = 20
         internal const val EXPORT_MAX_LINES = 28
         internal const val KEY_READER_FONT_SP = "reader_font_sp"

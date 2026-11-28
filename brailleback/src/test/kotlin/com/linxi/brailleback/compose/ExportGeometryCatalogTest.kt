@@ -6,6 +6,7 @@ package com.linxi.brailleback.compose
 
 import com.linxi.brailleback.PageGeometry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 导出排版目录的纯逻辑单测：设备方数可用性、菜单项顺序、跟随后的实际版面。 */
@@ -42,16 +43,28 @@ class ExportGeometryCatalogTest {
     }
 
     @Test
-    fun reportedCellsOutOfRangeIsIgnored() {
+    fun reportedCellsBelowMinimumIsRejected() {
         assertEquals(null, ExportGeometryCatalog.followCells(null))
         assertEquals(null, ExportGeometryCatalog.followCells(0))
         assertEquals(null, ExportGeometryCatalog.followCells(-8))
         assertEquals(null, ExportGeometryCatalog.followCells(7))
         assertEquals(8, ExportGeometryCatalog.followCells(8))
+    }
+
+    @Test
+    fun reportedCellsAboveStandardMaximumIsClampedNotRejected() {
+        // 中文盲文一行最宽 40 方。80 方的专业机不是不可用，是排在左 40 格；
+        // 若按「超上限即丢弃」处理，这类设备会悄悄回落到上次的固定版面。
         assertEquals(40, ExportGeometryCatalog.followCells(40))
-        assertEquals(80, ExportGeometryCatalog.followCells(80))
-        assertEquals(null, ExportGeometryCatalog.followCells(81))
-        assertEquals(null, ExportGeometryCatalog.followCells(4096))
+        assertEquals(40, ExportGeometryCatalog.followCells(80))
+        assertEquals(40, ExportGeometryCatalog.followCells(4096))
+    }
+
+    @Test
+    fun presetsAndDefaultNeverExceedStandardMaximum() {
+        assertTrue(PageGeometry.PRESET_COLUMNS.all { it <= PageGeometry.MAX_COLUMNS })
+        assertTrue(PageGeometry.Default.columns <= PageGeometry.MAX_COLUMNS)
+        assertEquals(40, PageGeometry.MAX_COLUMNS)
     }
 
     @Test
@@ -66,7 +79,8 @@ class ExportGeometryCatalogTest {
         val stored = PageGeometry(30, 28)
         assertEquals(stored, ExportGeometryCatalog.resolve(stored, true, null))
         assertEquals(stored, ExportGeometryCatalog.resolve(stored, true, 0))
-        assertEquals(stored, ExportGeometryCatalog.resolve(stored, true, 500))
+        // 多行显示器上报数百方：不回落，按每行 40 方排（行数沿用存档）
+        assertEquals(PageGeometry(40, 28), ExportGeometryCatalog.resolve(stored, true, 500))
         // 关掉跟随：即使连着 32 方设备也用固定版面
         assertEquals(stored, ExportGeometryCatalog.resolve(stored, false, 32))
     }
