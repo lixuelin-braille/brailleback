@@ -167,7 +167,7 @@
             </intent-filter>
         </service>
 
-        <!-- 主屏容器：底部导航（书籍阅读管理 / 设置）。桌面入口 + 无障碍服务设置入口。 -->
+        <!-- 主屏容器：底部导航（书籍阅读管理 / 设置 / 工具）。桌面入口 + 无障碍服务设置入口。 -->
         <activity
             android:name=".HomeContainerActivity"
             android:label="@string/brailleback_setup_title"
@@ -329,8 +329,8 @@
         android:theme="@style/BraillebackSettingsTheme"
         android:exported="false" />
         <!-- 触觉图导出（实验功能）：由主屏「工具」Tab 进入，不再单独占一个桌面图标。
-             实验开关 TactileExperiment 的门控已由「用户显式把它放进工具箱」放行，
-             故此处不再挂 LAUNCHER。 -->
+             实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，从未接进入口），
+             工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。 -->
         <activity
             android:name=".tactile.TactileExportActivity"
             android:label="@string/tactile_export_title"

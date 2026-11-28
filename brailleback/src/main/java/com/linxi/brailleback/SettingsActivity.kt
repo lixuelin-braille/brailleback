@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 兼容别名：主屏已迁移到 [HomeContainerActivity]（底部导航：书籍阅读管理 / 设置）。
+ * 兼容别名：主屏已迁移到 [HomeContainerActivity]（底部导航：书籍阅读管理 / 设置 / 工具）。
  *
  * 本类必须保留的原因：
  * - BrailleDisplayComposeActivity 仍监听 [INTENT_REFRESH_DISPLAY] 广播常量；
