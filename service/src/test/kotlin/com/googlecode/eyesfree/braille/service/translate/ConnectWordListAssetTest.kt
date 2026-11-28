@@ -65,6 +65,9 @@ class ConnectWordListAssetTest {
         assertLinked("一丘之貉")
         assertLinked("求之不得")
         assertLinked("无动于衷")
+        // 旧 SPLIT4 照抄国标 12.2.3 的示例，把这条成语按 2+2 拆开；
+        // 成语一律整体连写，示例本身是错例（见 docs/149）。
+        assertLinked("风声鹤唳")
     }
 
     @Test
