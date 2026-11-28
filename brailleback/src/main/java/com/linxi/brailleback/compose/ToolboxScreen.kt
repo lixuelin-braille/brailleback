@@ -29,9 +29,9 @@ import com.linxi.brailleback.R
  * 这是读屏用户最常用的顺序（先把手头的图摸一遍，再处理公式，最后才导出打印），
  * 不要按字母或笔画重排。标题复用既有功能页的标题文案，不另起一套叫法。
  *
- * 三条都无条件列出，没有任何门控：触觉图导出在代码里还挂着 TactileExperiment
- * 实验开关（默认关），但用户 2026-11-28 明确要求把它收进工具箱，这本身就等于
- * 「显式打开」。读屏用户看不到界面上的 beta 标记，所以实验性质写进摘要文案里。
+ * 三条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
+ * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
+ * 读屏用户看不到界面上的 beta 标记，所以这件事只能靠文案说清。
  */
 internal enum class ToolboxTool(
     val titleRes: Int,
@@ -52,6 +52,10 @@ internal enum class ToolboxTool(
  *
  * [title] 与 [openHint] 由宿主解析后传入；行的标题/摘要按 [ToolboxTool] 里的资源
  * 键就地取，避免把六条文案逐条穿过参数列表。
+ *
+ * [openHint] 会原样传给 `clickable(onClickLabel = ...)`，那是「动作名」而不是
+ * 「操作说明」——TalkBack 自己会补「双击」，所以值必须是纯动词（「进入」/「Open」），
+ * 写成「双击进入」会被念成「双击 双击进入」。
  */
 @Composable
 internal fun ToolboxScreen(
