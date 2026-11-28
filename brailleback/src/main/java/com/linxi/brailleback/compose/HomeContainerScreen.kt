@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,8 +48,15 @@ internal fun HomeContainerScreen(
     unselectedLabel: String,
     onSettingsOpen: (String) -> Unit,
     onTabSelected: (HomeTab) -> Unit,
+    /** 外部「用其他应用打开」要求落到指定 Tab；只在值变化时跟随一次。 */
+    requestedTab: HomeTab? = null,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+
+    // 外部打开时源文件已经进了书架，落点必须是阅读 Tab；之后怎么切仍由用户决定。
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) selectedTab = requestedTab
+    }
 
     Scaffold(
         bottomBar = {

@@ -149,6 +149,9 @@
     <string name="braille_reader_restored">Back to page %1$d of %2$d.</string>
     <string name="braille_reader_table_mismatch">The current braille table (%1$s) may not support this book\'s language. Pick a Chinese braille table in Settings for proper output.</string>
     <string name="braille_reader_unsupported_format">.%1$s is not supported. Please open a braille file (.bdo, .bdoc, .brf, .brl), plain text (.txt), EPUB, HTML, Markdown or Word (.docx)</string>
+    <string name="open_with_unnamed">Untitled</string>
+    <string name="open_with_no_file">No readable file came with that request</string>
+    <string name="open_with_failed">Could not hand the file to the reader: %1$s</string>
     <string name="braille_reader_page">Page %1$d / %2$d</string>
     <string name="braille_reader_page_cells">Page %1$d / %2$d · %3$d cells</string>
     <string name="braille_reader_loaded">Loaded, %1$d pages</string>
