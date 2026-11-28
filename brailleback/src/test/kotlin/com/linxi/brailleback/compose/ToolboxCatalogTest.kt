@@ -15,7 +15,9 @@
 package com.linxi.brailleback.compose
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ToolboxCatalogTest {
 
@@ -52,5 +54,28 @@ class ToolboxCatalogTest {
         // 越界（旧版本多存了一位、或存量脏数据）一律回落默认，不抛异常。
         assertEquals(HomeTab.DEFAULT, HomeTab.fromOrdinal(3))
         assertEquals(HomeTab.DEFAULT, HomeTab.fromOrdinal(-1))
+    }
+
+    @Test
+    fun `工具列表不对实验开关做门控`() {
+        // 用户 2026-11-28 明确要求把「触觉图导出」（代码里仍挂着 TactileExperiment
+        // 实验开关、默认关）收进工具箱，所以列表必须无条件铺出三条：
+        // 一旦有人补一道 isEnabled() 判断，用户会突然少一行而读屏不会给任何解释。
+        val screen = listOf(
+            File("brailleback/src/main/java/com/linxi/brailleback/compose/ToolboxScreen.kt"),
+            File("../brailleback/src/main/java/com/linxi/brailleback/compose/ToolboxScreen.kt"),
+            File("../../brailleback/src/main/java/com/linxi/brailleback/compose/ToolboxScreen.kt"),
+        ).firstOrNull { it.isFile } ?: error("找不到 ToolboxScreen.kt")
+
+        val source = screen.readText()
+        assertEquals(
+            "工具 Tab 不得按实验开关过滤行",
+            false,
+            source.contains("isEnabled("),
+        )
+        assertTrue(
+            "三条工具必须整体铺出",
+            source.contains("ToolboxTool.entries.forEach"),
+        )
     }
 }

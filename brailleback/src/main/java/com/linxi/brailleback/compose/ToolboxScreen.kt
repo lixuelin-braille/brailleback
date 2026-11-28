@@ -28,6 +28,10 @@ import com.linxi.brailleback.R
  * 枚举顺序 = 列表顺序，固定为「图片转点显 → 数学公式转盲文 → 触觉图导出」：
  * 这是读屏用户最常用的顺序（先把手头的图摸一遍，再处理公式，最后才导出打印），
  * 不要按字母或笔画重排。标题复用既有功能页的标题文案，不另起一套叫法。
+ *
+ * 三条都无条件列出，没有任何门控：触觉图导出在代码里还挂着 TactileExperiment
+ * 实验开关（默认关），但用户 2026-11-28 明确要求把它收进工具箱，这本身就等于
+ * 「显式打开」。读屏用户看不到界面上的 beta 标记，所以实验性质写进摘要文案里。
  */
 internal enum class ToolboxTool(
     val titleRes: Int,
@@ -40,6 +44,7 @@ internal enum class ToolboxTool(
     MATH(R.string.math_title, R.string.toolbox_math_summary),
 
     /** 触觉图导出。 */
+    // 实验功能：用户 2026-11-28 明确要求收进工具箱，故不读 TactileExperiment 开关。
     EXPORT(R.string.tactile_export_title, R.string.toolbox_export_summary),
 }
 

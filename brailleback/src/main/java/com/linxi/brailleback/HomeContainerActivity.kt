@@ -300,22 +300,6 @@ class HomeContainerActivity : AppCompatActivity(),
             getString(R.string.home_tab_switched_announce, getString(tab.titleRes)))
     }
 
-    /**
-     * 工具 Tab 里选中一个工具：直接进它自己的页面。
-     *
-     * 三个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
-     * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
-     */
-    private fun openTool(tool: ToolboxTool) {
-        val target = when (tool) {
-            ToolboxTool.STRIP -> TactileStripActivity::class.java
-            ToolboxTool.MATH -> MathBrailleActivity::class.java
-            ToolboxTool.EXPORT -> TactileExportActivity::class.java
-        }
-        Log.d(TAG, "open tool: ${tool.name} -> ${target.simpleName}")
-        startActivity(Intent(this, target))
-    }
-
     private fun openBrailleKeyboardSettings() {
         if (BrailleBackService.getActiveInstance() == null) {
             Toast.makeText(
@@ -330,6 +314,28 @@ class HomeContainerActivity : AppCompatActivity(),
                 )
             )
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 工具箱入口
+    // ------------------------------------------------------------------
+
+    /**
+     * 工具 Tab 里选中一个工具：直接进它自己的页面。
+     *
+     * 三个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
+     * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
+     * 触觉图导出虽然还挂着 TactileExperiment 实验开关，但用户已明确要求收进
+     * 工具箱，故这里也不做门控。
+     */
+    private fun openTool(tool: ToolboxTool) {
+        val target = when (tool) {
+            ToolboxTool.STRIP -> TactileStripActivity::class.java
+            ToolboxTool.MATH -> MathBrailleActivity::class.java
+            ToolboxTool.EXPORT -> TactileExportActivity::class.java
+        }
+        Log.d(TAG, "open tool: ${tool.name} -> ${target.simpleName}")
+        startActivity(Intent(this, target))
     }
 
     // ------------------------------------------------------------------
