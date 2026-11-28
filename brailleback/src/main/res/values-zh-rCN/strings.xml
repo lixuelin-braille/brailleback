@@ -57,6 +57,12 @@
     <string name="bookshelf_title">"书架"</string>
     <string name="home_tab_reading_title">书籍阅读管理</string>
     <string name="home_tab_settings_title">设置</string>
+    <string name="home_tab_toolbox_title">工具</string>
+    <string name="toolbox_title">工具箱</string>
+    <string name="toolbox_open_hint">双击进入</string>
+    <string name="toolbox_strip_summary">把图片分页送到盲文点显器上摸</string>
+    <string name="toolbox_math_summary">把数学公式转成盲文点位</string>
+    <string name="toolbox_export_summary">把图片做成可打印的触觉图（实验功能）</string>
     <string name="home_tab_switched_announce">已切换到%1$s</string>
 
 
