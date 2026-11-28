@@ -26,6 +26,42 @@ object HeadingLayout {
      */
     const val MIN_PAD_CELLS = 4
 
+    /**
+     * 按层级排版：三级及以前居中，三级以下（[HeadingRules.FIRST_INDENT_LEVEL] 起）
+     * 抬头 2 方、不居中（GB/T 44725-2024 4.5.1「三级以下标题抬头排」）。
+     *
+     * @param level 标题层级，0 表示"是标题但定不出级"，按居中处理
+     */
+    fun layout(translation: TranslationResult, displayWidth: Int, level: Int): TranslationResult =
+        if (level >= HeadingRules.FIRST_INDENT_LEVEL) {
+            indent(translation, displayWidth)
+        } else {
+            center(translation, displayWidth)
+        }
+
+    /**
+     * 三级以下标题抬头：[cells] 方（默认与正文抬头同为 2 方）。
+     *
+     * 国标对三级以下只要求"抬头排（即另起一段，空 2 方）"，与正文段首同档是
+     * 标准的原意——层级线索来自「（一）」「1.」这类编号本身，不靠空方拉开。
+     *
+     * 抬头后若超过显示宽度，说明这个标题本来就放不下，保持原样交给
+     * [WrapStrategy] 折行，不要为了缩进而挤掉内容。
+     */
+    fun indent(
+        translation: TranslationResult,
+        displayWidth: Int,
+        cells: Int = ParagraphIndent.INDENT_CELLS,
+    ): TranslationResult {
+        if (displayWidth <= 0 || cells <= 0) {
+            return translation
+        }
+        if (translation.cells.isEmpty() || translation.cells.size + cells > displayWidth) {
+            return translation
+        }
+        return shiftRight(translation, cells)
+    }
+
     fun center(translation: TranslationResult, displayWidth: Int): TranslationResult {
         if (displayWidth <= 0) {
             return translation
@@ -48,7 +84,21 @@ object HeadingLayout {
         if (pad < MIN_PAD_CELLS) {
             return translation
         }
+        return shiftRight(translation, pad)
+    }
 
+    /**
+     * 在左侧插入 [pad] 个空白方，并把三张映射表一起右移。
+     *
+     * 映射必须同步：`textToBraillePositions` 整体加 pad，`brailleToTextPositions`
+     * 前面补 0（空白方没有对应的原文字符），光标位置也加 pad。漏掉任何一张，
+     * 折行时的避头尾判定与光标定位都会错位。
+     */
+    private fun shiftRight(translation: TranslationResult, pad: Int): TranslationResult {
+        if (pad <= 0) {
+            return translation
+        }
+        val cells = translation.cells
         val textToCell = translation.textToBraillePositions
         val cellToText = translation.brailleToTextPositions
 

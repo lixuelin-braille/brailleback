@@ -26,6 +26,9 @@ import android.text.Spanned
     builder.append('\u0000').append(content.isParagraphIndent())
     builder.append('\u0000').append(content.isFirstParagraphIndent())
     builder.append('\u0000').append(content.isHeading())
+    // 同级同文、只换级别（例如两个都叫「概述」的二级/四级标题）必须重排：
+    // 一个居中、一个抬头 2 方，漏了这一项就会沿用上一帧的位置。
+    builder.append('\u0000').append(content.getHeadingLevel())
     val spanned = content.getSpanned()
     if (spanned != null) {
         // 每类标记前必须先落一个类型标记：否则「选区在 2..3」与「焦点在 2..3」

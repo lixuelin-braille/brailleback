@@ -75,6 +75,16 @@ class DisplayContentFingerprintTest {
     }
 
     @Test
+    fun `标题层级变化指纹不同`() {
+        // 两个都叫「概述」的标题、一二级与四级：一个居中、一个抬头 2 方。
+        // 文本相同、isHeading 相同，只剩层级能区分，漏掉就沿用上一帧的位置。
+        assertNotEquals(
+            contentFingerprint(content("概述").setHeading(true).setHeadingLevel(2)),
+            contentFingerprint(content("概述").setHeading(true).setHeadingLevel(5)),
+        )
+    }
+
+    @Test
     fun `可编辑标志变化指纹不同`() {
         assertNotEquals(
             contentFingerprint(content("abc")),

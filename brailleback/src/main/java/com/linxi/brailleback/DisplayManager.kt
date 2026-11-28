@@ -560,8 +560,11 @@ class DisplayManager(
                 currentContent.isFirstParagraphIndent())
         }
         if (currentContent.isHeading()) {
-            // 标题居中：按显示区的实际方数在左侧补空白。
-            translation = HeadingLayout.center(translation, numTextCells)
+            // 标题排版：三级及以前按显示区实际方数居中；三级以下（（一）/1.
+            // 这类）按国标抬头 2 方、不居中，级别由 HeadingRules 的文字规则定
+            // （Android 不暴露 heading level）。
+            translation = HeadingLayout.layout(
+                translation, numTextCells, currentContent.getHeadingLevel())
         }
 
         currentTranslationResult = translation

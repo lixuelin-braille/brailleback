@@ -60,7 +60,10 @@ class NodeBrailler(
             if (heading) {
                 // 标题（WebView h1~h6、原生 accessibilityHeading、公众号
                 // activity-name、第X章/节等）：整块居中，不做段首缩进。
+                // 三级以下（（一）/1. 这类）按国标抬头 2 方、不居中，
+                // 级别只能靠文字规则定——Android 不暴露 heading level。
                 content.setHeading(true)
+                content.setHeadingLevel(HeadingRules.levelFor(node, sb) ?: 0)
             } else if (ParagraphIndent.shouldFormat(sb)) {
                 content.setParagraphIndent(true)
             } else if (ParagraphBlock.isBodyBlock(node, mContext, sb.trim().length)) {

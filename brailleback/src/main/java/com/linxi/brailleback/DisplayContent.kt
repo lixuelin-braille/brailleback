@@ -84,6 +84,7 @@ class Content @JvmOverloads constructor(text: CharSequence? = null) {
     private var paragraphIndent = false
     private var firstParagraphIndent = false
     private var heading = false
+    private var headingLevel = 0
     private var editable = false
 
     fun setText(textArg: CharSequence?): Content {
@@ -180,6 +181,22 @@ class Content @JvmOverloads constructor(text: CharSequence? = null) {
 
     fun isHeading(): Boolean {
         return heading
+    }
+
+    /**
+     * 标题层级（见 `HeadingRules.LEVEL_*`）。0 表示"是标题但定不出级"，
+     * 按章一级处理（居中），与加这个字段之前的行为一致。
+     *
+     * 只有 [heading] 为真才有意义：层级 ≥4 的标题按 GB/T 44725-2024 4.5.1
+     * 「三级以下抬头排」处理，抬头 2 方、不居中。
+     */
+    fun setHeadingLevel(value: Int): Content {
+        headingLevel = value
+        return this
+    }
+
+    fun getHeadingLevel(): Int {
+        return headingLevel
     }
 
     fun setEditable(value: Boolean): Content {
