@@ -164,7 +164,6 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         mHidTried = false
         mHidRetryCount = 0
         mLastHidError = 0
-        mWujieTried = false
         mUsbSerialTried = false
         mUsbHidTried = false
         mHidConnectionIsUsb = false
@@ -297,7 +296,6 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         return mConnectionState == DisplayService.STATE_CONNECTED
                 || mReadThread != null
                 || mHidConnection != null
-                || mWujieConnection != null
                 || mUsbConnection != null
     }
 
@@ -619,7 +617,6 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         stopDiscoverySession("known display discovered")
         mPendingBluetoothAddress = address
         mHidTried = false
-        mWujieTried = false
         mHidRetryCount = 0
         mLastHidError = 0
         autoConnectBraille()
