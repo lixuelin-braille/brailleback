@@ -210,9 +210,14 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val stream = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
+        // 避头尾规则表也在这里拍快照：它和 cellSources 必须对应同一份阅读流，
+        // 进线程后再取会被换书改写，导出结果与体检就会判定不一致。
+        val breakRules = cellSources?.let {
+            BrailleBreakRules.fromCellSources(it.size, sourceText, it)
+        }
         Thread {
             val result = try {
-                BrailleExporter.export(stream, format, geometry, wrapMode)
+                BrailleExporter.export(stream, format, geometry, wrapMode, breakRules)
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出编码失败: ${e.message}")
                 null

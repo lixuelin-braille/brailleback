@@ -11,6 +11,8 @@ import android.util.Log
 import android.util.SparseIntArray
 import com.googlecode.eyesfree.braille.translate.TranslationResult
 import com.linxi.brailleback.Content
+import com.linxi.brailleback.isClosingPunctuation
+import com.linxi.brailleback.isOpeningPunctuation
 
 /**
  * Handles the presentation of braille content that doesn't completely fit on
@@ -513,17 +515,6 @@ abstract class WrapStrategy {
         return result
     }
 
-    /** Returns `true` if the character is an opening bracket/quote that should
-     * not appear at the END of a braille line. */
-    private fun isOpeningPunctuation(c: Char): Boolean {
-        return when (c) {
-            '（', '【', '［', '《', '〈', '〔',
-            '{', '[', '(', '<',
-            '“', '‘', '「', '『' -> true
-            else -> false
-        }
-    }
-
     /**
      * Avoids placing closing punctuation at the start of a braille line
      * ("head punctuation" / 避头点 rule). If the cell at `lineStart` maps to a
@@ -592,18 +583,5 @@ abstract class WrapStrategy {
             return false
         }
         return isClosingPunctuation(text[textPos])
-    }
-
-    /** Returns `true` if the character is a closing punctuation mark that
-     * should not appear at the start of a braille line. */
-    private fun isClosingPunctuation(c: Char): Boolean {
-        return when (c) {
-            '，', '。', '！', '？', '；', '：',
-            '、', '）', '】', '》', '〉', '”',
-            '’', '…', '·',
-            ',', '.', '!', '?', ';', ':',
-            ')', ']', '}', '>', '"', '\'' -> true
-            else -> false
-        }
     }
 }

@@ -67,7 +67,14 @@ enum class BrailleWrapMode {
 internal object BrailleLineWrap {
 
     /** 兼容旧行为的空格判定不在这里，调用方给 [blank]。 */
-    fun wrap(raw: String, columns: Int, mode: BrailleWrapMode, blank: Char): List<String> {
+    fun wrap(
+        raw: String,
+        columns: Int,
+        mode: BrailleWrapMode,
+        blank: Char,
+        rules: BrailleBreakRules? = null,
+        cellOffset: Int = 0,
+    ): List<String> {
         require(columns > 0) { "columns must be > 0" }
         val out = ArrayList<String>()
         var start = 0
@@ -92,10 +99,66 @@ internal object BrailleLineWrap {
                     while (cut < limit && raw[cut] == blank) cut++
                 }
             }
+            if (rules != null) {
+                // 避头尾对两种折行都要生效：CELL 模式是用户关掉「按词折行」后的
+                // 真实导出口径，硬切同样不该把闭标点留在行首。
+                cut = retreatForPunctuation(raw, start, cut, blank, rules, cellOffset)
+            }
             out.add(raw.substring(start, cut))
             start = cut
         }
         return out
+    }
+
+    /**
+     * 避头点 / 避尾点：把断点往前挪到上一个空方。
+     *
+     * 只能在导出路径做「往前退」，不能像显示路径那样把标点收进上一行——BRF
+     * 每行有硬性方数上限，行尾多收一格就超宽。退到上一个空方既保住行宽，
+     * 又保证下一行行首不是闭标点、本行行尾不是开括号。
+     *
+     * 三种情况保持原断点：
+     * - 规则表没覆盖到这一格（盲文文件导出、无原文）；
+     * - 窗口里没有更早的空方可退（一整块长连写）：宁可让标点落在行首，
+     *   也不能不前进，负责会死循环并吞内容；
+     * - 退到的那一格与本行起点之间没有实方（行首就是标点）。
+     */
+    private fun retreatForPunctuation(
+        raw: String,
+        start: Int,
+        initialCut: Int,
+        blank: Char,
+        rules: BrailleBreakRules,
+        cellOffset: Int,
+    ): Int {
+        var cut = initialCut
+        var guard = 0
+        while (guard++ <= raw.length) {
+            val badStart = cut < raw.length && rules.forbidsLineStart(cellOffset + cut)
+            val badEnd = cut > start && rules.forbidsLineEnd(cellOffset + cut - 1)
+            if (!badStart && !badEnd) {
+                return cut
+            }
+            // 往前找更早的空方作为新断点。必须从 cut-2 开始找：cut 本身就是
+            // 「某个空方 + 1」，从 cut-1 找会立刻找回同一个空方，退不动。
+            var p = cut - 2
+            while (p > start && raw[p] != blank) p--
+            if (p <= start || raw[p] != blank) {
+                return initialCut
+            }
+            var next = p + 1
+            while (next < cut && raw[next] == blank) next++
+            if (next >= cut) {
+                return initialCut
+            }
+            // 退到这一格后本行只剩空方（行首缩进比断点还长）：退过去等于造出
+            // 一整行空白，比标点落在行首更糟，宁可保留原断点。
+            if ((start until next).all { raw[it] == blank }) {
+                return initialCut
+            }
+            cut = next
+        }
+        return cut
     }
 }
 
@@ -130,10 +193,11 @@ object BrailleExporter {
         format: BrailleExportFormat,
         geometry: PageGeometry = PageGeometry.Default,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
+        rules: BrailleBreakRules? = null,
     ): BrailleExportResult {
         return when (format) {
-            BrailleExportFormat.BRF -> exportBrf(stream, geometry, wrapMode)
-            BrailleExportFormat.BRL -> exportBrl(stream, geometry, wrapMode)
+            BrailleExportFormat.BRF -> exportBrf(stream, geometry, wrapMode, rules)
+            BrailleExportFormat.BRL -> exportBrl(stream, geometry, wrapMode, rules)
             BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(stream)
         }
     }
@@ -143,8 +207,13 @@ object BrailleExporter {
         stream: String,
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
+        rules: BrailleBreakRules? = null,
     ): BrailleExportResult {
         val lines = ArrayList<String>()
+        // 每段的起始格号（不含段落换行）：避头尾规则表按格下标查，折行时必须
+        // 知道这一段从第几格开始，否则跨段后会整体错位一格。
+        val lineStarts = ArrayList<Int>()
+        var cellsBefore = 0
         var unmappable = 0
         var dropped = 0
         var eightDot = 0
@@ -152,6 +221,7 @@ object BrailleExporter {
 
         fun flushLine() {
             lines.add(line.toString())
+            lineStarts.add(cellsBefore - line.length)
             line.clear()
         }
 
@@ -174,6 +244,7 @@ object BrailleExporter {
                             line.append(ascii)
                         }
                     }
+                    cellsBefore++
                 }
                 else -> dropped++
             }
@@ -181,9 +252,10 @@ object BrailleExporter {
         flushLine()
 
         val wrapped = ArrayList<String>()
-        for (raw in lines) {
+        for ((idx, raw) in lines.withIndex()) {
             // NABCC 侧空方已经回写成 ASCII 空格，按词断就以空格为断点。
-            wrapped += BrailleLineWrap.wrap(raw, geometry.columns, wrapMode, ' ')
+            wrapped += BrailleLineWrap.wrap(
+                raw, geometry.columns, wrapMode, ' ', rules, lineStarts[idx])
         }
 
         val sb = StringBuilder()
@@ -203,14 +275,18 @@ object BrailleExporter {
         stream: String,
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
+        rules: BrailleBreakRules? = null,
     ): BrailleExportResult {
         val lines = ArrayList<String>()
+        val lineStarts = ArrayList<Int>()
+        var cellsBefore = 0
         var dropped = 0
         var eightDot = 0
         val line = StringBuilder()
 
         fun flushLine() {
             lines.add(line.toString())
+            lineStarts.add(cellsBefore - line.length)
             line.clear()
         }
 
@@ -221,6 +297,7 @@ object BrailleExporter {
                 c.code in 0x2800..0x28FF -> {
                     if (c.code - 0x2800 >= 64) eightDot++
                     line.append(c)
+                    cellsBefore++
                 }
                 else -> dropped++
             }
@@ -228,9 +305,10 @@ object BrailleExporter {
         flushLine()
 
         val wrapped = ArrayList<String>()
-        for (raw in lines) {
+        for ((idx, raw) in lines.withIndex()) {
             // BRL 保留原字符，空方仍是 U+2800，按词断就以它作断点。
-            wrapped += BrailleLineWrap.wrap(raw, geometry.columns, wrapMode, BLANK)
+            wrapped += BrailleLineWrap.wrap(
+                raw, geometry.columns, wrapMode, BLANK, rules, lineStarts[idx])
         }
         return BrailleExportResult(wrapped.joinToString(CRLF), 0, dropped, eightDot)
     }

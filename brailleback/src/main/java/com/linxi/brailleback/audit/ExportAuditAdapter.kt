@@ -19,6 +19,7 @@
 
 package com.linxi.brailleback.audit
 
+import com.linxi.brailleback.BrailleBreakRules
 import com.linxi.brailleback.BrailleLineWrap
 import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.CellSource
@@ -61,11 +62,17 @@ object ExportAuditAdapter {
         var cellsBefore = 0
         // 全书物理行号（0 基），切页与页内行号都从它算。
         var physicalLine = 0
+        // 折行必须和导出用同一张避头尾规则表，否则体检会按「没有避头尾」的行
+        // 去判，把合规的导出报成行首标点。规则表拿不到时（盲文文件导出）为 null，
+        // 折行退回只看空方，与导出器一致。
+        val cellCount = stream.count { it != '\n' && it != '\r' }
+        val breakRules = BrailleBreakRules.fromCellSources(cellCount, sourceText, cellSources)
 
         for (raw in stream.split('\n')) {
             // 导出器逐段编码时把 '\r' 整个丢掉；这里同样丢掉，否则格序号会整体错位。
             val paragraph = raw.replace("\r", "")
-            val wrapped = BrailleLineWrap.wrap(paragraph, geometry.columns, wrapMode, BLANK_CELL)
+            val wrapped = BrailleLineWrap.wrap(
+                paragraph, geometry.columns, wrapMode, BLANK_CELL, breakRules, cellsBefore)
             val lines = ArrayList<AuditLine>(wrapped.size)
             for (text in wrapped) {
                 lines += AuditLine(
