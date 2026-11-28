@@ -522,7 +522,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     }
 
     /**
-     * 「更多」菜单：翻译、查找、字号、导出。
+     * 「更多」菜单：翻译、查找、摘录导出、字号、导出。
      *
      * 正文上方只留 目录 / 书签 / 更多 三个入口。按钮一多，读屏滑过按钮区
      * 要多走好几步，正文区也被挤短；字号、导出这些低频操作收进来更划算。
