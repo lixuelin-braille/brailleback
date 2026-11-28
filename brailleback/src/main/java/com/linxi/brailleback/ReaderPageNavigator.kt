@@ -324,7 +324,17 @@ internal fun BrailleReaderActivity.refreshPageGeometry() {
         )
     }
 
-internal fun BrailleReaderActivity.showPage(resetScroll: Boolean = true) {
+/**
+ * 出页装配：重算页内行表并铺屏、推点显器。
+ *
+ * @param viewportAtOffset 为 true 时屏幕从 [mOffset]（命中格）开始铺，而不是从所在的
+ *   行首铺。只给书内查找用：点显器本就从 mOffset 起推，两边首字才能对上。
+ *   默认 false，目录/书签/翻页/行滑块的观感与行号口径一个字都不变。
+ */
+internal fun BrailleReaderActivity.showPage(
+    resetScroll: Boolean = true,
+    viewportAtOffset: Boolean = false,
+) {
         val unit = readingUnit()
         // 屏幕正文从**视口首行**开始铺满一整屏。
         // 视口首行取光标所在的那一行：光标停在页首时视口就是整页（与翻页观感完全一致），
@@ -341,7 +351,12 @@ internal fun BrailleReaderActivity.showPage(resetScroll: Boolean = true) {
         else BrailleFileDecoder.lineStarts(
             mStream, pageStart, mCellsPerLine, mLinesPerPage, pageEnd)
         val lineIndex = mPageLineStarts.indexOfLast { it <= mOffset }.coerceAtLeast(0)
-        val viewStart = mPageLineStarts.getOrElse(lineIndex) { pageStart }
+        // 默认从行首铺；书内查找打开 viewportAtOffset 时从命中格铺，与点显器同一起点。
+        val viewStart = if (viewportAtOffset) {
+            mOffset.coerceIn(pageStart, maxOf(pageStart, pageEnd - 1))
+        } else {
+            mPageLineStarts.getOrElse(lineIndex) { pageStart }
+        }
         val brailleText = if (mStream.isEmpty()) {
             getString(R.string.braille_reader_hint)
         } else {

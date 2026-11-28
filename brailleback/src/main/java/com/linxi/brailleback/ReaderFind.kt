@@ -101,6 +101,11 @@ internal fun BrailleReaderActivity.onFindStep(delta: Int) {
  * 一般没有空方，`wordStartAtOrBefore` 会一路退到段首，搜到的字就不在
  * 点显器首屏了。这里直接把阅读位置落到命中格，再交给 [showPage] 完成
  * 清屏/铺页/推点显器（与书签跳转同一套收尾，不另写一套）。
+ *
+ * 传 `viewportAtOffset = true` 让屏幕也从命中格铺起：showPage 默认从所在行
+ * 行首铺，而点显器从 mOffset 推；命中落在行中时两边首字对不上，违反
+ * 「跳完后点显器首行与屏幕首行一致」。这个开关只影响屏幕视口起点，
+ * 行号（lineIndex）仍按 mPageLineStarts 从 mOffset 反查，语义不变。
  */
 private fun BrailleReaderActivity.goToFindHit(
     index: Int,
@@ -114,7 +119,7 @@ private fun BrailleReaderActivity.goToFindHit(
         return
     }
     mOffset = offset.coerceIn(0, maxOffset())
-    showPage()
+    showPage(viewportAtOffset = true)
     announce(spoken.ifEmpty { labels.getOrNull(index).orEmpty() })
 }
 
