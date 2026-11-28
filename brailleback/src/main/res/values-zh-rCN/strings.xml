@@ -94,6 +94,15 @@
     <string name="braille_reader_find_first">"已经是第一处"</string>
     <string name="braille_reader_find_last">"已经是最后一处"</string>
     <string name="braille_reader_find_not_ready">"这一处还没翻译到，请稍后再试"</string>
+    <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
+    <string name="braille_reader_excerpt_menu">"摘录导出"</string>
+    <string name="braille_reader_excerpt_menu_desc">"把书签处的原文导出成一个文件"</string>
+    <string name="braille_reader_excerpt_empty">"还没有书签，先加一个再导出"</string>
+    <string name="braille_reader_excerpt_done">"已导出 %1$d 处摘录到 %2$s"</string>
+    <string name="braille_reader_excerpt_file_suffix">"摘录"</string>
+    <string name="braille_reader_excerpt_md_header">"# %1$s 摘录\n\n导出时间：%2$s\n\n共 %3$d 处摘录\n\n"</string>
+    <string name="braille_reader_excerpt_md_section">"## 摘录 %1$d · 第 %2$d 页\n\n%3$s\n\n"</string>
+    <string name="braille_reader_excerpt_md_unmapped">"## 摘录 %1$d · 第 %2$d 页\n\n（这段还没翻译到，未导出）\n\n"</string>
     <string name="braille_reader_translate_menu_title">"翻译"</string>
     <string name="braille_reader_translate_retry">"重新翻译"</string>
     <string name="braille_reader_translate_retry_desc">"丢掉上次的结果，从头再翻一遍"</string>

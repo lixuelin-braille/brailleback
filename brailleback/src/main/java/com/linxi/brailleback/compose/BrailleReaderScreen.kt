@@ -204,8 +204,8 @@ internal sealed interface ReaderDialog {
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
 internal enum class TranslateAction { RETRY, STOP, CLEAR_CACHE }
 
-/** 「更多」菜单里的动作：翻译、查找、字号、导出。 */
-internal enum class MoreAction { TRANSLATE, FIND, FONT, EXPORT }
+/** 「更多」菜单里的动作：翻译、查找、摘录导出、字号、导出。 */
+internal enum class MoreAction { TRANSLATE, FIND, EXCERPT, FONT, EXPORT }
 
 @Composable
 internal fun BrailleReaderScreen(
