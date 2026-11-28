@@ -1,11 +1,12 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 应用主屏容器：底部导航承载「书籍阅读管理」与「设置」两个 Tab。
+ * 应用主屏容器：底部导航承载「书籍阅读管理」「设置」「工具」三个 Tab。
  *
  * 设置 Tab 复用原设置主屏的全部接线（点显器状态监听、蓝牙/通知权限申请时机、
  * 分类入口接线表、偏好键归一），行为与原 SettingsActivity 一致；阅读 Tab 内嵌
- * 原书架。子屏仍是各自独立 Activity，主屏没有 back stack。
+ * 原书架；工具 Tab 是图片转点显 / 数学公式转盲文 / 触觉图导出三个功能的统一入口。
+ * 子屏仍是各自独立 Activity，主屏没有 back stack。
  */
 
 package com.linxi.brailleback
@@ -48,7 +49,11 @@ import com.linxi.brailleback.compose.KeysGesturesComposeActivity
 import com.linxi.brailleback.compose.SettingsHomeCatalog
 import com.linxi.brailleback.compose.SoundBehaviorComposeActivity
 import com.linxi.brailleback.compose.StabilityComposeActivity
+import com.linxi.brailleback.compose.ToolboxTool
+import com.linxi.brailleback.math.MathBrailleActivity
 import com.linxi.brailleback.onboarding.SelfCheckActivity
+import com.linxi.brailleback.tactile.TactileExportActivity
+import com.linxi.brailleback.tactile.TactileStripActivity
 import com.linxi.brailleback.utils.LogFileWriter
 import com.googlecode.eyesfree.utils.LogUtils
 
@@ -63,6 +68,9 @@ class HomeContainerActivity : AppCompatActivity(),
 
         /** 首次启动自检入口提示是否已播报过；只播一句，不自动跳设置页。 */
         private const val PREF_SELFCHECK_HINT_SHOWN = "selfcheck_first_hint_shown"
+
+        /** 本文件的日志标签。 */
+        private const val TAG = "HomeContainerActivity"
     }
 
     /** 点显器客户端：Activity 级持有。主设置页只被动显示状态，不主动播报。 */
@@ -166,10 +174,13 @@ class HomeContainerActivity : AppCompatActivity(),
                 settingsTitle = getString(R.string.brailleback_setup_title),
                 settingsSections = homeSections(),
                 settingsOpenHint = getString(R.string.compose_settings_open_hint),
+                toolboxTitle = getString(R.string.toolbox_title),
+                toolboxOpenHint = getString(R.string.toolbox_open_hint),
                 tabLabels = HomeTab.entries.map { getString(it.titleRes) },
                 selectedLabel = getString(R.string.compose_settings_selected),
                 unselectedLabel = getString(R.string.compose_settings_unselected),
                 onSettingsOpen = ::onEntryClicked,
+                onToolPicked = ::openTool,
                 onTabSelected = ::announceTab,
             )
         }
@@ -287,6 +298,22 @@ class HomeContainerActivity : AppCompatActivity(),
     private fun announceTab(tab: HomeTab) {
         window.decorView.announceForAccessibility(
             getString(R.string.home_tab_switched_announce, getString(tab.titleRes)))
+    }
+
+    /**
+     * 工具 Tab 里选中一个工具：直接进它自己的页面。
+     *
+     * 三个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
+     * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
+     */
+    private fun openTool(tool: ToolboxTool) {
+        val target = when (tool) {
+            ToolboxTool.STRIP -> TactileStripActivity::class.java
+            ToolboxTool.MATH -> MathBrailleActivity::class.java
+            ToolboxTool.EXPORT -> TactileExportActivity::class.java
+        }
+        Log.d(TAG, "open tool: ${tool.name} -> ${target.simpleName}")
+        startActivity(Intent(this, target))
     }
 
     private fun openBrailleKeyboardSettings() {

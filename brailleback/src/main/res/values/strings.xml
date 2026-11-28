@@ -91,6 +91,12 @@
 
     <string name="home_tab_reading_title">Reading &amp; books</string>
     <string name="home_tab_settings_title">Settings</string>
+    <string name="home_tab_toolbox_title">Tools</string>
+    <string name="toolbox_title">Toolbox</string>
+    <string name="toolbox_open_hint">Double tap to open</string>
+    <string name="toolbox_strip_summary">Send the image page by page to the braille display</string>
+    <string name="toolbox_math_summary">Turn a math formula into braille dots</string>
+    <string name="toolbox_export_summary">Make the image into a printable tactile picture</string>
     <string name="home_tab_switched_announce">Switched to %1$s</string>
 
 

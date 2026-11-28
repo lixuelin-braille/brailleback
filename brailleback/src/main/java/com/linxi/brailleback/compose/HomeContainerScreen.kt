@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 主屏容器：底部导航 + 两个内嵌 Tab。
+ * 主屏容器：底部导航 + 三个内嵌 Tab。
  *
  * 纯状态切换，不引 NavHost（本仓库 idiom 是「子屏各自独立 Activity、主屏无
  * back stack」）。选中 Tab 用 rememberSaveable 持有，从二级页返回后回到离开时
@@ -11,7 +11,7 @@
  * - 每个 Tab 项是一个合并焦点，选中态用 stateDescription 播报，不只靠颜色/指示器；
  * - 点击区沿用 NavigationBarItem 默认高度（≥56dp）；
  * - 阅读 Tab 内嵌 [BookshelfScreen]，设置 Tab 内嵌 [SettingsHomeScreen]，
- *   两者原有分组/行语义不变。
+ *   工具 Tab 内嵌 [ToolboxScreen]；三者的分组/行语义保持不变。
  */
 
 package com.linxi.brailleback.compose
@@ -43,10 +43,13 @@ internal fun HomeContainerScreen(
     settingsTitle: String,
     settingsSections: List<HomeSectionUi>,
     settingsOpenHint: String,
+    toolboxTitle: String,
+    toolboxOpenHint: String,
     tabLabels: List<String>,
     selectedLabel: String,
     unselectedLabel: String,
     onSettingsOpen: (String) -> Unit,
+    onToolPicked: (ToolboxTool) -> Unit,
     onTabSelected: (HomeTab) -> Unit,
     /** 外部「用其他应用打开」要求落到指定 Tab；只在值变化时跟随一次。 */
     requestedTab: HomeTab? = null,
@@ -99,6 +102,12 @@ internal fun HomeContainerScreen(
                     sections = settingsSections,
                     openHint = settingsOpenHint,
                     onOpen = onSettingsOpen,
+                )
+
+                HomeTab.TOOLBOX -> ToolboxScreen(
+                    title = toolboxTitle,
+                    openHint = toolboxOpenHint,
+                    onPick = onToolPicked,
                 )
             }
         }
