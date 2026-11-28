@@ -29,6 +29,12 @@ class BrailleSegmenter(private val dict: JiebaDict) {
     private val connectDict = HashSet<String>()
     // 连写词最大长度，限制相邻 token 拼接匹配的窗口。
     private var connectMaxLen = 0
+    // 四字成语表（assets/idioms.txt）：命中即整体连写。
+    // 不用 jieba 的 i（成语）标签代替：那 22,192 条四字条目里混着「一切顺利」
+    // 「继续发扬」这类短语——两半都是常用双字词，按 12.2.3 该 2+2，靠标签会把
+    // 它们一并连写，等于用新错误换旧错误。
+    private val idiomSet = HashSet<String>()
+    private var idiomMaxLen = 0
 
     init {
         for (w in SPLIT4) {
@@ -130,6 +136,52 @@ class BrailleSegmenter(private val dict: JiebaDict) {
     /** 加载用户分词词库：每行 "词面\t分片1 分片2"，单字段行表示整体连写。 */
     fun loadUserSegDict(inputStream: InputStream?): Int {
         return userSegDict.load(inputStream)
+    }
+
+    /**
+     * 加载四字成语表：每行一个纯汉字词面，命中即整体连写。
+     *
+     * 与 [loadConnectExtra] 同款解析规则（跳注释 / 非纯汉字 / 单字），
+     * 单独一张表是因为两者的维护口径不同：连写词表收「词与固定说法」，
+     * 这张只收成语词典里的成语；合表会让「这是不是成语」这类判断失去依据。
+     *
+     * @return 实际新增的条目数
+     */
+    @Synchronized
+    @Throws(java.io.IOException::class)
+    fun loadIdioms(inputStream: InputStream?): Int {
+        if (inputStream == null) {
+            return 0
+        }
+        var added = 0
+        BufferedReader(InputStreamReader(inputStream, "UTF-8")).use { br ->
+            var firstLine = true
+            while (true) {
+                var line = br.readLine() ?: break
+                if (firstLine) {
+                    if (line.isNotEmpty() && line[0] == '\uFEFF') {
+                        line = line.substring(1)
+                    }
+                    firstLine = false
+                }
+                val w = line.trim()
+                if (w.length < 2 || w.startsWith("#")) {
+                    continue
+                }
+                if (w.any { it < '\u4E00' || it > '\u9FFF' }) {
+                    continue
+                }
+                if (idiomSet.add(w)) {
+                    added++
+                    if (w.length > idiomMaxLen) {
+                        idiomMaxLen = w.length
+                    }
+                    // 成语优先于分写库：同一词面不再留分写规则。
+                    splitDict.remove(w)
+                }
+            }
+        }
+        return added
     }
 
     /**
@@ -647,14 +699,15 @@ class BrailleSegmenter(private val dict: JiebaDict) {
             // 先按相邻 token 拼接匹配，命中就整体并回一个片段。
             val connectMatch = matchConnectRule(words, wi)
             if (connectMatch > 1) {
-                val surface = StringBuilder()
-                for (k in 0 until connectMatch) {
-                    surface.append(words[wi + k][0])
-                }
-                val ws = words[wi][1]
-                val we = words[wi + connectMatch - 1][2]
-                merged.add(arrayOf(surface.toString(), ws, we))
+                mergeTokens(merged, words, wi, connectMatch)
                 wi += connectMatch
+                continue
+            }
+            // 成语表命中：jieba 词典没收录的成语会被切成两段，同样拼接后再匹配。
+            val idiomMatch = matchIdiomRule(words, wi)
+            if (idiomMatch > 1) {
+                mergeTokens(merged, words, wi, idiomMatch)
+                wi += idiomMatch
                 continue
             }
             // 阳光强制分写词库命中：jieba 可能把规则词切成多个 token，
@@ -771,7 +824,8 @@ class BrailleSegmenter(private val dict: JiebaDict) {
             }
             val cand = sb.toString()
             val parts = splitDict[cand]
-            if (parts != null && !CONNECT.contains(cand) && !connectDict.contains(cand)) {
+            if (parts != null && !CONNECT.contains(cand) && !connectDict.contains(cand)
+                && !idiomSet.contains(cand)) {
                 best = Pair(parts, end - start + 1)
             }
             end++
@@ -786,7 +840,7 @@ class BrailleSegmenter(private val dict: JiebaDict) {
     private fun keepsWholeWord(word: String): Boolean {
         return CONNECT.contains(word) || SPLIT4.contains(word) ||
             NAMESET.contains(word) || SPLIT4_INNER.contains(word) ||
-            connectDict.contains(word)
+            connectDict.contains(word) || idiomSet.contains(word)
     }
 
     /**
@@ -812,6 +866,40 @@ class BrailleSegmenter(private val dict: JiebaDict) {
             end++
         }
         return best
+    }
+
+    /** 从第 start 个 token 起按相邻拼接匹配成语表，返回可合并的 token 个数。 */
+    private fun matchIdiomRule(words: List<Array<String>>, start: Int): Int {
+        if (idiomSet.isEmpty() || idiomMaxLen <= 0) {
+            return 0
+        }
+        val sb = StringBuilder()
+        var end = start
+        var best = 0
+        while (end < words.size && sb.length < idiomMaxLen) {
+            sb.append(words[end][0])
+            if (sb.length > idiomMaxLen) {
+                break
+            }
+            if (idiomSet.contains(sb.toString())) {
+                best = end - start + 1
+            }
+            end++
+        }
+        return best
+    }
+
+    /** 把 words[from ..< from+count] 拼成一个片段追加进 merged（保留原文区间）。 */
+    private fun mergeTokens(
+        merged: ArrayList<Array<String>>, words: List<Array<String>>, from: Int, count: Int
+    ) {
+        val surface = StringBuilder()
+        for (k in 0 until count) {
+            surface.append(words[from + k][0])
+        }
+        merged.add(
+            arrayOf(surface.toString(), words[from][1], words[from + count - 1][2])
+        )
     }
 
     /** 主入口：分词并生成带空格文本 + 位置映射。 */

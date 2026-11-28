@@ -217,6 +217,22 @@ public class TranslatorService extends Service {
                         } catch (Exception e) {
                             Log.w(LOG_TAG, "Connect dict load failed", e);
                         }
+                        // 四字成语表：成语一律整体连写，压过阳光分写库与四字 2+2。
+                        try {
+                            InputStream ii = getAssets().open("idioms.txt");
+                            try {
+                                int added = mSegmenter.loadIdioms(ii);
+                                Log.i(LOG_TAG, "Idiom dict loaded, added=" + added);
+                            } finally {
+                                try {
+                                    ii.close();
+                                } catch (Exception e) {
+                                    Log.w(LOG_TAG, "Failed to close idiom dict stream", e);
+                                }
+                            }
+                        } catch (Exception e) {
+                            Log.w(LOG_TAG, "Idiom dict load failed", e);
+                        }
                         // liblouis 多音字词组：避免词间空格拆散 always 规则
                         try {
                             InputStream lp = getAssets().open("liblouis_phrases.txt");
