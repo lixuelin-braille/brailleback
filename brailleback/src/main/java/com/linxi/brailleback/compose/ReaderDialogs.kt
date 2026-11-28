@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -189,6 +191,90 @@ internal fun GotoDialog(
         },
         confirmButton = {
             Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 书内查找输入框。
+ *
+ * 用 TextField 的 label 而不是 placeholder 当说明：label 会并进输入框的
+ * 无障碍描述，读屏聚焦时能听到「要查找的词」；placeholder 只给眼睛看。
+ * 输入过程不额外播报（不逐字 announce），只在确认后由 Activity 报命中数。
+ */
+@Composable
+internal fun FindInputDialog(
+    dialog: ReaderDialog.FindInput,
+    labels: ReaderLabels,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(dialog.hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(input) }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 书内查找结果列表。
+ *
+ * 与 [ListDialog] 同一种行式布局（整行合并语义、逐条可聚焦），但多两个必须的按钮：
+ * 「上一处 / 下一处」让用户不必在长列表里逐条滑，也能连续走命中。
+ * 列表加垂直滚动并限高：一本书搜常用字可能几百条，不限高会把按钮挤出屏幕。
+ */
+@Composable
+internal fun FindHitsDialog(
+    dialog: ReaderDialog.FindHits,
+    labels: ReaderLabels,
+    onPick: (Int) -> Unit,
+    onStep: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                dialog.labels.forEachIndexed { index, label ->
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .combinedClickable(onClick = { onPick(index) })
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onStep(-1) }) { Text(labels.findPrev) }
+                OutlinedButton(onClick = { onStep(1) }) { Text(labels.findNext) }
+            }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }

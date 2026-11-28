@@ -75,7 +75,25 @@
     <string name="braille_reader_more_title">"更多"</string>
     <string name="braille_reader_more_translate_desc">"重新翻译、停止翻译、清除本书缓存"</string>
     <string name="braille_reader_more_font_desc">"当前 %1$d 号字"</string>
-    <string name="braille_reader_more_export_desc">"导出为 BRF、BRL 或文本"</string>    <string name="braille_reader_translate_menu">"翻译"</string>
+    <string name="braille_reader_more_export_desc">"导出为 BRF、BRL 或文本"</string>
+    <string name="braille_reader_translate_menu">"翻译"</string>
+    <!-- 书内查找：只在明眼文字（TEXT 源）上出现，盲文文件没有原文可搜。 -->
+    <string name="braille_reader_find_menu">"查找"</string>
+    <string name="braille_reader_find_menu_desc">"在本书里查找一个词"</string>
+    <string name="braille_reader_find_title">"查找"</string>
+    <string name="braille_reader_find_hint">"要查找的词"</string>
+    <string name="braille_reader_find_empty">"请先输入要查找的词"</string>
+    <string name="braille_reader_find_results_title">"找到 %1$d 处"</string>
+    <string name="braille_reader_find_found_detail">"找到 %1$d 处，%2$s"</string>
+    <string name="braille_reader_find_not_found">"没有找到"</string>
+    <string name="braille_reader_find_truncated">"结果太多，只显示前 %1$d 处"</string>
+    <string name="braille_reader_find_hit">"第 %1$d 处，共 %2$d 处"</string>
+    <string name="braille_reader_find_hit_chapter">"第 %1$d 处，共 %2$d 处，%3$s"</string>
+    <string name="braille_reader_find_prev">"上一处"</string>
+    <string name="braille_reader_find_next">"下一处"</string>
+    <string name="braille_reader_find_first">"已经是第一处"</string>
+    <string name="braille_reader_find_last">"已经是最后一处"</string>
+    <string name="braille_reader_find_not_ready">"这一处还没翻译到，请稍后再试"</string>
     <string name="braille_reader_translate_menu_title">"翻译"</string>
     <string name="braille_reader_translate_retry">"重新翻译"</string>
     <string name="braille_reader_translate_retry_desc">"丢掉上次的结果，从头再翻一遍"</string>

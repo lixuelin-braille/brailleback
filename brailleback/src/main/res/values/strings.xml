@@ -129,7 +129,25 @@
     <string name="braille_reader_more_title">More</string>
     <string name="braille_reader_more_translate_desc">Translate again, stop translating, clear the stored translation</string>
     <string name="braille_reader_more_font_desc">Current size: %1$d</string>
-    <string name="braille_reader_more_export_desc">Export as BRF, BRL or text</string>    <string name="braille_reader_translate_menu">Translate</string>
+    <string name="braille_reader_more_export_desc">Export as BRF, BRL or text</string>
+    <string name="braille_reader_translate_menu">Translate</string>
+    <!-- 书内查找：只在明眼文字（TEXT 源）上出现，盲文文件没有原文可搜。 -->
+    <string name="braille_reader_find_menu">Find</string>
+    <string name="braille_reader_find_menu_desc">Search for a word in this book</string>
+    <string name="braille_reader_find_title">Find</string>
+    <string name="braille_reader_find_hint">Word to find</string>
+    <string name="braille_reader_find_empty">Type a word to find</string>
+    <string name="braille_reader_find_results_title">Found %1$d places</string>
+    <string name="braille_reader_find_found_detail">Found %1$d places. %2$s</string>
+    <string name="braille_reader_find_not_found">Nothing found</string>
+    <string name="braille_reader_find_truncated">Too many results; showing the first %1$d</string>
+    <string name="braille_reader_find_hit">Result %1$d of %2$d</string>
+    <string name="braille_reader_find_hit_chapter">Result %1$d of %2$d, %3$s</string>
+    <string name="braille_reader_find_prev">Previous</string>
+    <string name="braille_reader_find_next">Next</string>
+    <string name="braille_reader_find_first">This is the first result</string>
+    <string name="braille_reader_find_last">This is the last result</string>
+    <string name="braille_reader_find_not_ready">This part is not translated yet. Try again in a moment.</string>
     <string name="braille_reader_translate_menu_title">Translation</string>
     <string name="braille_reader_translate_retry">Translate again</string>
     <string name="braille_reader_translate_retry_desc">Discard the previous result and start over</string>
