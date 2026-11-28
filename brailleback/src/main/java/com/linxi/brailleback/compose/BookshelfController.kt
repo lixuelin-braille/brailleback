@@ -9,7 +9,14 @@
  * - 主屏底部导航的「书籍阅读管理」Tab 内嵌同一套控制器与界面。
  *
  * 存储层刻意不动：书架用自己的 `bookshelf` 偏好文件，不与 `SettingsStore`
- * （默认偏好）共用；四段编码兼容旧两段、上限 200，与既有用户书籍记录保持 ABI。
+ * （默认偏好）共用；兼容旧两段/四段编码、上限 200，与既有用户书籍记录保持 ABI。
+ *
+ * 2026-11-28：条目朗读加「已读百分比」，并让「最近打开置顶」真正成立。
+ * - 百分比来自阅读进度（off_/tot_ 两个键，见 ReaderProgressStore），只存偏移时代码
+ *   根本算不出比例；
+ * - 顺序不再依赖 StringSet 的迭代顺序：编码补第 5 段序号，解码后按
+ *   「打开时间 → 序号」显式排序。Set 是无序集合，靠 `linkedSetOf` 之类的实现细节
+ *   排序本质上是运气。
  */
 
 package com.linxi.brailleback.compose
@@ -28,6 +35,43 @@ import androidx.compose.runtime.setValue
 import com.googlecode.eyesfree.utils.LogUtils
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.readProgressPercent
+
+/**
+ * 书架里的一本书（存储条目的运行时形态）。
+ *
+ * [openedAt] 是上次打开时间（毫秒，0 = 旧数据未知）；[seq] 是入库序号，
+ * 只为「同一毫秒打开两本书」这类并列情况提供稳定次序，不参与朗读。
+ */
+internal data class ShelfBook(
+    val uri: String,
+    val name: String,
+    val ext: String,
+    val openedAt: Long,
+    val seq: Long = 0L,
+)
+
+/** 百分比该念成什么；null 表示干脆不念。 */
+internal enum class ProgressLabel {
+    /** 念「已读 68%」。 */
+    PERCENT,
+
+    /** 念「已读完」：只有 offset 真的到流末尾才是这个。 */
+    FINISHED,
+}
+
+/**
+ * 百分比 → 朗读口径。
+ *
+ * 0% 不念（[com.linxi.brailleback.readProgressPercent] 已把它判成 null），
+ * 100 只有读完才会出现，其余照实念。
+ */
+internal fun progressLabel(percent: Int?): ProgressLabel? = when {
+    percent == null -> null
+    percent >= 100 -> ProgressLabel.FINISHED
+    percent > 0 -> ProgressLabel.PERCENT
+    else -> null
+}
 
 internal class BookshelfController(private val activity: ComponentActivity) {
 
@@ -38,7 +82,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     internal var dialog by mutableStateOf<BookshelfDialog?>(null)
         private set
 
-    private var mBooks: List<Book> = emptyList()
+    private var mBooks: List<ShelfBook> = emptyList()
 
     /** 导入书籍：系统文档选择器，取消时回调为 null。 */
     private val importBookLauncher = activity.registerForActivityResult(
@@ -47,26 +91,38 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     /**
-     * 一本书：uri 唯一标识，name 为显示名（可重命名）。
-     * ext/openedAt 用于列表朗读（书名 + 格式 + 上次打开时间）；
-     * 旧版存储无这两个字段，[decode] 自动回退为「按 uri 推断 + 未知时间」。
+     * 朗读文本：书名 + 类型 + 上次打开时间 + 已读百分比（缺哪段省哪段）。
+     *
+     * 旧数据没有打开时间就不念时间；算不出百分比（没有总长、还在开头）就不念百分比，
+     * 绝不念「已读 0%」——盲人用户会把「0%」当成「进度丢了」。
      */
-    private class Book(
-        val uri: String,
-        var name: String,
-        val ext: String,
-        val openedAt: Long)
-
-    /** 朗读文本：书名 + 类型 + 上次打开时间（旧数据无时间则省略）。 */
-    private fun describe(book: Book): String {
+    private fun describe(book: ShelfBook): String {
         val type = typeLabel(book.ext)
-        return if (book.openedAt > 0) {
-            val when_ = DateUtils.getRelativeTimeSpanString(
-                book.openedAt, System.currentTimeMillis(),
-                DateUtils.MINUTE_IN_MILLIS)
-            activity.getString(R.string.bookshelf_item_desc, book.name, type, when_)
-        } else {
-            activity.getString(R.string.bookshelf_item_desc_no_time, book.name, type)
+        val progress = progressText(book.uri)
+        return when {
+            book.openedAt > 0 && progress != null -> activity.getString(
+                R.string.bookshelf_item_desc_progress, book.name, type,
+                relativeTime(book.openedAt), progress)
+            book.openedAt > 0 -> activity.getString(
+                R.string.bookshelf_item_desc, book.name, type, relativeTime(book.openedAt))
+            progress != null -> activity.getString(
+                R.string.bookshelf_item_desc_no_time_progress, book.name, type, progress)
+            else -> activity.getString(
+                R.string.bookshelf_item_desc_no_time, book.name, type)
+        }
+    }
+
+    private fun relativeTime(openedAt: Long): String = DateUtils.getRelativeTimeSpanString(
+        openedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+    /** 已读百分比文案；null = 这本书没有可用进度，整段省略。 */
+    private fun progressText(uri: String): String? {
+        val percent = readProgressPercent(activity, uri) ?: return null
+        return when (progressLabel(percent)) {
+            ProgressLabel.FINISHED -> activity.getString(R.string.bookshelf_progress_done)
+            ProgressLabel.PERCENT ->
+                activity.getString(R.string.bookshelf_progress_percent, percent)
+            null -> null
         }
     }
 
@@ -98,6 +154,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
     fun refreshList() {
         mBooks = loadBooks()
+        // 百分比在构造 entry 时一次算好：Compose 层不碰偏好，分层不变。
         entries = mBooks.map { book ->
             BookshelfEntry(uri = book.uri, name = book.name, description = describe(book))
         }
@@ -190,18 +247,14 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     // ------------------------------------------------------------------
-    // 查：列表
+    // 存储（SharedPreferences：五段字符串集合，解码兼容四段/两段）
     // ------------------------------------------------------------------
 
-    // ------------------------------------------------------------------
-    // 存储（SharedPreferences：uri\u0001name 集合）
-    // ------------------------------------------------------------------
-
-    private fun loadBooks(): List<Book> = decode(
+    private fun loadBooks(): List<ShelfBook> = decode(
         activity.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
             .getStringSet(KEY_BOOKS, null))
 
-    private fun saveBooks(books: List<Book>) {
+    private fun saveBooks(books: List<ShelfBook>) {
         activity.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE).edit()
             .putStringSet(KEY_BOOKS, encode(books)).apply()
     }
@@ -215,7 +268,13 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     private fun addBook(uri: String, name: String) {
         val books = loadBooks().toMutableList()
         books.removeAll { it.uri == uri }
-        books.add(0, Book(uri, name, extOf(uri), System.currentTimeMillis()))
+        books.add(0, ShelfBook(
+            uri = uri,
+            name = name,
+            ext = extOf(uri),
+            openedAt = System.currentTimeMillis(),
+            seq = nextSeq(books),
+        ))
         while (books.size > BOOK_LIMIT) books.removeAt(books.size - 1)
         saveBooks(books)
     }
@@ -229,7 +288,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
     private fun renameBook(uri: String, newName: String) {
         val books = loadBooks().map {
-            if (it.uri == uri) Book(it.uri, newName, it.ext, it.openedAt) else it
+            if (it.uri == uri) it.copy(name = newName) else it
         }
         saveBooks(books)
         refreshList()
@@ -258,30 +317,6 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         )
     }
 
-    private fun encode(books: List<Book>): Set<String> =
-        books.map { "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}" }.toSet()
-
-    /** 兼容旧存储：2 段格式（uri+name）自动回退为「按 uri 推断格式、无时间」。 */
-    private fun decode(set: Set<String>?): List<Book> {
-        if (set == null) return emptyList()
-        return set.mapNotNull { s ->
-            val p = s.split(SEP)
-            when {
-                p.size >= 4 -> Book(p[0], p[1], p[2], p[3].toLongOrNull() ?: 0L)
-                p.size == 2 -> Book(p[0], p[1], extOf(p[0]), 0L)
-                else -> null
-            }
-        }
-    }
-
-    /** 记录最近打开时用的轻量记录（与存储四段一一对应）。 */
-    internal data class RecentBook(
-        val uri: String,
-        val name: String,
-        val ext: String,
-        val openedAt: Long,
-    )
-
     companion object {
         private const val TAG = "BookshelfController"
         const val SEP = "\u0001"
@@ -290,10 +325,57 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         const val KEY_BOOKS = "books"
         const val BOOK_LIMIT = 200
 
-        /** 从 uri 推断文件扩展名（小写，无扩展名返回空串）。 */
-        internal fun extOf(uri: String): String =
-            Uri.parse(uri).lastPathSegment
-                ?.substringAfterLast('.', "")?.lowercase() ?: ""
+        /**
+         * 「最近打开在前」：先比打开时间，再比入库序号。
+         *
+         * 序号是给并列兜底的：同一毫秒导入/打开两本书时，openedAt 相同，
+         * 只比时间就退化成 Set 的任意顺序，而序号在写入时就分好了先后。
+         */
+        internal val RECENT_FIRST: Comparator<ShelfBook> =
+            compareByDescending<ShelfBook> { it.openedAt }.thenByDescending { it.seq }
+
+        /** 新入库的序号 = 现有最大序号 + 1（老数据全 0，从 1 起排）。 */
+        internal fun nextSeq(books: List<ShelfBook>): Long =
+            (books.maxOfOrNull { it.seq } ?: 0L) + 1L
+
+        /**
+         * 从 uri 推断文件扩展名（小写，无扩展名返回空串）。
+         *
+         * 纯字符串解析，不走 `Uri.parse`：这段逻辑要在 JVM 单测里验证（老两段格式的
+         * 兼容分支就靠它），Android 桩方法在单测里只会抛「not mocked」。
+         */
+        internal fun extOf(uri: String): String {
+            val path = uri.substringBefore('?').substringBefore('#')
+            val lastSegment = path.substringAfterLast('/')
+            return lastSegment.substringAfterLast('.', "").lowercase()
+        }
+
+        /** 五段编码：uri, name, ext, openedAt, seq。 */
+        internal fun encode(books: List<ShelfBook>): Set<String> =
+            books.map {
+                "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}$SEP${it.seq}"
+            }.toSet()
+
+        /**
+         * 解码：五段（新）/ 四段（2026-11 前）/ 两段（最早）都能读，老用户不丢书。
+         * 解出来立刻按 [RECENT_FIRST] 排序并去重 —— StringSet 不保证迭代顺序，
+         * 「最近打开置顶」必须在解码这一步显式成立。
+         */
+        internal fun decode(set: Set<String>?): List<ShelfBook> {
+            if (set == null) return emptyList()
+            return set.mapNotNull { s ->
+                val p = s.split(SEP)
+                when {
+                    p.size >= 5 -> ShelfBook(
+                        p[0], p[1], p[2],
+                        p[3].toLongOrNull() ?: 0L, p[4].toLongOrNull() ?: 0L)
+                    p.size >= 4 -> ShelfBook(
+                        p[0], p[1], p[2], p[3].toLongOrNull() ?: 0L, 0L)
+                    p.size == 2 -> ShelfBook(p[0], p[1], extOf(p[0]), 0L, 0L)
+                    else -> null
+                }
+            }.sortedWith(RECENT_FIRST).distinctBy { it.uri }
+        }
 
         /**
          * 记录一本打开过的书进书架（阅读器解码/翻译成功后调用）。
@@ -301,25 +383,17 @@ internal class BookshelfController(private val activity: ComponentActivity) {
          */
         fun recordRecent(context: Activity, uri: String, name: String) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
-            val set = prefs.getStringSet(KEY_BOOKS, null) ?: emptySet()
-            val list = set.mapNotNull { s ->
-                val p = s.split(SEP)
-                when {
-                    p.size >= 4 -> RecentBook(
-                        p[0], p[1], p[2], p[3].toLongOrNull() ?: 0L)
-                    p.size == 2 -> RecentBook(p[0], p[1], extOf(p[0]), 0L)
-                    else -> null
-                }
-            }.toMutableList()
+            val list = decode(prefs.getStringSet(KEY_BOOKS, null)).toMutableList()
             list.removeAll { it.uri == uri }
-            list.add(0, RecentBook(uri, name, extOf(uri), System.currentTimeMillis()))
+            list.add(0, ShelfBook(
+                uri = uri,
+                name = name,
+                ext = extOf(uri),
+                openedAt = System.currentTimeMillis(),
+                seq = nextSeq(list),
+            ))
             while (list.size > BOOK_LIMIT) list.removeAt(list.size - 1)
-            prefs.edit()
-                .putStringSet(KEY_BOOKS,
-                    list.map {
-                        "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}"
-                    }.toSet())
-                .apply()
+            prefs.edit().putStringSet(KEY_BOOKS, encode(list)).apply()
         }
     }
 }

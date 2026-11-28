@@ -40,7 +40,43 @@ internal fun BrailleReaderActivity.flushProgress() {
  * 位置必须按书分开存：只留「最近一本」一个槽时，读 B 书会把 A 书的进度
  * 顶掉，回头再开 A 就是从第 1 页 —— 对一本长书来说等于白读。
  */
-internal fun BrailleReaderActivity.perBookOffsetKey(uri: String): String = "off_$uri"
+internal fun perBookOffsetKey(uri: String): String = "off_$uri"
+
+/**
+ * 单本书「阅读流总长」在偏好里的键。
+ *
+ * 只存偏移算不出百分比（书架要念「已读 68%」），所以总长必须跟偏移同一次落盘。
+ * 老数据没有这个键：读出来 total=0，[readPercent] 判为「无百分比」，
+ * 宁可不念，也不念一个错的百分比。
+ */
+internal fun perBookTotalKey(uri: String): String = "tot_$uri"
+
+/**
+ * 阅读百分比（0..100）：`offset / total` 向下取整，未读完封顶 99。
+ *
+ * 口径是「当前阅读流」而不是原文件字符数：换字号、换盲文表、换点显器方数都会让
+ * 流长变化，同一本书的百分比因此会跳。这是已知取舍 —— 要做到跨设置稳定，得存原文
+ * 位置并在每次重排后重新映射，成本远大于收益，暂时不修。
+ *
+ * 返回 null 表示「说不出百分比」：没有总长（老数据 / 刚打开 / 空文件）或还在开头
+ * （读 0% 对用户没有信息量，不如不念）。只有 offset 真的到流末尾才返回 100。
+ */
+internal fun readPercent(offset: Int, total: Int): Int? {
+    if (total <= 0 || offset <= 0) return null
+    if (offset >= total) return 100
+    // 用 Long 乘：长书（几十万字符）乘 100 不会溢出 Int。
+    return (offset.toLong() * 100L / total).toInt().coerceAtMost(99)
+}
+
+/** 读某本书的百分比给书架朗读用；null = 没有可用进度。 */
+internal fun readProgressPercent(context: Context, uri: String): Int? {
+    val prefs = context.getSharedPreferences(
+        BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+    return readPercent(
+        prefs.getInt(perBookOffsetKey(uri), 0),
+        prefs.getInt(perBookTotalKey(uri), 0),
+    )
+}
 
 private fun BrailleReaderActivity.writeProgressNow() {
         if (mStream.isEmpty()) return
@@ -52,6 +88,8 @@ private fun BrailleReaderActivity.writeProgressNow() {
             .putInt(BrailleReaderActivity.KEY_OFFSET, mOffset)
         if (uriStr != null) {
             editor.putInt(perBookOffsetKey(uriStr), mOffset)
+            // 总长与偏移同一次写入：分开写会出现「偏移新、总长旧」的错百分比。
+            editor.putInt(perBookTotalKey(uriStr), mStream.length)
         }
         editor.apply()
     }

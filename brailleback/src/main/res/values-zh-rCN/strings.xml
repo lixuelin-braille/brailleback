@@ -150,6 +150,11 @@
     <string name="braille_reader_page_scrubber">"第 %1$d 页 共 %2$d 页"</string>
     <string name="braille_reader_page_scrubber_action">"输入页码"</string>
     <string name="braille_reader_page_percent">"%1$d%%"</string>
+    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
+    <string name="bookshelf_progress_done">"已读完"</string>
+    <string name="bookshelf_item_desc_progress">%1$s，%2$s，上次打开 %3$s，%4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
     <string name="braille_reader_font_size">"字号"</string>
     <string name="braille_reader_font_size_title">"选择字号"</string>
     <string name="braille_reader_font_size_item">"%1$d sp"</string>
