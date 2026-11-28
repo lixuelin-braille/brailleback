@@ -48,6 +48,7 @@ import com.linxi.brailleback.compose.TranslateAction
 import com.linxi.brailleback.reader.ReaderChapters
 import com.linxi.brailleback.reader.ReaderDisplayAction
 import com.linxi.brailleback.reader.ReaderDisplayKey
+import com.linxi.brailleback.search.FindIndexCache
 import com.linxi.brailleback.utils.LogFileWriter
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -130,6 +131,14 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 逐格源区间（仅翻译流有）；目录、翻译对齐与屏幕取字共用。 */
     internal var mCellSpans: List<CellSource>? = null
+
+    /**
+     * 书内查找的「原文下标 → 盲文格」反查缓存。
+     *
+     * 懒建（第一次查找才分配），换表（重新翻译/换书）自动重建；后台翻译续块
+     * 只往尾部追加格，索引按格数感知后会自己重建，不必在这里手动失效。
+     */
+    internal val findIndexCache = FindIndexCache()
 
     /** TEXT 源原始明文；盲文源为空。屏幕回显原文用，不参与点显/导出。 */
     internal var mSourceText = ""
@@ -331,6 +340,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     pageScrubberAction = getString(R.string.braille_reader_page_scrubber_action),
                     pageLineAction = getString(R.string.braille_reader_page_line_action),
                     nextPage = getString(R.string.braille_reader_next_page),
+                    findPrev = getString(R.string.braille_reader_find_prev),
+                    findNext = getString(R.string.braille_reader_find_next),
                 ),
                 dialog = readerDialog,
                 onPrev = { advance(-1) },
@@ -345,6 +356,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 onTranslatePick = ::onTranslatePick,
                 onMore = ::showMoreMenu,
                 onMorePick = ::onMorePick,
+                onFindConfirm = ::onFindConfirmed,
+                onFindPick = ::onFindHitPicked,
+                onFindStep = ::onFindStep,
                 onFont = ::showFontSizeDialog,
                 onFontSizePick = ::onFontSizePicked,
                 onTocPick = ::onTocPicked,
@@ -498,20 +512,27 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     }
 
     /**
-     * 「更多」菜单：翻译、字号、导出。
+     * 「更多」菜单：翻译、查找、字号、导出。
      *
      * 正文上方只留 目录 / 书签 / 更多 三个入口。按钮一多，读屏滑过按钮区
      * 要多走好几步，正文区也被挤短；字号、导出这些低频操作收进来更划算。
      */
     internal fun showMoreMenu() {
-        val labels = ArrayList<String>(3)
-        val descriptions = ArrayList<String>(3)
-        val actions = ArrayList<MoreAction>(3)
+        val labels = ArrayList<String>(4)
+        val descriptions = ArrayList<String>(4)
+        val actions = ArrayList<MoreAction>(4)
         // 只有明眼文字书才有翻译这回事；盲文文件连这一项都不列，省得白点。
         if (mSourceKind == ReaderSourceKind.TEXT) {
             labels.add(getString(R.string.braille_reader_translate_menu))
             descriptions.add(getString(R.string.braille_reader_more_translate_desc))
             actions.add(MoreAction.TRANSLATE)
+            // 查找紧跟在翻译之后：读屏按顺序滑下来，先听到「查找」，再去调字号。
+            // 盲文文件没有原文，汉字无从搜起，所以和翻译同一口径——不列，而不是置灰。
+            if (mStream.isNotEmpty()) {
+                labels.add(getString(R.string.braille_reader_find_menu))
+                descriptions.add(getString(R.string.braille_reader_find_menu_desc))
+                actions.add(MoreAction.FIND)
+            }
         }
         labels.add(getString(R.string.braille_reader_font_size))
         descriptions.add(getString(R.string.braille_reader_more_font_desc, uiState.fontSizeSp))
@@ -531,6 +552,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         readerDialog = null
         when (action) {
             MoreAction.TRANSLATE -> showTranslateMenu()
+            MoreAction.FIND -> showFindInput()
             MoreAction.FONT -> showFontSizeDialog()
             MoreAction.EXPORT -> showExportMenu()
         }

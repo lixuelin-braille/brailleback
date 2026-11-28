@@ -56,6 +56,9 @@ internal data class ReaderLabels(
     val pageLineAction: String,
     /** 正文列表末尾那一行的翻页文案（「下一页」）。 */
     val nextPage: String = "下一页",
+    /** 书内查找结果里的「上一处 / 下一处」。 */
+    val findPrev: String = "上一处",
+    val findNext: String = "下一处",
 )
 
 /** 阅读器界面状态：正文与按钮使能位由 Activity 的 updateUiState 汇总后喂进来。 */
@@ -182,13 +185,27 @@ internal sealed interface ReaderDialog {
         /** 章列表里「返回卷目录」那一条的占位目标：不是流偏移，选中时回上一级。 */
         const val TOC_BACK = -1
     }
+
+    /** 书内查找输入框：标题 + 输入框的 label（也会被读屏念出来）。 */
+    data class FindInput(val title: String, val hint: String) : ReaderDialog
+    /**
+     * 书内查找结果：每条已经拼好「第 N 处，共 M 处，章节，上下文」，
+     * [offsets] 是与 [labels] 等长的阅读流偏移（-1 表示这一处还没翻译到），
+     * [current] 是「上一处 / 下一处」当前所在序号。
+     */
+    data class FindHits(
+        val title: String,
+        val labels: List<String>,
+        val offsets: List<Int>,
+        val current: Int = 0,
+    ) : ReaderDialog
 }
 
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
 internal enum class TranslateAction { RETRY, STOP, CLEAR_CACHE }
 
-/** 「更多」菜单里的动作：翻译、字号、导出。 */
-internal enum class MoreAction { TRANSLATE, FONT, EXPORT }
+/** 「更多」菜单里的动作：翻译、查找、字号、导出。 */
+internal enum class MoreAction { TRANSLATE, FIND, FONT, EXPORT }
 
 @Composable
 internal fun BrailleReaderScreen(
@@ -208,6 +225,12 @@ internal fun BrailleReaderScreen(
     onTranslatePick: (Int) -> Unit = {},
     onMore: () -> Unit = {},
     onMorePick: (Int) -> Unit = {},
+    /** 查找输入确认（传回用户输入的词）。 */
+    onFindConfirm: (String) -> Unit = {},
+    /** 点结果列表里的某一处。 */
+    onFindPick: (Int) -> Unit = {},
+    /** 上一处 / 下一处（-1 / +1）。 */
+    onFindStep: (Int) -> Unit = {},
     onFont: () -> Unit,
     onFontSizePick: (Int) -> Unit,
     onTocPick: (Int) -> Unit,
@@ -397,6 +420,10 @@ internal fun BrailleReaderScreen(
             is ReaderDialog.AuditReport -> ListDialog(
                 current.title, current.labels, current.closeLabel,
                 onPick = {}, onDismiss = onDismissDialog, rowSelectable = false)
+            is ReaderDialog.FindInput -> FindInputDialog(
+                current, labels, onFindConfirm, onDismissDialog)
+            is ReaderDialog.FindHits -> FindHitsDialog(
+                current, labels, onFindPick, onFindStep, onDismissDialog)
         }
     }
 }
