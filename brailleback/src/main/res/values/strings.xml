@@ -178,6 +178,11 @@
     <string name="braille_reader_page_scrubber">Page %1$d of %2$d</string>
     <string name="braille_reader_page_scrubber_action">Enter page number</string>
     <string name="braille_reader_page_percent">%1$d%%</string>
+    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <string name="bookshelf_progress_percent">%1$d%% read</string>
+    <string name="bookshelf_progress_done">finished</string>
+    <string name="bookshelf_item_desc_progress">%1$s, %2$s, last opened %3$s, %4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
     <string name="braille_reader_font_size">Font</string>
     <string name="braille_reader_font_size_title">Text size</string>
     <string name="braille_reader_font_size_item">%1$d sp</string>
