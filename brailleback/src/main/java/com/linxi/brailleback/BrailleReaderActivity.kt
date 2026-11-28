@@ -102,6 +102,14 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var scrollState by mutableStateOf(ReaderScrollState())
     internal var readerDialog by mutableStateOf<ReaderDialog?>(null)
 
+    /**
+     * 两级目录（卷 → 章）用：章节源数据、按卷分好的组、以及每个章节起点映射到的流偏移。
+     * 平铺目录或按页分组目录时保持为空，选中回调只认当次弹窗里的数据。
+     */
+    internal var mTocChapters: List<ReaderChapters.Chapter> = emptyList()
+    internal var mTocGroups: List<ReaderChapters.TocGroup> = emptyList()
+    internal var mTocTargets: List<Int> = emptyList()
+
     /** 进度写盘去抖任务；离开页面时由 flushProgress() 立即落盘。 */
     internal var progressSaveJob: Job? = null
 

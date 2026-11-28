@@ -33,6 +33,24 @@ internal fun BrailleReaderActivity.showToc() {
             if (chapters.size >= 2) {
                 val targets = mapChaptersToStream(chapters, table)
                 if (targets.size == chapters.size) {
+                    // 有卷先列卷（两级），没卷就是原来的一层平铺。
+                    // group() 只在「至少两组」时才返回内容，一个卷的书不必多按一次。
+                    val groups = ReaderChapters.group(chapters)
+                    if (groups.size > 1) {
+                        mTocChapters = chapters
+                        mTocGroups = groups
+                        mTocTargets = targets
+                        readerDialog = ReaderDialog.TocVolumes(
+                            getString(R.string.braille_reader_toc_title),
+                            groups.map { volumeLabel(it) },
+                            groups.indices.toList())
+                        Log.d(BrailleReaderActivity.LOG_TAG,
+                            "toc: volumes=${groups.size} chapters=${chapters.size}")
+                        return
+                    }
+                    mTocChapters = emptyList()
+                    mTocGroups = emptyList()
+                    mTocTargets = emptyList()
                     readerDialog = ReaderDialog.Toc(
                         getString(R.string.braille_reader_toc_title),
                         chapters.map { it.title }, targets)
@@ -42,6 +60,49 @@ internal fun BrailleReaderActivity.showToc() {
             }
         }
         showPageGroupedToc(table)
+    }
+
+    /** 卷目录一条的朗读文本：「第 2 卷 落难江湖，共 8 章」；卷前的那些章念「开头，共 N 章」。 */
+internal fun BrailleReaderActivity.volumeLabel(group: ReaderChapters.TocGroup): String =
+        getString(R.string.braille_reader_toc_group_item, volumeTitle(group), group.count)
+
+internal fun BrailleReaderActivity.volumeTitle(group: ReaderChapters.TocGroup): String =
+        if (group.isHead) getString(R.string.braille_reader_toc_head) else group.title
+
+    /**
+     * 选中某个卷：把该卷的章切成一张新列表，最前面插「返回卷目录」。
+     *
+     * 为什么用插入一条而不是让用户按返回键重开目录：读屏是一级一级往下听的，
+     * 退不回去就要把整个目录从头再滑一遍，长书里这一步非常贵。
+     */
+internal fun BrailleReaderActivity.openVolumeChapters(groupIndex: Int) {
+        val group = mTocGroups.getOrNull(groupIndex) ?: return
+        val end = (group.startIndex + group.count).coerceAtMost(
+            min(mTocChapters.size, mTocTargets.size))
+        if (group.startIndex !in 0 until end) return
+        val labels = ArrayList<String>(group.count + 1)
+        val targets = ArrayList<Int>(group.count + 1)
+        labels.add(getString(R.string.braille_reader_toc_back_to_volumes))
+        targets.add(ReaderDialog.TOC_BACK)
+        for (i in group.startIndex until end) {
+            labels.add(mTocChapters[i].title)
+            targets.add(mTocTargets[i])
+        }
+        readerDialog = ReaderDialog.TocChapters(
+            volumeTitle(group), labels, targets, groupIndex)
+    }
+
+    /** 从章列表回到卷列表，并把焦点落在刚才那一卷上。 */
+internal fun BrailleReaderActivity.backToVolumeList(volumeIndex: Int) {
+        if (mTocGroups.isEmpty()) {
+            readerDialog = null
+            return
+        }
+        readerDialog = ReaderDialog.TocVolumes(
+            getString(R.string.braille_reader_toc_title),
+            mTocGroups.map { volumeLabel(it) },
+            mTocGroups.indices.toList(),
+            focusIndex = volumeIndex.coerceIn(0, mTocGroups.size - 1))
     }
 
     /**
@@ -73,6 +134,9 @@ internal fun BrailleReaderActivity.mapChaptersToStream(
 
     /** 兜底目录：按页分组，条目数控制在 [BrailleReaderActivity.TOC_MAX_ENTRIES] 以内，尽量带上首行预览。 */
 internal fun BrailleReaderActivity.showPageGroupedToc(table: CellSourceTable?) {
+        mTocChapters = emptyList()
+        mTocGroups = emptyList()
+        mTocTargets = emptyList()
         val total = totalUnits()
         val step = maxOf(BrailleReaderActivity.TOC_PAGE_STEP, (total + BrailleReaderActivity.TOC_MAX_ENTRIES - 1) / BrailleReaderActivity.TOC_MAX_ENTRIES)
         val labels = ArrayList<String>()
@@ -121,9 +185,27 @@ internal fun BrailleReaderActivity.pagePreview(unit: Int, table: CellSourceTable
     }
 
 internal fun BrailleReaderActivity.onTocPicked(which: Int) {
-        val dialog = readerDialog as? ReaderDialog.Toc ?: return
-        readerDialog = null
-        if (which in dialog.targets.indices) gotoUnit(dialog.targets[which])
+        when (val dialog = readerDialog) {
+            is ReaderDialog.Toc -> {
+                readerDialog = null
+                if (which in dialog.targets.indices) gotoUnit(dialog.targets[which])
+            }
+            is ReaderDialog.TocVolumes -> {
+                val groupIndex = dialog.groupIndexes.getOrNull(which) ?: return
+                openVolumeChapters(groupIndex)
+            }
+            is ReaderDialog.TocChapters -> {
+                // 第 0 条固定是「返回卷目录」，不是流偏移。
+                if (which == 0) {
+                    backToVolumeList(dialog.volumeIndex)
+                    return
+                }
+                val target = dialog.targets.getOrNull(which) ?: return
+                readerDialog = null
+                if (target >= 0) gotoUnit(target)
+            }
+            else -> return
+        }
     }
 
     /** 书签：尚无书签时直接把当前页加为书签，否则弹出列表供跳转/删除。 */
