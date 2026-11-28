@@ -78,6 +78,14 @@ class HomeContainerActivity : AppCompatActivity(),
     /** 当前 Tab；从二级页返回后回到离开时的 Tab。 */
     private var selectedTab by mutableStateOf(HomeTab.DEFAULT)
 
+    /**
+     * 外部打开要求的落地 Tab。
+     *
+     * 只对「本次请求」有意义：值变化时 Compose 侧跟随一次，之后用户手动切 Tab
+     * 不再被拽回去。
+     */
+    private var requestedTab by mutableStateOf<HomeTab?>(null)
+
     private val bluetoothPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()) {
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
@@ -126,15 +134,31 @@ class HomeContainerActivity : AppCompatActivity(),
         bookshelfController = BookshelfController(this)
         bookshelfController.refreshList()
 
-        selectedTab = if (intent.getStringExtra(EXTRA_TAB) == TAB_SETTINGS) {
-            HomeTab.SETTINGS
+        // 外部「用其他应用打开 / 分享到」：只在首次创建时解析一次。
+        // 旋转重建沿用 savedInstanceState，不会把用户从阅读器再拽回来。
+        val openWith = if (savedInstanceState == null) {
+            OpenWithIntake.parse(this, intent)
         } else {
-            HomeTab.DEFAULT
+            null
+        }
+        if (savedInstanceState == null && openWith == null &&
+            OpenWithIntake.isOpenWithIntent(intent)
+        ) {
+            // 对方应用只发了 intent 没带文件：说清下一步，别静默停在设置页。
+            Toast.makeText(this, R.string.open_with_no_file, Toast.LENGTH_LONG).show()
+        }
+
+        requestedTab = if (openWith != null) HomeTab.READING else null
+        selectedTab = when {
+            openWith != null -> HomeTab.READING
+            intent.getStringExtra(EXTRA_TAB) == TAB_SETTINGS -> HomeTab.SETTINGS
+            else -> HomeTab.DEFAULT
         }
 
         setContent {
             HomeContainerScreen(
                 initialTab = selectedTab,
+                requestedTab = requestedTab,
                 readingLabels = bookshelfController.labels(),
                 readingEntries = bookshelfController.entries,
                 readingDialog = bookshelfController.dialog,
@@ -149,7 +173,30 @@ class HomeContainerActivity : AppCompatActivity(),
                 onTabSelected = ::announceTab,
             )
         }
-        maybeAnnounceSelfCheckHint()
+        if (openWith != null) {
+            // 等主界面铺完再转交：从阅读器按返回时，下面是完整书架而不是一张空页。
+            window.decorView.post {
+                if (!isFinishing && !isDestroyed) OpenWithIntake.open(this, openWith)
+            }
+        } else {
+            maybeAnnounceSelfCheckHint()
+        }
+    }
+
+    /**
+     * 已在前台时又收到一次外部打开（分屏、自家分享等）。
+     *
+     * 主入口是 singleTop，这时不会重建界面，只能就地转交；Tab 跟着落到阅读页。
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val openWith = OpenWithIntake.parse(this, intent) ?: return
+        requestedTab = HomeTab.READING
+        bookshelfController.refreshList()
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) OpenWithIntake.open(this, openWith)
+        }
     }
 
     /**

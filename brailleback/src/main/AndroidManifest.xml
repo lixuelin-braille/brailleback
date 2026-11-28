@@ -183,6 +183,42 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 外部打开：文件管理器 / 微信 / QQ 里「用其他应用打开」。
+                 挂在主入口（本来已导出）而不是阅读器，阅读器保持 exported=false；
+                 由本页把文件转交给阅读器，省掉「打开 App → 导入 → 选文件」三步。
+                 mime 只列真能读的类型，不用 */* 通吃，免得抢走别的应用的打开项。
+                 scheme 与 mime 分开声明，实际生效的是两者的笛卡尔积：
+                 只有 content:// 与 file:// 下的这些类型才会进来。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/epub+zip" />
+                <data
+                    android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/msword" />
+            </intent-filter>
+            <!-- 分享到：微信/QQ 的「分享给朋友」也走 SEND。不少提供方把未知类型
+                 报成 application/octet-stream，真正的格式交给扩展名判定。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/epub+zip" />
+                <data
+                    android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/msword" />
+            </intent-filter>
         </activity>
 
         <!-- 兼容别名：保留类名供子屏返回与旧链接使用，进入后转跳 HomeContainerActivity。 -->
