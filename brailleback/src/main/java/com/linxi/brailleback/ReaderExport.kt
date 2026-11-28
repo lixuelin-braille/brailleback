@@ -205,9 +205,14 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val geometry = resolvedGeometry()
         // 折行方式同样在主线程定死，后台线程只按参数编码。
         val wrapMode = if (wordWrapEnabled()) BrailleWrapMode.WORD else BrailleWrapMode.CELL
+        // 体检与写盘必须看同一份流：导出期间在别处换书会改写这三个字段，
+        // 那样体检的是新书、写盘的是旧书。和 geometry/wrapMode 一样进线程前拍快照。
+        val stream = mStream
+        val cellSources = mCellSpans
+        val sourceText = mSourceText
         Thread {
             val result = try {
-                BrailleExporter.export(mStream, format, geometry, wrapMode)
+                BrailleExporter.export(stream, format, geometry, wrapMode)
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出编码失败: ${e.message}")
                 null
@@ -228,12 +233,16 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
                 // 体检也在后台线程做：要按真实折行重走一遍全书，主线程扛不住。
                 // 纯文本导出不折行、不插换页符，按版面切行只会报出文件里根本没有的问题，
                 // 所以这种格式不做体检（不是静默失败：文件本来就没有行列）。
-                val report = if (format == BrailleExportFormat.UNICODE_TXT) {
+                val audit = if (format == BrailleExportFormat.UNICODE_TXT) {
                     null
                 } else {
-                    auditReport(geometry, wrapMode)
+                    ExportAuditOutcome(
+                        report = auditReport(stream, cellSources, sourceText, geometry, wrapMode),
+                        paginated = format == BrailleExportFormat.BRF,
+                        linesPerPage = geometry.linesPerPage,
+                    )
                 }
-                runOnUiThread { exportSuccess(uri, result, report) }
+                runOnUiThread { exportSuccess(uri, result, audit) }
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出写盘失败: ${e.message}")
                 runOnUiThread { exportFail() }
@@ -242,22 +251,41 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
     }
 
 /**
+ * 体检结论连同「这份文件有没有页」的排版事实。
+ *
+ * 为什么要把排版事实一起带出来：只有 BRF 插换页符（见 BrailleExporter），BRL 是连续行，
+ * 对 BRL 报「第 X 页」等于报了个编出来的页码；宁可只报行号。
+ */
+internal data class ExportAuditOutcome(
+    /** null 表示体检没跑完（异常），与「跑了且干净」必须能区分开。 */
+    val report: AuditReport?,
+    /** 导出的文件里是否真有分页（BRF 才有）。 */
+    val paginated: Boolean,
+    /** 本次版面的每页行数：不分页的格式要靠它把页内行号还原成连续行号。 */
+    val linesPerPage: Int,
+)
+
+/**
  * 导出体检：按本次真实版面与折行方式重建行，跑五类检查。
  *
- * 只在后台线程调用（要整体重走一遍流）。体检自身出任何问题都不能牵连「文件已导出成功」
- * 这件事，所以异常一律吞掉并记日志；返回 null 时调用方退回旧的播报口径。
+ * 只在后台线程调用（要整体重走一遍流）。入参是进线程前拍好的快照，不读 Activity 字段。
+ * 体检自身出任何问题都不能牵连「文件已导出成功」这件事，所以异常一律吞掉并记日志，
+ * 返回 null 由调用方播报「体检没做完」——不能让盲用户以为「没跑」等于「干净」。
  */
 private fun BrailleReaderActivity.auditReport(
+        stream: String,
+        cellSources: List<CellSource>?,
+        sourceText: String,
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
     ): AuditReport? = try {
         BrailleAudit.audit(
             ExportAuditAdapter.build(
-                stream = mStream,
+                stream = stream,
                 geometry = geometry,
                 wrapMode = wrapMode,
-                cellSources = mCellSpans,
-                sourceText = mSourceText,
+                cellSources = cellSources,
+                sourceText = sourceText,
             ),
         )
     } catch (e: Exception) {
@@ -268,7 +296,7 @@ private fun BrailleReaderActivity.auditReport(
 internal fun BrailleReaderActivity.exportSuccess(
         uri: Uri,
         result: BrailleExportResult,
-        report: AuditReport? = null,
+        audit: ExportAuditOutcome? = null,
     ) {
         mExporting = false
         val warnings = buildList {
@@ -286,22 +314,28 @@ internal fun BrailleReaderActivity.exportSuccess(
             }
         }
         val fileName = uri.lastPathSegment ?: ""
-        val issues = report?.issues.orEmpty()
+        val issues = audit?.report?.issues.orEmpty()
         val kindCount = issues.map { it.kind }.distinct().size
         val message = buildString {
             append(getString(R.string.braille_reader_export_done, fileName))
             if (warnings.isNotEmpty()) {
                 append("；").append(warnings.joinToString("；"))
             }
-            // 体检汇总与导出计数并成同一句：同一件事不念两遍。
-            if (kindCount > 0) {
-                append("；").append(
+            when {
+                // 体检汇总与导出计数并成同一句：同一件事不念两遍。
+                // 不在这里说「清单已打开」：弹窗是下一步才设的，中间出错就成了假话。
+                kindCount > 0 -> append("；").append(
                     getString(R.string.braille_reader_audit_summary, kindCount, issues.size))
+                // 「没跑完」和「干净」必须是两句不同的话。
+                audit != null && audit.report == null -> append("；").append(
+                    getString(R.string.braille_reader_audit_skipped))
             }
         }
         announce(message)
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        if (kindCount > 0) showAuditList(issues, kindCount)
+        if (kindCount > 0 && audit != null) {
+            showAuditList(issues, audit.paginated, audit.linesPerPage)
+        }
     }
 
 /** 单类问题最多列这么多条：读屏要逐条念，清单太长就没法用。 */
@@ -310,40 +344,65 @@ private const val AUDIT_ROWS_PER_KIND = 20
 /** 检查器已写在句首的「第 X 页第 Y 行」，摘掉后再按统一口径念一遍。 */
 private val AUDIT_LOCATION_PREFIX = Regex("^第 \\d+ 页第 \\d+ 行")
 
+/**
+ * 「第几页第几行」→ 文件里的连续行号（1 起）。
+ *
+ * 给不分页的导出格式（BRL）用：那边只有连续行，报页号就是编数据。
+ */
+internal fun auditContinuousLine(page: Int, lineInPage: Int, linesPerPage: Int): Int =
+    (page - 1) * linesPerPage + lineInPage
+
 /** 逐条详情：复用 ListDialog 只读模式，不另造控件。 */
-private fun BrailleReaderActivity.showAuditList(issues: List<AuditIssue>, kindCount: Int) {
+private fun BrailleReaderActivity.showAuditList(
+        issues: List<AuditIssue>,
+        paginated: Boolean,
+        linesPerPage: Int,
+    ) {
         val labels = ArrayList<String>()
         var index = 0
         issues.groupBy { it.kind }.forEach { (_, group) ->
             group.take(AUDIT_ROWS_PER_KIND).forEach { issue ->
                 index++
-                labels += auditRowLabel(issue, index, issues.size)
+                labels += auditRowLabel(issue, index, issues.size, paginated, linesPerPage)
             }
             val omitted = group.size - AUDIT_ROWS_PER_KIND
             if (omitted > 0) {
                 labels += getString(R.string.braille_reader_audit_omitted, omitted)
             }
         }
+        // 标题不带计数：类数与条数已经由播报句说过一遍，弹窗再念同样数字就是第二遍。
         readerDialog = ReaderDialog.AuditReport(
-            title = getString(R.string.braille_reader_audit_title, kindCount, issues.size),
+            title = getString(R.string.braille_reader_audit_title),
             labels = labels,
             closeLabel = getString(R.string.braille_reader_audit_close),
         )
     }
 
-/** 一条问题念成「第 N 条，共 M 条，第 X 页第 Y 行，<描述>」；不分页的问题省掉页行号。 */
+/**
+ * 一条问题念成「第 N 条，共 M 条，第 X 页第 Y 行，<描述>」。
+ *
+ * 三种定位口径：
+ * - 有页（BRF）：报页号 + 页内行号；
+ * - 无页（BRL）：只报文件里的连续行号，页内行号按每页行数还原成全篇行号；
+ * - 无定位（缩写密度这类整篇统计）：只报条号与描述。
+ */
 private fun BrailleReaderActivity.auditRowLabel(
         issue: AuditIssue,
         index: Int,
         total: Int,
+        paginated: Boolean,
+        linesPerPage: Int,
     ): String {
         val body = issue.message.replaceFirst(AUDIT_LOCATION_PREFIX, "").trim()
         val page = issue.page
         val line = issue.line
-        return if (page != null && line != null) {
-            getString(R.string.braille_reader_audit_item, index, total, page, line, body)
-        } else {
-            getString(R.string.braille_reader_audit_item_noline, index, total, body)
+        return when {
+            page != null && line != null && paginated ->
+                getString(R.string.braille_reader_audit_item, index, total, page, line, body)
+            page != null && line != null ->
+                getString(R.string.braille_reader_audit_item_line, index, total,
+                    auditContinuousLine(page, line, linesPerPage), body)
+            else -> getString(R.string.braille_reader_audit_item_noline, index, total, body)
         }
     }
 

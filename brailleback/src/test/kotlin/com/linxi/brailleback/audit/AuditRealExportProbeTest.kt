@@ -5,6 +5,12 @@
  * A. 读仓库现成导出基线样本 export_baseline/sample.txt；
  * B. 构造一段接近真实的原文，经真实 BrailleExporter 折行后适配成 AuditInput。
  * 两次都跑 BrailleAudit，把可朗读清单打到 system-out，供 verify/126-round3-N1 取证。
+ *
+ * 已 @Ignore：它自造中间态（手工补 AuditLine、手工拼 coveredChars/segments），
+ * 断言的是「探针构造出来的数据能凑齐三类」，不是生产链路。真实链路的回归已由
+ * ExportAuditAdapterTest（折行/分页/span 对齐）与 AuditHealthcheckTest（五类正反例）
+ * 覆盖，探针再跑一遍只会把「临时脚本」当契约。保留而不删：verify/126 的取证脚本按
+ * 类名引用它，将来要复现取证时不必重写。
  */
 
 package com.linxi.brailleback.audit
@@ -13,12 +19,14 @@ import com.linxi.brailleback.BrailleExporter
 import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.PageGeometry
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 
 class AuditRealExportProbeTest {
 
     private fun cell(dots: Int): Char = (0x2800 + dots).toChar()
 
+    @Ignore("临时取证探针：自造中间态，不是生产链路回归；真实链路见 ExportAuditAdapterTest")
     @Test
     fun `probe real export healthcheck lists at least three kinds`() {
         // ── A. 仓库现成基线样本 ──────────────────────────────────────────────
