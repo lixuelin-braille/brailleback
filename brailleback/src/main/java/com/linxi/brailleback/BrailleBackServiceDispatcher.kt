@@ -19,6 +19,7 @@ package com.linxi.brailleback
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import com.googlecode.eyesfree.braille.display.BrailleInputEvent
+import com.linxi.brailleback.ime.BrailleInputPolicy
 
 /**
  * 点显器命令与导航溢出分发：从 [BrailleBackService] 拆出的命令路由层。
@@ -68,6 +69,19 @@ internal fun BrailleBackService.dispatchMappedInputEvent(event: BrailleInputEven
         return
     }
     if (imeHelper?.onInputEvent(event) == true) {
+        return
+    }
+    if (event.command == BrailleInputEvent.CMD_BRAILLE_KEY
+            && event.argument == BrailleInputPolicy.DOT8) {
+        // 没有任何输入框接管时的点 8：旧实现一路落到末尾的「未知命令」。
+        // 点 8 在六点表里是「上屏并回车」，没有缓冲可上屏、也没有输入框时，
+        // 它唯一说得通的含义就是「激活当前焦点项」——与点显器回车键的预期、
+        // 与触屏双击的含义都一致。有输入框时 IMENavigationMode 已经先接走，
+        // 上屏语义不受影响；这里只兜住「谁都没接」的情况。
+        switcher.onMappedInputEvent(
+                BrailleInputEvent(BrailleInputEvent.CMD_ACTIVATE_CURRENT, 0, event.eventTime),
+                content)
+        // 失败提示已由导航模式发出，不再降级成「未知命令」二次播报。
         return
     }
     if (event.command == BrailleInputEvent.CMD_TOGGLE_BRAILLE_GRADE) {

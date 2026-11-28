@@ -197,15 +197,29 @@ internal class DefaultNavigationMode(
                         FeedbackManager.TYPE_COMMAND_FAILED)
             }
             BrailleInputEvent.CMD_ROUTE -> {
-                val node = DisplaySpans.getAccessibilityNodeFromPosition(
-                        event.argument, content.getText() ?: "")
+                val text = content.getText() ?: ""
+                val position = RoutePositionPolicy.resolve(event.argument, text.length)
+                if (position < 0) {
+                    // 越界位（键表用 ROUTE+127 表示「激活当前项」）回到当前焦点，
+                    // 否则短文本上按摇杆中心只会听到「命令失败」。
+                    return mFeedbackManager.emitOnFailure(
+                            activateNode(currentFocusedNode(false)),
+                            FeedbackManager.TYPE_COMMAND_FAILED)
+                }
+                val node = DisplaySpans.getAccessibilityNodeFromPosition(position, text)
                 return mFeedbackManager.emitOnFailure(
-                        activateNode(node, event.argument),
+                        activateNode(node, position),
                         FeedbackManager.TYPE_COMMAND_FAILED)
             }
             BrailleInputEvent.CMD_LONG_PRESS_ROUTE -> {
-                val node = DisplaySpans.getAccessibilityNodeFromPosition(
-                        event.argument, content.getText() ?: "")
+                val text = content.getText() ?: ""
+                val position = RoutePositionPolicy.resolve(event.argument, text.length)
+                if (position < 0) {
+                    return mFeedbackManager.emitOnFailure(
+                            longClickNode(currentFocusedNode(false)),
+                            FeedbackManager.TYPE_COMMAND_FAILED)
+                }
+                val node = DisplaySpans.getAccessibilityNodeFromPosition(position, text)
                 return mFeedbackManager.emitOnFailure(
                         longClickNode(node),
                         FeedbackManager.TYPE_COMMAND_FAILED)
