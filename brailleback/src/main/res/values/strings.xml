@@ -228,12 +228,14 @@
     <string name="braille_reader_export_warn_unmappable">Unmappable cells: %1$d</string>
     <string name="braille_reader_export_warn_dropped">Dropped print characters: %1$d</string>
     <string name="braille_reader_export_warn_eightdot">Skipped %1$d cells with dots 7/8</string>
-    <string name="braille_reader_audit_title">"Export check: %1$d kinds, %2$d issues"</string>
+    <string name="braille_reader_audit_title">"Export check"</string>
     <string name="braille_reader_audit_close">"OK"</string>
-    <string name="braille_reader_audit_summary">"Check found %1$d kinds of issues, %2$d in all. The list is open"</string>
+    <string name="braille_reader_audit_summary">"Check found %1$d kinds of issues, %2$d in all"</string>
     <string name="braille_reader_audit_item">"Item %1$d of %2$d, page %3$d line %4$d, %5$s"</string>
+    <string name="braille_reader_audit_item_line">"Item %1$d of %2$d, line %3$d, %4$s"</string>
     <string name="braille_reader_audit_item_noline">"Item %1$d of %2$d, %3$s"</string>
     <string name="braille_reader_audit_omitted">"%1$d more not shown"</string>
+    <string name="braille_reader_audit_skipped">"The check did not finish, so layout problems are unknown"</string>
     <string name="braille_reader_export_geometry_title">Choose page layout</string>
     <string name="braille_reader_export_geometry_follow">Use the braille display: %1$d cells × %2$d lines (follows the device)</string>
     <string name="braille_reader_export_geometry_hint_connected">Braille display connected: the device reports %1$d cells, so layouts can follow it.</string>
