@@ -92,4 +92,21 @@ class ExportGeometryCatalogTest {
         assertEquals(40, resolved.columns)
         assertEquals(20, resolved.linesPerPage)
     }
+
+    @Test
+    fun exportFollowsDeviceWhenCellsChangeAcrossReconnects() {
+        // 「根据设备自动调节」的核心断言：同一个存档版面，换设备就跟着换宽度，
+        // 断开后回落存档。若有人把结果缓存成首次值，这条必须红。
+        val stored = PageGeometry(30, 25)
+        assertEquals(PageGeometry(20, 25),
+            ExportGeometryCatalog.resolve(stored, true, 20))
+        assertEquals(PageGeometry(32, 25),
+            ExportGeometryCatalog.resolve(stored, true, 32))
+        assertEquals(PageGeometry(40, 25),
+            ExportGeometryCatalog.resolve(stored, true, 40))
+        // 超宽设备仍然跟着设备走，但钳到每行上限
+        assertEquals(PageGeometry(40, 25),
+            ExportGeometryCatalog.resolve(stored, true, 80))
+        assertEquals(stored, ExportGeometryCatalog.resolve(stored, true, null))
+    }
 }
