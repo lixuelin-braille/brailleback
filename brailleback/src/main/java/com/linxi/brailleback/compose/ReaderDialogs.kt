@@ -71,7 +71,9 @@ internal fun ListDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            // 必须可滚动：目录最多 300 条、体检清单最多 60 余条，
+            // 裸 Column 会超出弹窗高度被裁掉，读屏用户划不到被裁的那些条目。
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 // 顶部建议：说清“想刻印或上点显器该选哪个”，不让人盲猜。
                 if (hint.isNotEmpty()) {
                     Text(
