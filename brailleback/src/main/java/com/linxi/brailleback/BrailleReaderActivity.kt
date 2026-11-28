@@ -268,6 +268,16 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         onExportUri(uri)
     }
 
+    /**
+     * 摘录导出（书签处原文成 md）：与盲文导出共用同一套 SAF + 后台写盘流程，
+     * 但取书签、算原文坐标要回主线程，所以发起时先把偏移存在这里。
+     */
+    internal var pendingExcerptOffsets: List<Int>? = null
+    internal val excerptExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        onExcerptUri(uri)
+    }
+
     private fun showExportMenu() {
         if (mStream.isEmpty()) {
             announce(getString(R.string.braille_reader_export_empty))
@@ -518,9 +528,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      * 要多走好几步，正文区也被挤短；字号、导出这些低频操作收进来更划算。
      */
     internal fun showMoreMenu() {
-        val labels = ArrayList<String>(4)
-        val descriptions = ArrayList<String>(4)
-        val actions = ArrayList<MoreAction>(4)
+        val labels = ArrayList<String>(5)
+        val descriptions = ArrayList<String>(5)
+        val actions = ArrayList<MoreAction>(5)
         // 只有明眼文字书才有翻译这回事；盲文文件连这一项都不列，省得白点。
         if (mSourceKind == ReaderSourceKind.TEXT) {
             labels.add(getString(R.string.braille_reader_translate_menu))
@@ -533,6 +543,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 descriptions.add(getString(R.string.braille_reader_find_menu_desc))
                 actions.add(MoreAction.FIND)
             }
+            // 摘录导出的也是原文，与翻译、查找同一口径：盲文文件压根没有原文，不列。
+            // 书签为空时不藏这一项，点了一句「还没有书签」比菜单里找不到更好懂。
+            labels.add(getString(R.string.braille_reader_excerpt_menu))
+            descriptions.add(getString(R.string.braille_reader_excerpt_menu_desc))
+            actions.add(MoreAction.EXCERPT)
         }
         labels.add(getString(R.string.braille_reader_font_size))
         descriptions.add(getString(R.string.braille_reader_more_font_desc, uiState.fontSizeSp))
@@ -553,6 +568,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         when (action) {
             MoreAction.TRANSLATE -> showTranslateMenu()
             MoreAction.FIND -> showFindInput()
+            MoreAction.EXCERPT -> startExcerptExport()
             MoreAction.FONT -> showFontSizeDialog()
             MoreAction.EXPORT -> showExportMenu()
         }

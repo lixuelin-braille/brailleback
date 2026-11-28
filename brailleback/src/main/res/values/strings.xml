@@ -148,6 +148,15 @@
     <string name="braille_reader_find_first">This is the first result</string>
     <string name="braille_reader_find_last">This is the last result</string>
     <string name="braille_reader_find_not_ready">This part is not translated yet. Try again in a moment.</string>
+    <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
+    <string name="braille_reader_excerpt_menu">Export excerpts</string>
+    <string name="braille_reader_excerpt_menu_desc">Save the text at each bookmark to one file</string>
+    <string name="braille_reader_excerpt_empty">No bookmarks yet. Add one first.</string>
+    <string name="braille_reader_excerpt_done">Exported %1$d excerpts to %2$s</string>
+    <string name="braille_reader_excerpt_file_suffix">_excerpts_</string>
+    <string name="braille_reader_excerpt_md_header">"# %1$s excerpts\n\nExported at %2$s\n\n%3$d excerpts in total\n\n"</string>
+    <string name="braille_reader_excerpt_md_section">"## Excerpt %1$d · page %2$d\n\n%3$s\n\n"</string>
+    <string name="braille_reader_excerpt_md_unmapped">"## Excerpt %1$d · page %2$d\n\n(This part is not translated yet; not exported)\n\n"</string>
     <string name="braille_reader_translate_menu_title">Translation</string>
     <string name="braille_reader_translate_retry">Translate again</string>
     <string name="braille_reader_translate_retry_desc">Discard the previous result and start over</string>
