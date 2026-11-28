@@ -37,6 +37,14 @@ class FeedbackManager(context: Context) {
      */
     private val messageLog = FeedbackMessageLog()
 
+    /**
+     * 公告同时上点显器的那条通道；由服务装配时接上，没有点显器管理器时为空。
+     *
+     * 只用点显器、不开读屏的用户，以前对「已复制」这类结果毫无感知。接上之后
+     * [announce] 的每一句话都会在屏上短暂出现。
+     */
+    var displayAnnouncer: ((CharSequence) -> Boolean)? = null
+
     init {
         mFeedbackController = FeedbackController(context)
         mSchemeManager = SoundSchemeManager.getInstance(context)
@@ -89,12 +97,11 @@ class FeedbackManager(context: Context) {
         messageLog.record(mContext.getString(resId))
     }
 
-    /** 最近提示拼成一句可朗读的话；没有历史时返回「暂无消息」。 */
     /**
-     * 成功类结果的播报：读屏公告 + 记入「最近的提示」。
+     * 成功类结果的播报：读屏公告 + 点显器闪现 + 记入「最近的提示」。
      *
      * 成功时不响任何耳标——对只用耳朵判断的用户，没有失败音就是成功。文案进历史，
-     * 是因为「刚才复制成功了吗」这种问题要能回头查。返回公告是否投递成功。
+     * 是因为「刚才复制成功了吗」这种问题要能回头查。返回至少一条通道是否受理。
      */
     fun announceResult(text: CharSequence): Boolean {
         if (text.isNotEmpty()) {
@@ -110,19 +117,26 @@ class FeedbackManager(context: Context) {
                     mContext.getString(R.string.feedback_msg_history_empty))
 
     /**
-     * 以无障碍公告（`TYPE_ANNOUNCEMENT`）把文本交给读屏朗读。
+     * 把文本交给读屏朗读，同时闪现在点显器上。
      *
+     * 以无障碍公告（`TYPE_ANNOUNCEMENT`）投递给读屏：
      * 与 `BrailleImeHostSpeech.sendAnnouncementEvent` 同一条通道：直接投递到
      * `AccessibilityManager`，绕开视图重要度门槛（用 `View.announceForAccessibility`
      * 时，很多 ROM 会把「对无障碍不重要」的公告静默丢掉）。服务里没有视图可用，
      * 只能走这条路。
      *
-     * @return true 表示事件已投递成功（不代表读屏一定朗读）
+     * @return true 表示至少一条通道已受理（读屏公告已投递，或点显器已受理闪现）；
+     *   不代表读屏一定朗读、点显器一定画得出来
      */
     fun announce(text: CharSequence?): Boolean {
         if (text.isNullOrEmpty()) {
             return false
         }
+        val shownOnDisplay = displayAnnouncer?.invoke(text) == true
+        return announceForSpeech(text) || shownOnDisplay
+    }
+
+    private fun announceForSpeech(text: CharSequence): Boolean {
         return try {
             val manager = mContext.getSystemService(Context.ACCESSIBILITY_SERVICE)
                     as? AccessibilityManager

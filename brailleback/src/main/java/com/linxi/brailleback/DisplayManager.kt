@@ -144,6 +144,8 @@ class DisplayManager(
     private var overlaysOn = false
     /** 点位回显的独立小闭环；构造在 [displayScope] 之后，跑同一条 display 线程。 */
     private val pressEcho: DisplayPressEcho
+    /** 提示闪现：文案短暂顶替正文，细节都在 [DisplayMessageFlash]。 */
+    private val messageFlash: DisplayMessageFlash
     internal lateinit var wrapStrategy: WrapStrategy
     internal val editingWrapStrategy: WrapStrategy = SimpleWrapStrategy()
     internal var preferredWrapStrategy: WrapStrategy = SimpleWrapStrategy()
@@ -262,6 +264,11 @@ class DisplayManager(
         motionDebouncer = Debouncer(displayScope)
         pulseTimer = OneShotTimer(displayScope)
         pressEcho = DisplayPressEcho(displayScope, { display }, { connected && !frozen }, { refresh() })
+        messageFlash = DisplayMessageFlash(
+            displayScope, { getNumTextCells() },
+            { text -> translatorManager.getTranslator()?.translate(text, text.length)?.cells },
+            { cells -> display?.displayDots(cells, "", null) },
+            { refresh() })
         displayHandler = DisplayHandler(displayLooper)
         callbackHandler = DisplayCallbackHandler(this)
 
@@ -334,6 +341,13 @@ class DisplayManager(
         }
         keepAwake()
         resetIdleTimer()
+        // 提示挡着正文时，带屏上位置的命令（路由键）这一下只用来收起提示：
+        // 照屏上位置去点会点到用户此刻看不见的东西。其余命令照常执行。
+        if (messageFlash.dismissIfActive()
+                && BrailleInputEvent.argumentType(event.command)
+                    == BrailleInputEvent.ARGUMENT_POSITION) {
+            return
+        }
         LogUtils.log(this, Log.VERBOSE, "InputEvent: %s", event)
         // 自定义按键映射必须发生在所有分发之前：panLeft/panRight 在本类内被本地拦截，
         // sendMappedEvent 还会对带位置参数的命令做坐标换算，晚一步都会走错分支。
@@ -658,6 +672,15 @@ class DisplayManager(
     /** 点位回显的唯一入口；叠加与超时还原的细节都在 [DisplayPressEcho]。 */
     fun showPressedDots(dots: Int) = pressEcho.show(dots)
 
+    /** 把一句提示闪现到点显器上；未连接、被暂停或被应用内界面独占时拒绝（返回 false）。 */
+    fun showMessage(text: CharSequence): Boolean {
+        val state = runtimeState.value
+        if (!state.connected || state.frozen || hostOwned) {
+            return false
+        }
+        return messageFlash.show(text)
+    }
+
     /**
      * Pauses or resumes the display output. While paused, the current content
      * stays on the display and updates are suppressed until resumed.
@@ -836,6 +859,12 @@ class DisplayManager(
 
     private fun doRefresh() {
         resetIdleTimer()
+        // 提示闪现期间刷新一律重画提示：触发提示的动作本身常会连带改一次屏，
+        // 不压住的话提示一帧都留不下。正文指纹不转正，提示结束后照常补发。
+        messageFlash.overlay()?.let { cells ->
+            display?.displayDots(cells, "", null)
+            return
+        }
         // 不闪的时候必须发叠加版：pulse 可能正停在 overlaysOn=false 那一刻，
         // 取消闪烁后沿用 false，焦点/选区点会凭空消失到下次内容变化
         val toDisplay =

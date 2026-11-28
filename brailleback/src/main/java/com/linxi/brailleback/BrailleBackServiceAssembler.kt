@@ -56,6 +56,8 @@ internal fun BrailleBackService.initializeDependencies() {
     ruleRepository = rules
     nodeBrailler = NodeBrailler(this, rules, selfBraille)
     initializeDisplayManager()
+    // 公告同时闪现在点显器上：只用点显器的用户也要能看到「已复制」这类结果。
+    feedbackManager?.displayAnnouncer = { text -> displayManager?.showMessage(text) == true }
     initializeNavigationMode()
     imeHelper = IMEHelper(this)
     val tracker = FocusTracker(this)

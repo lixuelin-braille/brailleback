@@ -234,7 +234,8 @@ class DisplayRefreshThrottleContractTest {
         assertTrue("空帧抑制条件缺失",
             body.contains("toDisplay.isEmpty() && stats.lastCells() > 0"))
         val guardAt = body.indexOf("if (toDisplay.isEmpty()")
-        val dotsAt = body.indexOf("displayDots(")
+        // 提示闪现的叠加分支在空帧判断之前就调用了 displayDots，正文下发要从空帧判断之后找。
+        val dotsAt = body.indexOf("displayDots(", guardAt)
         assertTrue("空帧抑制必须在 displayDots 之前返回", guardAt in 0 until dotsAt)
         // 只取抑制分支自己的花括号块，不能把后面的正常刷新代码算进来。
         val guardBlock = braceBlock(body, guardAt)
