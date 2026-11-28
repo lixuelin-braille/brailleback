@@ -332,7 +332,7 @@ abstract class WrapStrategy {
         }
 
         val breakLimit = findLeftLimit(mBreakPoints, displayLimit + 1)
-        if (breakLimit > start) {
+        if (breakLimit > start && !isParagraphIndentOnlyTail(start, breakLimit)) {
             // Extend the breakLimit until it reaches a character that is not a
             // removable break (whitespace padding is OK at end).
             var limit = breakLimit
@@ -348,6 +348,39 @@ abstract class WrapStrategy {
         return clampLineEndToWidth(
             start,
             avoidOpeningPunctuationAtLineEnd(avoidPunctuationAtLineStart(displayLimit)))
+    }
+
+    /**
+     * 「行尾断点」是否只覆盖段首缩进的空方。
+     *
+     * 段首会插入 [ParagraphIndent.INDENT_CELLS] 个空方，而 [WordWrapStrategy]
+     * 把「空方之后的第一个实方」标成 `UNREMOVABLE_BREAK_POINT`。这个断点只能
+     * 用作**行首**（下一行从段首正文开始），一旦被 [findLeftLimit] 当成**行尾**
+     * 取走，这一行就只剩缩进本身：
+     *
+     * ```
+     * [204,206)  只含插入的两方缩进  ← 纯空白行，缩进失效
+     * [206,238)  段首正文被推到下一行
+     * ```
+     *
+     * 只在「段首是一整块长连写、超过一屏宽仍无空格」时暴露，因为那时
+     * 204~显示宽度之间再没有别的断点可退。判定条件三条同时成立才算：
+     * 起点是段首（`mSplitPoints` 有记录）、跨度不超过一个缩进、且这段全是空方。
+     */
+    private fun isParagraphIndentOnlyTail(start: Int, limit: Int): Boolean {
+        if (limit <= start || limit - start > ParagraphIndent.INDENT_CELLS) {
+            return false
+        }
+        if (mSplitPoints.indexOfKey(start) < 0) {
+            return false
+        }
+        val cells = mTranslation?.cells ?: return false
+        for (i in start until limit) {
+            if (cells[i] != 0.toByte()) {
+                return false
+            }
+        }
+        return true
     }
 
     /**

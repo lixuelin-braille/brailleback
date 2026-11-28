@@ -451,4 +451,57 @@ class WordWrapStrategyTest {
             assertTrue("pos=$pos 窗口宽度不超点显器", end - start <= 13)
         }
     }
+
+    // ---------- 段首缩进不得自成一行（GB/T 15720-2008 7.2） ----------
+
+    /**
+     * 段首两方缩进 + 一整块长连写（段内无空格可断）。
+     *
+     * `WordWrapStrategy` 把「空方之后的第一个实方」标成 `UNREMOVABLE`，段首缩进
+     * 正好是两方空方，于是节首第一个实方成了断点。这个断点一旦被当成行尾，
+     * 这一行就只剩缩进本身，缩进失效还白占一屏。只在长连写无其他断点时暴露。
+     */
+    @Test
+    fun `paragraph indent never becomes a blank line of its own`() {
+        val body = "国家通用盲文分词连写的六条一般规则必须不折不扣地贯彻落实到每一次实际书写之中"
+        val text = "开头段\n\n$body"
+        val raw = translation(text, emptyCellChars = setOf(' ', '\n'))
+        val indented = ParagraphIndent.apply(text, raw, indentFirst = false)
+        // "开头段" 3 方 + 两个换行空方 = 5，段首缩进插在 5..6，正文从 7 起。
+        val bodyStart = 3 + 2 + ParagraphIndent.INDENT_CELLS
+
+        for (width in listOf(20, 24, 30, 32, 40)) {
+            val strategy = WordWrapStrategy()
+            strategy.setContent(
+                Content().setText(text).setParagraphIndent(true), indented, width)
+            strategy.panTo(0, false)
+
+            val rows = ArrayList<IntRange>()
+            do {
+                rows.add(strategy.getDisplayStart() until strategy.getDisplayEnd())
+            } while (strategy.panRight())
+
+            for (row in rows) {
+                val allBlank = row.all { idx -> indented.cells[idx] == 0.toByte() }
+                assertFalse("width=$width 出现纯空白行 $row（缩进被单独切出来）", allBlank)
+            }
+
+            val bodyRow = rows.first { row -> bodyStart in row }
+            assertTrue(
+                "width=$width 段首正文被推离行首：行=$bodyRow 段首=$bodyStart",
+                bodyStart - bodyRow.first <= ParagraphIndent.INDENT_CELLS
+            )
+        }
+    }
+
+    /** 无缩进模式不受影响：同样的长连写仍按屏宽硬切。 */
+    @Test
+    fun `without paragraph indent long run still breaks at display width`() {
+        val text = "国".repeat(45)
+        val strategy = WordWrapStrategy()
+        strategy.setContent(content(text), translation(text), 20)
+        strategy.panTo(0, false)
+        assertEquals(0, strategy.getDisplayStart())
+        assertEquals(20, strategy.getDisplayEnd())
+    }
 }
