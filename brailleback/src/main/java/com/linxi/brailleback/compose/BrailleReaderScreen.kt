@@ -144,6 +144,12 @@ internal sealed interface ReaderDialog {
         val descriptions: List<String>,
         val actions: List<MoreAction>,
     ) : ReaderDialog
+    /** 导出体检清单：只读，每行一句话，底部只有一个关闭键。 */
+    data class AuditReport(
+        val title: String,
+        val labels: List<String>,
+        val closeLabel: String,
+    ) : ReaderDialog
 }
 
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
@@ -348,6 +354,10 @@ internal fun BrailleReaderScreen(
                 current.title, current.labels, labels.cancel,
                 onPick = onMorePick, onDismiss = onDismissDialog,
                 descriptions = current.descriptions)
+            // 体检清单只读：行不可点，免得读屏把每行念成按了没反应的按钮。
+            is ReaderDialog.AuditReport -> ListDialog(
+                current.title, current.labels, current.closeLabel,
+                onPick = {}, onDismiss = onDismissDialog, rowSelectable = false)
         }
     }
 }

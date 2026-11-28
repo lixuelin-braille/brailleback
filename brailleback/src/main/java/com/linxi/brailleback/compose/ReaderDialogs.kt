@@ -44,6 +44,8 @@ internal fun ListDialog(
     onDismiss: () -> Unit,
     descriptions: List<String> = emptyList(),
     hint: String = "",
+    /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */
+    rowSelectable: Boolean = true,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -62,13 +64,19 @@ internal fun ListDialog(
                 }
                 labels.forEachIndexed { index, label ->
                     val description = descriptions.getOrNull(index).orEmpty()
+                    // 只读清单不挂点击：不产出「按了没反应」的按钮语义。
+                    val click = if (rowSelectable) {
+                        Modifier.combinedClickable(onClick = { onPick(index) })
+                    } else {
+                        Modifier
+                    }
                     // 整行合并成一个焦点：TalkBack 一次读出“格式名 + 用途”，
                     // 不拆成两个焦点，避免用户要滑两次才知道这条是干什么的。
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
-                            .combinedClickable(onClick = { onPick(index) })
+                            .then(click)
                             .padding(vertical = 12.dp),
                     ) {
                         Text(text = label, style = MaterialTheme.typography.bodyLarge)

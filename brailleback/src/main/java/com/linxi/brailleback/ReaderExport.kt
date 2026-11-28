@@ -11,6 +11,10 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import com.googlecode.eyesfree.utils.SettingsStore
+import com.linxi.brailleback.audit.AuditIssue
+import com.linxi.brailleback.audit.AuditReport
+import com.linxi.brailleback.audit.BrailleAudit
+import com.linxi.brailleback.audit.ExportAuditAdapter
 import com.linxi.brailleback.compose.ExportFormatCatalog
 import com.linxi.brailleback.compose.ExportGeometryCatalog
 import com.linxi.brailleback.compose.GeometryChoice
@@ -221,7 +225,15 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
                     }
                     out.write(bytes)
                 } ?: throw IOException("openOutputStream returned null")
-                runOnUiThread { exportSuccess(uri, result) }
+                // 体检也在后台线程做：要按真实折行重走一遍全书，主线程扛不住。
+                // 纯文本导出不折行、不插换页符，按版面切行只会报出文件里根本没有的问题，
+                // 所以这种格式不做体检（不是静默失败：文件本来就没有行列）。
+                val report = if (format == BrailleExportFormat.UNICODE_TXT) {
+                    null
+                } else {
+                    auditReport(geometry, wrapMode)
+                }
+                runOnUiThread { exportSuccess(uri, result, report) }
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出写盘失败: ${e.message}")
                 runOnUiThread { exportFail() }
@@ -229,7 +241,35 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         }.start()
     }
 
-internal fun BrailleReaderActivity.exportSuccess(uri: Uri, result: BrailleExportResult) {
+/**
+ * 导出体检：按本次真实版面与折行方式重建行，跑五类检查。
+ *
+ * 只在后台线程调用（要整体重走一遍流）。体检自身出任何问题都不能牵连「文件已导出成功」
+ * 这件事，所以异常一律吞掉并记日志；返回 null 时调用方退回旧的播报口径。
+ */
+private fun BrailleReaderActivity.auditReport(
+        geometry: PageGeometry,
+        wrapMode: BrailleWrapMode,
+    ): AuditReport? = try {
+        BrailleAudit.audit(
+            ExportAuditAdapter.build(
+                stream = mStream,
+                geometry = geometry,
+                wrapMode = wrapMode,
+                cellSources = mCellSpans,
+                sourceText = mSourceText,
+            ),
+        )
+    } catch (e: Exception) {
+        Log.w(BrailleReaderActivity.LOG_TAG, "导出体检失败: ${e.message}")
+        null
+    }
+
+internal fun BrailleReaderActivity.exportSuccess(
+        uri: Uri,
+        result: BrailleExportResult,
+        report: AuditReport? = null,
+    ) {
         mExporting = false
         val warnings = buildList {
             if (result.unmappableCells > 0) {
@@ -246,14 +286,65 @@ internal fun BrailleReaderActivity.exportSuccess(uri: Uri, result: BrailleExport
             }
         }
         val fileName = uri.lastPathSegment ?: ""
+        val issues = report?.issues.orEmpty()
+        val kindCount = issues.map { it.kind }.distinct().size
         val message = buildString {
             append(getString(R.string.braille_reader_export_done, fileName))
             if (warnings.isNotEmpty()) {
                 append("；").append(warnings.joinToString("；"))
             }
+            // 体检汇总与导出计数并成同一句：同一件事不念两遍。
+            if (kindCount > 0) {
+                append("；").append(
+                    getString(R.string.braille_reader_audit_summary, kindCount, issues.size))
+            }
         }
         announce(message)
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (kindCount > 0) showAuditList(issues, kindCount)
+    }
+
+/** 单类问题最多列这么多条：读屏要逐条念，清单太长就没法用。 */
+private const val AUDIT_ROWS_PER_KIND = 20
+
+/** 检查器已写在句首的「第 X 页第 Y 行」，摘掉后再按统一口径念一遍。 */
+private val AUDIT_LOCATION_PREFIX = Regex("^第 \\d+ 页第 \\d+ 行")
+
+/** 逐条详情：复用 ListDialog 只读模式，不另造控件。 */
+private fun BrailleReaderActivity.showAuditList(issues: List<AuditIssue>, kindCount: Int) {
+        val labels = ArrayList<String>()
+        var index = 0
+        issues.groupBy { it.kind }.forEach { (_, group) ->
+            group.take(AUDIT_ROWS_PER_KIND).forEach { issue ->
+                index++
+                labels += auditRowLabel(issue, index, issues.size)
+            }
+            val omitted = group.size - AUDIT_ROWS_PER_KIND
+            if (omitted > 0) {
+                labels += getString(R.string.braille_reader_audit_omitted, omitted)
+            }
+        }
+        readerDialog = ReaderDialog.AuditReport(
+            title = getString(R.string.braille_reader_audit_title, kindCount, issues.size),
+            labels = labels,
+            closeLabel = getString(R.string.braille_reader_audit_close),
+        )
+    }
+
+/** 一条问题念成「第 N 条，共 M 条，第 X 页第 Y 行，<描述>」；不分页的问题省掉页行号。 */
+private fun BrailleReaderActivity.auditRowLabel(
+        issue: AuditIssue,
+        index: Int,
+        total: Int,
+    ): String {
+        val body = issue.message.replaceFirst(AUDIT_LOCATION_PREFIX, "").trim()
+        val page = issue.page
+        val line = issue.line
+        return if (page != null && line != null) {
+            getString(R.string.braille_reader_audit_item, index, total, page, line, body)
+        } else {
+            getString(R.string.braille_reader_audit_item_noline, index, total, body)
+        }
     }
 
 internal fun BrailleReaderActivity.exportFail() {
