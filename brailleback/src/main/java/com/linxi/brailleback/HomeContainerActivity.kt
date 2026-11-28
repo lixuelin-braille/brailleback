@@ -325,8 +325,9 @@ class HomeContainerActivity : AppCompatActivity(),
      *
      * 三个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
      * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
-     * 触觉图导出虽然还挂着 TactileExperiment 实验开关，但用户已明确要求收进
-     * 工具箱，故这里也不做门控。
+     *
+     * 实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，从未接进入口），
+     * 工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
      */
     private fun openTool(tool: ToolboxTool) {
         val target = when (tool) {
