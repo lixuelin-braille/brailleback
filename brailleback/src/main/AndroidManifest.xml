@@ -328,9 +328,9 @@
         android:label="@string/selfcheck_title"
         android:theme="@style/BraillebackSettingsTheme"
         android:exported="false" />
-        <!-- 实验功能：触觉图导出。由主屏工具 Tab 进入，不再单独占一个桌面图标。
-             图标沿用应用默认图标。TactileExperiment 仅作为将来是否接进设置主屏的标志，
-             不阻断本页流程。 -->
+        <!-- 触觉图导出（实验功能）：由主屏「工具」Tab 进入，不再单独占一个桌面图标。
+             实验开关 TactileExperiment 的门控已由「用户显式把它放进工具箱」放行，
+             故此处不再挂 LAUNCHER。 -->
         <activity
             android:name=".tactile.TactileExportActivity"
             android:label="@string/tactile_export_title"
