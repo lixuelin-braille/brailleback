@@ -71,9 +71,17 @@ internal fun ListDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            // 必须可滚动：目录最多 300 条、体检清单最多 60 余条，
+            // 必须可滚动且限高：目录最多 300 条、体检清单最多 60 余条，
             // 裸 Column 会超出弹窗高度被裁掉，读屏用户划不到被裁的那些条目。
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            // 与 FindHitsDialog 保持同一套写法（那里的限高已验证过）。
+            // 另注：material3 的 AlertDialog 自身不带滚动容器（反编译 AlertDialogKt
+            // 无 verticalScroll 调用），所以这里必须自己给。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 // 顶部建议：说清“想刻印或上点显器该选哪个”，不让人盲猜。
                 if (hint.isNotEmpty()) {
                     Text(
