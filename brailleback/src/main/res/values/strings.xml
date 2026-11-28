@@ -96,7 +96,7 @@
     <string name="toolbox_open_hint">Double tap to open</string>
     <string name="toolbox_strip_summary">Send the image page by page to the braille display</string>
     <string name="toolbox_math_summary">Turn a math formula into braille dots</string>
-    <string name="toolbox_export_summary">Turn an image into a printable tactile page (experimental)</string>
+    <string name="toolbox_export_summary">Make the image into a printable tactile picture (experimental)</string>
     <string name="home_tab_switched_announce">Switched to %1$s</string>
 
 

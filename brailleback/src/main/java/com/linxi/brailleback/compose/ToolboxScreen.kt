@@ -43,8 +43,7 @@ internal enum class ToolboxTool(
     /** 数学公式转盲文。 */
     MATH(R.string.math_title, R.string.toolbox_math_summary),
 
-    /** 触觉图导出。 */
-    // 实验功能：用户 2026-11-28 明确要求收进工具箱，故不读 TactileExperiment 开关。
+    /** 触觉图导出。实验功能：用户 2026-11-28 明确要求收进工具箱，故不读 TactileExperiment 开关。 */
     EXPORT(R.string.tactile_export_title, R.string.toolbox_export_summary),
 }
 
