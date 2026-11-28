@@ -777,4 +777,15 @@
     <string name="selfcheck_body_lock_common">在多任务界面下拉本应用卡片加锁，防止一键清理把它清掉；做完回来点重新检查。</string>
     <string name="selfcheck_body_lock_vivo">在多任务卡片列表里按住本应用卡片下滑加锁；这一步只能用手势在后台界面完成；做完回来点重新检查。</string>
     <string name="selfcheck_body_otg_xiaomi">点显器中途断开，可能是 OTG 闲置约十分钟自动关闭：拔插一次重新连接；OTG 开关在设置 → 更多设置 → OTG 里打开。</string>
+
+    <!-- 最近的提示：耳标响过就没了，这里给一份可回看的文案历史。 -->
+    <string name="feedback_msg_connected">点显器已连接</string>
+    <string name="feedback_msg_disconnected">点显器已断开</string>
+    <string name="feedback_msg_command_failed">命令失败</string>
+    <string name="feedback_msg_unknown_command">未知命令</string>
+    <string name="feedback_msg_grade_six">已切换到六点盲文</string>
+    <string name="feedback_msg_grade_eight">已切换到八点盲文</string>
+    <string name="feedback_msg_history_prefix">最近 %1$d 条消息：</string>
+    <string name="feedback_msg_history_empty">暂无消息</string>
+    <string name="key_map_action_show_message_history">朗读最近消息</string>
 </resources>

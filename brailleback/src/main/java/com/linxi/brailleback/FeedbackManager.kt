@@ -5,6 +5,8 @@
 package com.linxi.brailleback
 
 import android.content.Context
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import com.linxi.brailleback.sound.SoundEvent
 import com.linxi.brailleback.sound.SoundSchemeManager
 import com.googlecode.eyesfree.utils.FeedbackController
@@ -23,8 +25,17 @@ import com.googlecode.eyesfree.utils.FeedbackController
  */
 class FeedbackManager(context: Context) {
 
+    private val mContext: Context = context
     private val mFeedbackController: FeedbackController
     private val mSchemeManager: SoundSchemeManager
+
+    /**
+     * 最近提示的文案历史。
+     *
+     * 反馈本身大多是耳标，响一声就过去了；这里同时留一份文案，让用户能事后
+     * 主动回看「刚才到底发生了什么」（见 [formatMessageHistory]）。
+     */
+    private val messageLog = FeedbackMessageLog()
 
     init {
         mFeedbackController = FeedbackController(context)
@@ -47,6 +58,7 @@ class FeedbackManager(context: Context) {
         if (type < 0 || TYPE_TO_EVENT.size <= type) {
             return
         }
+        recordMessage(type)
         // First sync the master switch/volume so user changes take effect.
         applyGlobalSoundState()
         val event = TYPE_TO_EVENT[type]
@@ -66,6 +78,55 @@ class FeedbackManager(context: Context) {
     fun playEvent(event: SoundEvent) {
         applyGlobalSoundState()
         mSchemeManager.play(mFeedbackController, event)
+    }
+
+    /** 把这条反馈的文案记进历史；没有文案的类型（纯耳标）不记。 */
+    private fun recordMessage(type: Int) {
+        val resId = TYPE_TO_MESSAGE_RES.getOrNull(type) ?: 0
+        if (resId == 0) {
+            return
+        }
+        messageLog.record(mContext.getString(resId))
+    }
+
+    /** 最近提示拼成一句可朗读的话；没有历史时返回「暂无消息」。 */
+    fun formatMessageHistory(limit: Int = FeedbackMessageLog.DEFAULT_LIST_SIZE): String =
+            messageLog.format(
+                    limit,
+                    mContext.getString(R.string.feedback_msg_history_prefix),
+                    mContext.getString(R.string.feedback_msg_history_empty))
+
+    /**
+     * 以无障碍公告（`TYPE_ANNOUNCEMENT`）把文本交给读屏朗读。
+     *
+     * 与 `BrailleImeHostSpeech.sendAnnouncementEvent` 同一条通道：直接投递到
+     * `AccessibilityManager`，绕开视图重要度门槛（用 `View.announceForAccessibility`
+     * 时，很多 ROM 会把「对无障碍不重要」的公告静默丢掉）。服务里没有视图可用，
+     * 只能走这条路。
+     *
+     * @return true 表示事件已投递成功（不代表读屏一定朗读）
+     */
+    fun announce(text: CharSequence?): Boolean {
+        if (text.isNullOrEmpty()) {
+            return false
+        }
+        return try {
+            val manager = mContext.getSystemService(Context.ACCESSIBILITY_SERVICE)
+                    as? AccessibilityManager
+            if (manager == null || !manager.isEnabled) {
+                return false
+            }
+            val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+            event.packageName = mContext.packageName
+            event.className = FeedbackManager::class.java.name
+            event.text.add(text)
+            // 事件由系统回收，不要自行 recycle。
+            manager.sendAccessibilityEvent(event)
+            true
+        } catch (t: Throwable) {
+            // 公告失败不能影响按键处理链路本身。
+            false
+        }
     }
 
     /**
@@ -115,6 +176,21 @@ class FeedbackManager(context: Context) {
             this[TYPE_COMMAND_FAILED] = SoundEvent.COMPLETE
             this[TYPE_UNKNOWN_COMMAND] = SoundEvent.COMPLETE
             // GRADE_6_DOT / GRADE_8_DOT: legacy (null)
+        }
+
+        /**
+         * 「最近的提示」用哪条文案记历史。
+         *
+         * 0 表示不记。三类导航越界故意不记：它们是**边界反馈**而不是事件，
+         * 读到段落两头时会连成串，记进历史只会把真正重要的连接/失败挤掉。
+         */
+        private val TYPE_TO_MESSAGE_RES = IntArray(TYPE_TO_EVENT.size).apply {
+            this[TYPE_DISPLAY_CONNECTED] = R.string.feedback_msg_connected
+            this[TYPE_DISPLAY_DISCONNECTED] = R.string.feedback_msg_disconnected
+            this[TYPE_COMMAND_FAILED] = R.string.feedback_msg_command_failed
+            this[TYPE_UNKNOWN_COMMAND] = R.string.feedback_msg_unknown_command
+            this[TYPE_GRADE_6_DOT] = R.string.feedback_msg_grade_six
+            this[TYPE_GRADE_8_DOT] = R.string.feedback_msg_grade_eight
         }
     }
 }

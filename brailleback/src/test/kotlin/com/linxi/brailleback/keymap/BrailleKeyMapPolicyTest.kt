@@ -34,8 +34,9 @@ class BrailleKeyMapPolicyTest {
     @Test
     fun whitelistSizesAndNoDuplicates() {
         assertEquals(24, BrailleKeyMapPolicy.REMAPPABLE_COMMANDS.size)
-        // 24 条可改按键 + 5 条系统动作 + 1 条虚拟「无动作」。
-        assertEquals(30, BrailleKeyMapPolicy.ASSIGNABLE_ACTIONS.size)
+        // 24 条可改按键 + 5 条系统动作 + 1 条信息回看（朗读最近消息）+ 1 条虚拟「无动作」。
+        // 信息回看类没有任何默认键表绑定，只能作为目标动作，靠用户自己分配。
+        assertEquals(31, BrailleKeyMapPolicy.ASSIGNABLE_ACTIONS.size)
         assertEquals(
             BrailleKeyMapPolicy.REMAPPABLE_COMMANDS.size,
             BrailleKeyMapPolicy.REMAPPABLE_COMMANDS.toSet().size

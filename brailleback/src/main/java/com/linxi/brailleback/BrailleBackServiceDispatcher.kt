@@ -38,6 +38,17 @@ internal fun BrailleBackService.dispatchMappedInputEvent(event: BrailleInputEven
     if (handleGlobalCommands(event)) {
         return
     }
+    if (event.command == BrailleInputEvent.CMD_SHOW_POPUP_MESSAGE_HISTORY) {
+        // 这条命令在服务端与 JNI 里早就存在（BrlttyWrapper 的 CUSTOM_KEY + 61），
+        // 但一直没有消费者：键从硬件一路走到这里后被当未知命令吞掉。
+        // 现在把最近的提示读出来——耳标响过就没了，这是唯一的回看入口。
+        val text = feedbackManager?.formatMessageHistory()
+        if (feedbackManager?.announce(text) != true) {
+            // 没有读屏在跑时公告投不出去，至少给一个失败耳标，不要静默。
+            feedbackManager?.emitFeedback(FeedbackManager.TYPE_COMMAND_FAILED)
+        }
+        return
+    }
     if (BuildConfig.DEBUG
             && event.command == BrailleInputEvent.CMD_BRAILLE_KEY
             && event.argument == BrailleBackService.SWITCH_NAVIGATION_MODE_DOTS) {

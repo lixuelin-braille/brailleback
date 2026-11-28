@@ -100,8 +100,8 @@ class CustomKeyMapComposeContractTest {
         assertTrue("单选项余下列表来自 actionValues",
             activity.contains("actionValues.toList()"))
         assertEquals("可自定义按键为 24 条", 24, BrailleKeyMapPolicy.REMAPPABLE_COMMANDS.size)
-        assertEquals("可选动作含 30 项（含虚拟 NONE）",
-            30, BrailleKeyMapPolicy.ASSIGNABLE_ACTIONS.size)
+        assertEquals("可选动作含 31 项（含信息回看与虚拟 NONE）",
+            31, BrailleKeyMapPolicy.ASSIGNABLE_ACTIONS.size)
     }
 
     // ------------------------------------------------------------ 无障碍 / 外壳

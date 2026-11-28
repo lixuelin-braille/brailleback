@@ -95,9 +95,21 @@ object BrailleKeyMapPolicy {
         "CMD_HELP",
     )
 
+    /**
+     * 信息回看类动作：只能作为目标。
+     *
+     * 为什么放这里而不是 [REMAPPABLE_COMMANDS]：这类动作**没有任何键表默认绑它**
+     * （`service/tables/keytables` 里一条 `bind` 都搜不到），若只等硬件键表，
+     * 用户永远按不到。作为可分配目标，用户可以在自定义键位里把一个不用的键
+     * （典型是侧面的滚屏条）改成「朗读最近消息」，不必等厂商键表。
+     */
+    val INFO_ACTIONS: List<String> = listOf(
+        "CMD_SHOW_POPUP_MESSAGE_HISTORY",
+    )
+
     /** 允许选择的目标动作清单（不含虚拟项 [DEFAULT_ACTION]，含虚拟项 [NO_ACTION]）。 */
     val ASSIGNABLE_ACTIONS: List<String> =
-        REMAPPABLE_COMMANDS + GLOBAL_ACTIONS + NO_ACTION
+        REMAPPABLE_COMMANDS + GLOBAL_ACTIONS + INFO_ACTIONS + NO_ACTION
 
     private val REMAPPABLE_SET: Set<String> = REMAPPABLE_COMMANDS.toHashSet()
     private val ACTION_SET: Set<String> = ASSIGNABLE_ACTIONS.toHashSet()
