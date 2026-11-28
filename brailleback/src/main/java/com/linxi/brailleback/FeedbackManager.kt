@@ -90,6 +90,19 @@ class FeedbackManager(context: Context) {
     }
 
     /** 最近提示拼成一句可朗读的话；没有历史时返回「暂无消息」。 */
+    /**
+     * 成功类结果的播报：读屏公告 + 记入「最近的提示」。
+     *
+     * 成功时不响任何耳标——对只用耳朵判断的用户，没有失败音就是成功。文案进历史，
+     * 是因为「刚才复制成功了吗」这种问题要能回头查。返回公告是否投递成功。
+     */
+    fun announceResult(text: CharSequence): Boolean {
+        if (text.isNotEmpty()) {
+            messageLog.record(text.toString())
+        }
+        return announce(text)
+    }
+
     fun formatMessageHistory(limit: Int = FeedbackMessageLog.DEFAULT_LIST_SIZE): String =
             messageLog.format(
                     limit,

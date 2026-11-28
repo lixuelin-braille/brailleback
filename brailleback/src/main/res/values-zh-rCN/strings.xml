@@ -788,4 +788,17 @@
     <string name="feedback_msg_history_prefix">最近 %1$d 条消息：</string>
     <string name="feedback_msg_history_empty">暂无消息</string>
     <string name="key_map_action_show_message_history">朗读最近消息</string>
+
+    <!-- 点显器编辑类命令的结果播报（DisplayEditCommandHandler）。 -->
+    <string name="edit_done_select_all">已全选</string>
+    <string name="edit_done_select_to_start">已选到开头</string>
+    <string name="edit_done_select_to_end">已选到末尾</string>
+    <string name="edit_done_select_previous_character">已选中上一个字</string>
+    <string name="edit_done_select_next_character">已选中下一个字</string>
+    <string name="edit_done_select_previous_word">已选中上一个词</string>
+    <string name="edit_done_select_next_word">已选中下一个词</string>
+    <string name="edit_done_copy">已复制</string>
+    <string name="edit_done_cut">已剪切</string>
+    <string name="edit_done_paste">已粘贴</string>
+    <string name="edit_failed_need_text_field">没有正在编辑的文本框，或该文本框不支持此操作</string>
 </resources>

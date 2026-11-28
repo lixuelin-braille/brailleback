@@ -104,8 +104,9 @@ class BrailleBackService : AccessibilityService(),
     /** Set if the infrastructure is initialized. */
     private var isInfrastructureInitialized = false
     // 屏幕盲文键盘（移植自 TalkBack brailleime）的宿主桥接。
+    // 点显器编辑类命令（选择 / 剪贴板 / 光标移动）也复用它，故对模块内可见。
     // 仅在首次初始化时创建，onDestroy 时释放其 TTS / SoundPool。
-    private var brailleImeHostBridge: com.linxi.brailleback.ime.BrailleImeHostBridge? = null
+    internal var brailleImeHostBridge: com.linxi.brailleback.ime.BrailleImeHostBridge? = null
 
     /** {@link Handler} for executing messages on the service main thread. */
     private val handler = StartHandler(this)

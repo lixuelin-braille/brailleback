@@ -139,6 +139,21 @@ class BrailleImeHostBridge(private val service: BrailleBackService) :
   // TalkBackForBrailleIme
   // ---------------------------------------------------------------------------------------
 
+  /**
+   * 点显器编辑类命令的入口。动作只落在「当前聚焦且可编辑」的文本框上，绝不做窗口内搜索
+   * （理由见 [DisplayEditNodeGate]）。返回 false 表示没有这样的文本框或它不支持该动作，
+   * 失败提示由调用方负责。
+   */
+  fun performFocusedEditAction(action: ScreenReaderAction): Boolean {
+    val restore = nodeActions.focusedEditableOnly
+    nodeActions.focusedEditableOnly = true
+    try {
+      return performAction(action)
+    } finally {
+      nodeActions.focusedEditableOnly = restore
+    }
+  }
+
   override fun performAction(action: ScreenReaderAction, vararg arg: Any?): Boolean {
     return when (action) {
       // ---------------- 全局动作：直接转系统 ----------------

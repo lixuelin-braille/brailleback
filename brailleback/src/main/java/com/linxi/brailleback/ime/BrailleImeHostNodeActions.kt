@@ -13,20 +13,46 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.accessibility.utils.FocusFinder
 import com.linxi.brailleback.BrailleBackService
 
+/**
+ * 点显器编辑类命令（选择 / 剪贴板 / 按字符字词移动光标）的节点门槛，纯逻辑。
+ *
+ * 这类命令只在「正在编辑的文本框」里才该起作用。屏幕键盘的手势可以放心地在窗口里
+ * 搜一个可编辑节点出来操作，点显器不行：用户在读页面时误按「剪切」，不能把窗口里
+ * 那个没聚焦的搜索框剪掉一块。
+ */
+internal object DisplayEditNodeGate {
+  /** 节点必须同时「有文本」且「可编辑」。 */
+  fun accepts(hasText: Boolean, isEditable: Boolean): Boolean = hasText && isEditable
+
+  /** 聚焦节点都不合格时，是否允许退到「在活跃窗口里搜第一个可编辑节点」。 */
+  fun allowsWindowSearch(focusedEditableOnly: Boolean): Boolean = !focusedEditableOnly
+}
+
 internal class BrailleImeHostNodeActions(
     private val service: BrailleBackService,
     private val focusFinder: FocusFinder,
 ) {
 
+  /**
+   * 为 true 时 [findTextNode] 只认「当前聚焦且可编辑」的文本框，不做窗口内搜索。
+   * 点显器编辑类命令经 [BrailleImeHostBridge.performFocusedEditAction] 进入时置位，
+   * 用完必须还原（那里用 try/finally 保证），否则屏幕键盘的手势会悄悄失去搜索回退。
+   */
+  var focusedEditableOnly: Boolean = false
+
   /** 找到当前可操作的文本框：优先输入焦点，其次无障碍焦点，最后在活跃窗口里搜第一个可编辑节点。 */
   fun findTextNode(): AccessibilityNodeInfoCompat? {
+    val focusedOnly = focusedEditableOnly
     var node = focusFinder.findFocusCompat(AccessibilityNodeInfo.FOCUS_INPUT)
-    if (isTextNode(node)) {
+    if (isUsable(node, focusedOnly)) {
       return node
     }
     node = focusFinder.findAccessibilityFocus()
-    if (isTextNode(node)) {
+    if (isUsable(node, focusedOnly)) {
       return node
+    }
+    if (!DisplayEditNodeGate.allowsWindowSearch(focusedOnly)) {
+      return null
     }
     try {
       val root = service.getRootInActiveWindow()
@@ -140,6 +166,18 @@ internal class BrailleImeHostNodeActions(
       }
     }
     return null
+  }
+
+  /** 聚焦节点够不够格：普通路径只要求有文本；点显器编辑命令还要求可编辑。 */
+  private fun isUsable(node: AccessibilityNodeInfoCompat?, focusedOnly: Boolean): Boolean {
+    return if (focusedOnly) {
+      DisplayEditNodeGate.accepts(
+          hasText = node?.getText() != null,
+          isEditable = node?.isEditable == true,
+      )
+    } else {
+      isTextNode(node)
+    }
   }
 
   private fun isTextNode(node: AccessibilityNodeInfoCompat?): Boolean {

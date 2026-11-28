@@ -150,6 +150,26 @@ internal fun BrailleIME.handleBrailleKey(dots: Int): Boolean {
 }
 
 /**
+ * 外部动作（选择、复制、剪切、粘贴、移动光标）直接操作输入框之前调用。
+ *
+ * 组合键是一次事件整包到的，空格条不会先替用户结清攒着的点。这里先把攒点作为一格
+ * 交出去，再把还在 composing 的内容落定——否则这些动作会把没上屏的半格吞掉，
+ * 或者让输入框的下划线没了、holdings 还挂着。与屏幕键盘的「动作前先提交」同一语义。
+ *
+ * 没有正在编辑的输入框时直接返回：那时也没有组合态可落定。
+ */
+internal fun BrailleIME.settleCompositionForExternalAction() {
+    if (getCurrentInputConnection() == null) {
+        return
+    }
+    val engine = unifiedEngine()
+    if (engine != null && pendingDots != 0) {
+        flushPendingDots(engine)
+    }
+    cancelComposingText()
+}
+
+/**
  * Cancels the text composition by leaving the already-composed text there
  * and clearing the composition state. Use this when the user tries to
  * interact with the edit field before composition has finished.

@@ -95,6 +95,11 @@ internal fun BrailleBackService.dispatchMappedInputEvent(event: BrailleInputEven
         // 失败提示已由导航模式发出，不再降级成「未知命令」二次播报。
         return
     }
+    if (handleDisplayEditCommand(event)) {
+        // 选择 / 剪贴板 / 按字符字词移动光标 / 切换键盘：以前一路落到末尾的
+        // 「未知命令」。成败提示都在里面发过了。
+        return
+    }
     if (event.command == BrailleInputEvent.CMD_TOGGLE_BRAILLE_GRADE) {
         // 统一盲文表后，级切换直接在所选语言的六点与八点表之间切换。
         val translator = translatorManager ?: return

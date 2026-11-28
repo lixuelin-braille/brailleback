@@ -983,4 +983,17 @@
     <string name="feedback_msg_history_prefix">Recent %1$d messages: </string>
     <string name="feedback_msg_history_empty">No recent messages</string>
     <string name="key_map_action_show_message_history">Read recent messages</string>
+
+    <!-- 点显器编辑类命令的结果播报（DisplayEditCommandHandler）。 -->
+    <string name="edit_done_select_all">Selected all</string>
+    <string name="edit_done_select_to_start">Selected to the beginning</string>
+    <string name="edit_done_select_to_end">Selected to the end</string>
+    <string name="edit_done_select_previous_character">Selected previous character</string>
+    <string name="edit_done_select_next_character">Selected next character</string>
+    <string name="edit_done_select_previous_word">Selected previous word</string>
+    <string name="edit_done_select_next_word">Selected next word</string>
+    <string name="edit_done_copy">Copied</string>
+    <string name="edit_done_cut">Cut</string>
+    <string name="edit_done_paste">Pasted</string>
+    <string name="edit_failed_need_text_field">No editable text field is focused, or it does not support this action</string>
 </resources>
