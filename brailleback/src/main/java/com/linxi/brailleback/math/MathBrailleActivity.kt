@@ -38,8 +38,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -125,7 +129,20 @@ class MathBrailleActivity : AppCompatActivity(),
         setContent {
             Scaffold(
                 topBar = {
-                    TopAppBar(title = { Text(getString(R.string.math_title), maxLines = 1) })
+                    // 返回按钮：本页现在由主屏「工具」Tab 进入，要和另两个工具页
+                    // （图片转点显、触觉图导出）保持一致——标题栏左侧一个带朗读标签的
+                    // 返回键，读屏用户不必依赖系统返回手势退出。
+                    TopAppBar(
+                        title = { Text(getString(R.string.math_title), maxLines = 1) },
+                        navigationIcon = {
+                            IconButton(onClick = { finish() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.compose_settings_back),
+                                )
+                            }
+                        },
+                    )
                 },
             ) { padding ->
                 Column(
