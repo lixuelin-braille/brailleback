@@ -102,6 +102,33 @@ internal data class ReaderScrollState(
 /** 阅读器弹窗：目录 / 书签 / 删书签 / 跳页 / 导出格式。 */
 internal sealed interface ReaderDialog {
     data class Toc(val title: String, val labels: List<String>, val targets: List<Int>) : ReaderDialog
+
+    /**
+     * 卷目录（两级目录的第一级）：[labels] 每条是「第 2 卷 落难江湖，共 8 章」，
+     * [groupIndexes] 与 [labels] 同序，值是这一条在活动里存的分组表的下标。
+     *
+     * [focusIndex] 是从章列表返回时要落在哪一条上（-1 = 不指定，从头开始）。
+     */
+    data class TocVolumes(
+        val title: String,
+        val labels: List<String>,
+        val groupIndexes: List<Int>,
+        val focusIndex: Int = -1,
+    ) : ReaderDialog
+
+    /**
+     * 某一卷的章列表（第二级）。
+     *
+     * [labels] 第一条固定是「返回卷目录」，其余是章；[targets] 与 [labels] 一一对应，
+     * 返回那一条占位用 [TOC_BACK]。带上 [volumeIndex]，返回时才知道该落到哪一个卷上。
+     */
+    data class TocChapters(
+        val title: String,
+        val labels: List<String>,
+        val targets: List<Int>,
+        val volumeIndex: Int,
+    ) : ReaderDialog
+
     data class Bookmarks(
         val title: String,
         val labels: List<String>,
@@ -150,6 +177,11 @@ internal sealed interface ReaderDialog {
         val labels: List<String>,
         val closeLabel: String,
     ) : ReaderDialog
+
+    companion object {
+        /** 章列表里「返回卷目录」那一条的占位目标：不是流偏移，选中时回上一级。 */
+        const val TOC_BACK = -1
+    }
 }
 
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
@@ -317,6 +349,13 @@ internal fun BrailleReaderScreen(
     dialog?.let { current ->
         when (current) {
             is ReaderDialog.Toc -> ListDialog(
+                current.title, current.labels, labels.cancel,
+                onPick = onTocPick, onDismiss = onDismissDialog)
+            is ReaderDialog.TocVolumes -> ListDialog(
+                current.title, current.labels, labels.cancel,
+                onPick = onTocPick, onDismiss = onDismissDialog,
+                focusIndex = current.focusIndex)
+            is ReaderDialog.TocChapters -> ListDialog(
                 current.title, current.labels, labels.cancel,
                 onPick = onTocPick, onDismiss = onDismissDialog)
             is ReaderDialog.Bookmarks -> BookmarksDialog(

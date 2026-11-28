@@ -24,13 +24,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -46,7 +50,21 @@ internal fun ListDialog(
     hint: String = "",
     /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */
     rowSelectable: Boolean = true,
+    /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */
+    focusIndex: Int = -1,
 ) {
+    // 两级目录返回上一级时要把焦点放回刚才那一卷：读屏用户逐条滑着听，
+    // 列表重开却落回第一条，就等于每返回一次都要从头再听一遍。
+    val requesters = remember(labels) { labels.map { FocusRequester() } }
+    LaunchedEffect(labels, focusIndex) {
+        if (focusIndex in labels.indices) {
+            // 弹窗窗口要等一两帧才挂上去，太早 requestFocus 会抛；
+            // 等两帧再要焦点，退回的卷那一条才能被读屏直接念出来。
+            withFrameNanos { }
+            withFrameNanos { }
+            runCatching { requesters[focusIndex].requestFocus() }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -75,6 +93,7 @@ internal fun ListDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(requesters[index])
                             .semantics(mergeDescendants = true) {}
                             .then(click)
                             .padding(vertical = 12.dp),
