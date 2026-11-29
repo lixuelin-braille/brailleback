@@ -22,7 +22,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.braille.service.display.UsbDisplayConnection
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 透明的 USB 权限请求代理 Activity。
@@ -38,6 +41,9 @@ import com.googlecode.eyesfree.braille.service.display.UsbDisplayConnection
 class UsbPermissionProxyActivity : AppCompatActivity() {
 
     private var resultReceiver: BroadcastReceiver? = null
+
+    /** 本实例是否持有当前的权限请求（见 [requestInFlight]）。 */
+    private var ownsRequest = false
 
     // 本进程内广播，33+ 必须显式带 NOT_EXPORTED；旧重载只在 SDK < 33 生效。
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -59,6 +65,25 @@ class UsbPermissionProxyActivity : AppCompatActivity() {
             Log.i(LOG_TAG, "USB permission already granted, finishing")
             finish()
             return
+        }
+
+        // 同一次插拔有两条路径会走到这里（应用内代理、device_filter 的系统拉起），
+        // 两条都调 requestPermission 的话系统会叠出两个一模一样的框。
+        // 进程内只放行一次请求，后到者直接退场，让先到者那个框负责到底。
+        if (!requestInFlight.compareAndSet(false, true)) {
+            Log.i(LOG_TAG, "another permission request is in flight, finishing")
+            finish()
+            return
+        }
+        ownsRequest = true
+        // 只压掉几乎同时到达的那一次请求；窗口过后自动放行，
+        // 免得用户这次没点框，把后面重新插拔的授权也一起吞掉。
+        lifecycleScope.launch {
+            delay(DEDUP_WINDOW_MILLIS)
+            if (ownsRequest) {
+                ownsRequest = false
+                requestInFlight.set(false)
+            }
         }
 
         resultReceiver = object : BroadcastReceiver() {
@@ -95,10 +120,20 @@ class UsbPermissionProxyActivity : AppCompatActivity() {
             }
         }
         resultReceiver = null
+        if (ownsRequest) {
+            ownsRequest = false
+            requestInFlight.set(false)
+        }
         super.onDestroy()
     }
 
     companion object {
         private const val LOG_TAG = "UsbPermissionProxy"
+
+        /** 本进程内是否有一次 USB 权限请求正在等用户点。 */
+        private val requestInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /** 去重窗口：同一次插拔的两条请求路径几乎同时到达。 */
+        private const val DEDUP_WINDOW_MILLIS = 3_000L
     }
 }

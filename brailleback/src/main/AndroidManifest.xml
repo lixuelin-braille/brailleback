@@ -319,6 +319,11 @@
         <meta-data
             android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
             android:resource="@xml/device_filter" />
+        <!-- 应用内主动请求权限时由 DisplayService 隐式拉起本 Activity。
+             action 字符串与 UsbDisplayConnection.ACTION_USB_PERMISSION_PROXY 一致。 -->
+        <intent-filter>
+            <action android:name="com.linxi.brailleback.action.USB_PERMISSION_PROXY" />
+        </intent-filter>
     </activity>
 
     <!-- 进程已死时由系统 USB 插拔广播拉起 DisplayService；只做唤醒与触发重扫。 -->
