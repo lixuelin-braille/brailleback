@@ -168,6 +168,13 @@ class DeviceFinder(context: Context) {
                             .add("K6", R.string.key_skbdp_RightRockerLeft)
                             .add("K7", R.string.key_skbdp_RightRockerRight)
                             .add("K8", R.string.key_skbdp_PanRight)
+                            // Seika Note Taker（CP2110 USB 转串口接的 16 方机芯）
+                            // 的实体键名：双摇杆 + 左右两条长键。缺这些名字时
+                            // getKeyMap() 会把它们全部过滤掉，帮助页只剩触摸点，
+                            // 按键试听就都报「未识别的按键」。
+                            .dualJoysticks()
+                            .add("LeftButton", R.string.key_skntk_PanLeft)
+                            .add("RightButton", R.string.key_skntk_PanRight)
                 }
                 return DeviceInfo(null, driverCode, null, true, builder.build(), brailleDevice)
             }

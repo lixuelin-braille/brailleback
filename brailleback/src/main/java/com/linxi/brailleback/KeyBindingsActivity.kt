@@ -59,8 +59,11 @@ class KeyBindingsActivity : ComponentActivity(),
         // 「驱动有键、但我们没有语义命令」的按键起名字。
         const val BRL_CMD_ATTRUP = 0x07
         const val BRL_CMD_ATTRDN = 0x08
+        const val BRL_CMD_HOME = 0x1D
+        const val BRL_CMD_BACK = 0x1E
         const val BRL_CMD_RETURN = 0x1F
         const val BRL_CMD_CSRTRK = 0x28
+        const val BRL_CMD_HELP = 0x31
 
         /** BRL_BLK_KEY_FUNCTION 的高字节。 */
         const val BRL_BLK_KEY_FUNCTION = 0x2000
@@ -183,6 +186,14 @@ class KeyBindingsActivity : ComponentActivity(),
             routingLabel = getString(R.string.key_probe_routing_key),
         )
         probe = result
+        if (!result.matched) {
+            // 只在真的没找到键位时记一行，方便现场排查是哪个命令没登记。
+            android.util.Log.w(
+                "KeyProbe",
+                "unmatched cmd=${event.command}(${result.commandName})" +
+                    " bindings=${props?.keyBindings?.size ?: -1}"
+            )
+        }
         mSpeech.speak(spokenText(result))
     }
 
@@ -211,6 +222,9 @@ class KeyBindingsActivity : ComponentActivity(),
         BRL_CMD_CSRTRK -> getString(R.string.key_probe_raw_cursor_tracking)
         BRL_CMD_ATTRUP -> getString(R.string.key_probe_raw_attr_up)
         BRL_CMD_ATTRDN -> getString(R.string.key_probe_raw_attr_down)
+        BRL_CMD_HELP -> getString(R.string.key_probe_raw_help)
+        BRL_CMD_HOME -> getString(R.string.key_probe_raw_home)
+        BRL_CMD_BACK -> getString(R.string.key_probe_raw_back)
         else -> if (rawCommand and 0xF000 == BRL_BLK_KEY_FUNCTION) {
             getString(R.string.key_probe_raw_function_key, rawCommand and 0x00FF)
         } else {
@@ -247,6 +261,13 @@ class KeyBindingsActivity : ComponentActivity(),
      */
     private fun refreshBindings() {
         val props = mDisplay?.displayProperties
+        android.util.Log.i(
+            "KeyProbe",
+            "refreshBindings props=${props != null} bindings=${props?.keyBindings?.size ?: -1}" +
+                " cmds=" + (props?.keyBindings?.joinToString(";") {
+                    BrailleInputEvent.commandToString(it.command) + "=" + it.keyNames.joinToString("+")
+                } ?: "")
+        )
         bindings = loadBindings()
         notice = if (PhysicalKeyProbe.hasPhysicalKeys(props?.keyBindings)) {
             null

@@ -91,6 +91,9 @@
   <string name="key_probe_raw_cursor_tracking">Cursor tracking key</string>
   <string name="key_probe_raw_attr_up">Previous highlighted line key</string>
   <string name="key_probe_raw_attr_down">Next highlighted line key</string>
+<string name="key_probe_raw_help">Help key</string>
+<string name="key_probe_raw_home">Go to cursor key</string>
+<string name="key_probe_raw_back">Back to cursor key</string>
   <string name="key_probe_raw_function_key">Function key %1$d</string>
   <string name="key_probe_raw_unknown">Unlisted key (%1$s)</string>
 

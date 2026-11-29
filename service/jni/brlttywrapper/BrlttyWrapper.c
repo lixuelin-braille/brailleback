@@ -415,6 +415,9 @@ jint JNIMETHOD(readCommandNative)(JNIEnv* env, jobject thiz) {
       // ignore the event.
       if (cmdRawDeviceCommand >= 0 && brlttyCommand >= 0) {
         int raw = brlttyCommand & 0x7FFF;
+        // 留一条可查的痕迹：帮助页报「未登记按键」时，日志里能对上具体码位。
+        logMessage(LOG_WARNING, "unlisted brltty command 0x%04X",
+                   (unsigned int) brlttyCommand);
         ret = (raw << 16) | cmdRawDeviceCommand;
         break;
       }
@@ -649,6 +652,7 @@ initCommandTables(JNIEnv* env) {
     {"CMD_SELECTION_PASTE", BRL_CMD_PASTE},
     {"CMD_BRAILLE_KEY", BRL_CMD_BLK(PASSDOTS)},
     {"CMD_HELP", BRL_CMD_LEARN },
+    {"CMD_HELP", BRL_CMD_HELP },
     {"CMD_NAV_TOP_OR_KEY_ACTIVATE", BRL_CMD_LNBEG },
     {"CMD_NAV_BOTTOM_OR_KEY_ACTIVATE", BRL_CMD_LNEND },
   };

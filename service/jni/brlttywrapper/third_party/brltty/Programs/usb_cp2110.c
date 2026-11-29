@@ -63,6 +63,20 @@ typedef struct {
 
 static int
 usbInputFilter_CP2110 (UsbInputFilterData *data) {
+  /* A CP2110 input report starts with its payload length (1..64).  Occasionally
+     a transfer arrives without that prefix (the payload itself starts with the
+     sync byte 0xFF), and blindly skipping the first byte then corrupts the
+     packet so keys are lost.  Only strip the byte when it can be a length. */
+  if (data->length > 0) {
+    const unsigned char byte = *((const unsigned char *)data->buffer);
+
+    if (byte > 0X40) {
+      logMessage(LOG_CATEGORY(USB_IO),
+        "CP2110 input without length prefix: %02X", byte);
+      return 1;
+    }
+  }
+
   return usbSkipInitialBytes(data, 1);
 }
 

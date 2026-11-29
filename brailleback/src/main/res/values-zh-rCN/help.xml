@@ -49,6 +49,9 @@
     <string name="key_probe_raw_cursor_tracking">光标跟踪键</string>
     <string name="key_probe_raw_attr_up">上一强调行键</string>
     <string name="key_probe_raw_attr_down">下一强调行键</string>
+    <string name="key_probe_raw_help">帮助键</string>
+    <string name="key_probe_raw_home">光标归位键</string>
+    <string name="key_probe_raw_back">返回光标键</string>
     <string name="key_probe_raw_function_key">功能键 %1$d</string>
     <string name="key_probe_raw_unknown">未登记按键（%1$s）</string>
 
