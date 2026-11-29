@@ -1,36 +1,198 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  USB 设备过滤器：命中本表的设备插入时，系统会把「默认用 brailleback 打开」
-  作为一个选项给出；用户勾选「始终」后，系统直接把该设备的访问权限授给本应用，
-  不再每次都弹「要允许 brailleback 访问 CP2102 USB to UART Bridge Controller 吗」。
+  USB 设备过滤器（由 tools/gen_device_filter.ps1 自动生成，勿手改）。
 
-  为什么只列桥接芯片：点显器的 USB 口几乎都是通用串口桥，brltty 的 native
-  USB 表也是按「桥接芯片 + 型号驱动」两层匹配的（同一颗 CP210x 会同时挂
-  BrailleMemo 与 Seika 两个驱动）。列桥接芯片覆盖面最大，也能覆盖自制设备；
-  列具体点显器型号反而会把自制的挡在外面。
+  作用：命中本表的设备插入时，系统会把「默认用 brailleback 打开」作为一个选项；
+  用户勾选「始终」后，系统直接把该设备授权给本应用，不再每次弹 USB 权限框。
 
+  来源：service/jni/brlttywrapper/third_party/brltty/Programs/usb_devices.c
   ID 必须写十进制：Android 的 device_filter 不解析 0x 前缀。
+  注释里的驱动代码是该设备会尝试的 brltty 驱动，按顺序试。
 -->
 <resources>
-    <!-- Silicon Labs CP210x：国产点显器与自制设备最常见 -->
-    <usb-device vendor-id="4292" product-id="60000" />  <!-- 0x10C4:0xEA60 -->
-    <usb-device vendor-id="4292" product-id="60001" />  <!-- 0x10C4:0xEA61 -->
-    <usb-device vendor-id="4292" product-id="60016" />  <!-- 0x10C4:0xEA70 -->
 
-    <!-- FTDI FT232 / FT2232 / FT230X：Baum、HumanWare 等进口机型常用 -->
-    <usb-device vendor-id="1027" product-id="24577" />  <!-- 0x0403:0x6001 -->
-    <usb-device vendor-id="1027" product-id="24592" />  <!-- 0x0403:0x6010 -->
-    <usb-device vendor-id="1027" product-id="24593" />  <!-- 0x0403:0x6011 -->
-    <usb-device vendor-id="1027" product-id="24596" />  <!-- 0x0403:0x6014 -->
-    <usb-device vendor-id="1027" product-id="24597" />  <!-- 0x0403:0x6015 -->
+    <!-- ===== 一、BRLTTY 点显器表：134 项 / 19 个厂商 ===== -->
 
-    <!-- Prolific PL2303 -->
-    <usb-device vendor-id="1659" product-id="8963" />   <!-- 0x067B:0x2303 -->
+    <!-- 厂商 0403 -->
+    <usb-device vendor-id="1027" product-id="24577" />  <!-- 0403:6001  at,ce,hd,hm,ht,md -->
+    <usb-device vendor-id="1027" product-id="24592" />  <!-- 0403:6010  dp -->
+    <usb-device vendor-id="1027" product-id="56920" />  <!-- 0403:DE58  hd -->
+    <usb-device vendor-id="1027" product-id="56921" />  <!-- 0403:DE59  hd -->
+    <usb-device vendor-id="1027" product-id="61960" />  <!-- 0403:F208  pm -->
+    <usb-device vendor-id="1027" product-id="65136" />  <!-- 0403:FE70  bm -->
+    <usb-device vendor-id="1027" product-id="65137" />  <!-- 0403:FE71  bm -->
+    <usb-device vendor-id="1027" product-id="65138" />  <!-- 0403:FE72  bm -->
+    <usb-device vendor-id="1027" product-id="65139" />  <!-- 0403:FE73  bm -->
+    <usb-device vendor-id="1027" product-id="65140" />  <!-- 0403:FE74  bm -->
+    <usb-device vendor-id="1027" product-id="65141" />  <!-- 0403:FE75  bm -->
+    <usb-device vendor-id="1027" product-id="65142" />  <!-- 0403:FE76  bm -->
+    <usb-device vendor-id="1027" product-id="65143" />  <!-- 0403:FE77  bm -->
 
-    <!-- 沁恒 CH340 / CH341：低价自制设备常见 -->
-    <usb-device vendor-id="6790" product-id="29987" />  <!-- 0x1A86:0x7523 -->
-    <usb-device vendor-id="6790" product-id="21795" />  <!-- 0x1A86:0x5523 -->
+    <!-- 厂商 28AC -->
+    <usb-device vendor-id="10412" product-id="18" />  <!-- 28AC:0012  eu -->
+    <usb-device vendor-id="10412" product-id="19" />  <!-- 28AC:0013  eu -->
+    <usb-device vendor-id="10412" product-id="32" />  <!-- 28AC:0020  eu -->
+    <usb-device vendor-id="10412" product-id="33" />  <!-- 28AC:0021  eu -->
 
-    <!-- STM32 虚拟串口：自研主控板常用 -->
-    <usb-device vendor-id="1155" product-id="22336" />  <!-- 0x0483:0x5740 -->
+    <!-- 厂商 0452 -->
+    <usb-device vendor-id="1106" product-id="256" />  <!-- 0452:0100  mt -->
+
+    <!-- 厂商 045E -->
+    <usb-device vendor-id="1118" product-id="37642" />  <!-- 045E:930A  hm -->
+    <usb-device vendor-id="1118" product-id="37643" />  <!-- 045E:930B  hm -->
+    <usb-device vendor-id="1118" product-id="37898" />  <!-- 045E:940A  hm -->
+
+    <!-- 厂商 0483 -->
+    <usb-device vendor-id="1155" product-id="41427" />  <!-- 0483:A1D3  bm -->
+    <usb-device vendor-id="1155" product-id="41830" />  <!-- 0483:A366  bm -->
+
+    <!-- 厂商 4242 -->
+    <usb-device vendor-id="16962" product-id="1" />  <!-- 4242:0001  pg -->
+
+    <!-- 厂商 06B0 -->
+    <usb-device vendor-id="1712" product-id="1" />  <!-- 06B0:0001  al -->
+
+    <!-- 厂商 0798 -->
+    <usb-device vendor-id="1944" product-id="1" />  <!-- 0798:0001  vo -->
+    <usb-device vendor-id="1944" product-id="1536" />  <!-- 0798:0600  al -->
+    <usb-device vendor-id="1944" product-id="1572" />  <!-- 0798:0624  al -->
+    <usb-device vendor-id="1944" product-id="1600" />  <!-- 0798:0640  al -->
+    <usb-device vendor-id="1944" product-id="1664" />  <!-- 0798:0680  al -->
+
+    <!-- 厂商 0904 -->
+    <usb-device vendor-id="2308" product-id="4118" />  <!-- 0904:1016  fa -->
+    <usb-device vendor-id="2308" product-id="4119" />  <!-- 0904:1017  fa -->
+    <usb-device vendor-id="2308" product-id="8192" />  <!-- 0904:2000  bm -->
+    <usb-device vendor-id="2308" product-id="8193" />  <!-- 0904:2001  bm -->
+    <usb-device vendor-id="2308" product-id="8194" />  <!-- 0904:2002  bm -->
+    <usb-device vendor-id="2308" product-id="8199" />  <!-- 0904:2007  bm -->
+    <usb-device vendor-id="2308" product-id="8200" />  <!-- 0904:2008  bm -->
+    <usb-device vendor-id="2308" product-id="8201" />  <!-- 0904:2009  bm -->
+    <usb-device vendor-id="2308" product-id="8208" />  <!-- 0904:2010  bm -->
+    <usb-device vendor-id="2308" product-id="8209" />  <!-- 0904:2011  bm -->
+    <usb-device vendor-id="2308" product-id="8212" />  <!-- 0904:2014  bm -->
+    <usb-device vendor-id="2308" product-id="8213" />  <!-- 0904:2015  bm -->
+    <usb-device vendor-id="2308" product-id="8214" />  <!-- 0904:2016  bm -->
+    <usb-device vendor-id="2308" product-id="12288" />  <!-- 0904:3000  bm -->
+    <usb-device vendor-id="2308" product-id="12289" />  <!-- 0904:3001  bm -->
+    <usb-device vendor-id="2308" product-id="16388" />  <!-- 0904:4004  bm -->
+    <usb-device vendor-id="2308" product-id="16389" />  <!-- 0904:4005  bm -->
+    <usb-device vendor-id="2308" product-id="16391" />  <!-- 0904:4007  bm -->
+    <usb-device vendor-id="2308" product-id="16392" />  <!-- 0904:4008  bm -->
+    <usb-device vendor-id="2308" product-id="24577" />  <!-- 0904:6001  bm -->
+    <usb-device vendor-id="2308" product-id="24578" />  <!-- 0904:6002  bm -->
+    <usb-device vendor-id="2308" product-id="24579" />  <!-- 0904:6003  bm -->
+    <usb-device vendor-id="2308" product-id="24580" />  <!-- 0904:6004  bm -->
+    <usb-device vendor-id="2308" product-id="24581" />  <!-- 0904:6005  bm -->
+    <usb-device vendor-id="2308" product-id="24582" />  <!-- 0904:6006  bm -->
+    <usb-device vendor-id="2308" product-id="24583" />  <!-- 0904:6007  bm -->
+    <usb-device vendor-id="2308" product-id="24584" />  <!-- 0904:6008  bm -->
+    <usb-device vendor-id="2308" product-id="24585" />  <!-- 0904:6009  bm -->
+    <usb-device vendor-id="2308" product-id="24586" />  <!-- 0904:600A  bm -->
+    <usb-device vendor-id="2308" product-id="24593" />  <!-- 0904:6011  bm -->
+    <usb-device vendor-id="2308" product-id="24594" />  <!-- 0904:6012  bm -->
+    <usb-device vendor-id="2308" product-id="24595" />  <!-- 0904:6013  bm -->
+    <usb-device vendor-id="2308" product-id="24833" />  <!-- 0904:6101  bm -->
+    <usb-device vendor-id="2308" product-id="24834" />  <!-- 0904:6102  bm -->
+    <usb-device vendor-id="2308" product-id="24835" />  <!-- 0904:6103  bm -->
+
+    <!-- 厂商 0921 -->
+    <usb-device vendor-id="2337" product-id="4608" />  <!-- 0921:1200  ht -->
+
+    <!-- 厂商 0F4E -->
+    <usb-device vendor-id="3918" product-id="256" />  <!-- 0F4E:0100  fs -->
+    <usb-device vendor-id="3918" product-id="273" />  <!-- 0F4E:0111  fs -->
+    <usb-device vendor-id="3918" product-id="274" />  <!-- 0F4E:0112  fs -->
+    <usb-device vendor-id="3918" product-id="276" />  <!-- 0F4E:0114  fs -->
+
+    <!-- 厂商 10C4 -->
+    <usb-device vendor-id="4292" product-id="60000" />  <!-- 10C4:EA60  mm,sk -->
+    <usb-device vendor-id="4292" product-id="60032" />  <!-- 10C4:EA80  sk -->
+
+    <!-- 厂商 1148 -->
+    <usb-device vendor-id="4424" product-id="769" />  <!-- 1148:0301  mm -->
+
+    <!-- 厂商 1209 -->
+    <usb-device vendor-id="4617" product-id="43968" />  <!-- 1209:ABC0  ic -->
+
+    <!-- 厂商 C251 -->
+    <usb-device vendor-id="49745" product-id="4386" />  <!-- C251:1122  eu -->
+    <usb-device vendor-id="49745" product-id="4387" />  <!-- C251:1123  eu -->
+    <usb-device vendor-id="49745" product-id="4388" />  <!-- C251:1124  eu -->
+    <usb-device vendor-id="49745" product-id="4389" />  <!-- C251:1125  eu -->
+    <usb-device vendor-id="49745" product-id="4390" />  <!-- C251:1126  eu -->
+    <usb-device vendor-id="49745" product-id="4391" />  <!-- C251:1127  eu -->
+    <usb-device vendor-id="49745" product-id="4392" />  <!-- C251:1128  eu -->
+    <usb-device vendor-id="49745" product-id="4393" />  <!-- C251:1129  eu -->
+    <usb-device vendor-id="49745" product-id="4394" />  <!-- C251:112A  eu -->
+    <usb-device vendor-id="49745" product-id="4395" />  <!-- C251:112B  eu -->
+    <usb-device vendor-id="49745" product-id="4396" />  <!-- C251:112C  eu -->
+    <usb-device vendor-id="49745" product-id="4397" />  <!-- C251:112D  eu -->
+    <usb-device vendor-id="49745" product-id="4398" />  <!-- C251:112E  eu -->
+    <usb-device vendor-id="49745" product-id="4399" />  <!-- C251:112F  eu -->
+    <usb-device vendor-id="49745" product-id="4400" />  <!-- C251:1130  eu -->
+    <usb-device vendor-id="49745" product-id="4401" />  <!-- C251:1131  eu -->
+    <usb-device vendor-id="49745" product-id="4402" />  <!-- C251:1132  eu -->
+
+    <!-- 厂商 16C0 -->
+    <usb-device vendor-id="5824" product-id="1505" />  <!-- 16C0:05E1  cn -->
+
+    <!-- 厂商 1A86 -->
+    <usb-device vendor-id="6790" product-id="21971" />  <!-- 1A86:55D3  hm -->
+    <usb-device vendor-id="6790" product-id="29987" />  <!-- 1A86:7523  bm -->
+
+    <!-- 厂商 1C71 -->
+    <usb-device vendor-id="7281" product-id="49156" />  <!-- 1C71:C004  bn -->
+    <usb-device vendor-id="7281" product-id="49157" />  <!-- 1C71:C005  hw -->
+    <usb-device vendor-id="7281" product-id="49158" />  <!-- 1C71:C006  hw -->
+    <usb-device vendor-id="7281" product-id="49162" />  <!-- 1C71:C00A  hw -->
+    <usb-device vendor-id="7281" product-id="49185" />  <!-- 1C71:C021  hw -->
+    <usb-device vendor-id="7281" product-id="49409" />  <!-- 1C71:C101  hw -->
+    <usb-device vendor-id="7281" product-id="49412" />  <!-- 1C71:C104  hw -->
+    <usb-device vendor-id="7281" product-id="49425" />  <!-- 1C71:C111  hw -->
+    <usb-device vendor-id="7281" product-id="49428" />  <!-- 1C71:C114  hw -->
+    <usb-device vendor-id="7281" product-id="49441" />  <!-- 1C71:C121  hw -->
+    <usb-device vendor-id="7281" product-id="49444" />  <!-- 1C71:C124  hw -->
+    <usb-device vendor-id="7281" product-id="49457" />  <!-- 1C71:C131  hw -->
+    <usb-device vendor-id="7281" product-id="49473" />  <!-- 1C71:C141  hw -->
+    <usb-device vendor-id="7281" product-id="52737" />  <!-- 1C71:CE01  hw -->
+    <usb-device vendor-id="7281" product-id="52740" />  <!-- 1C71:CE04  hw -->
+
+    <!-- 厂商 1FE4 -->
+    <usb-device vendor-id="8164" product-id="3" />  <!-- 1FE4:0003  ht -->
+    <usb-device vendor-id="8164" product-id="68" />  <!-- 1FE4:0044  ht -->
+    <usb-device vendor-id="8164" product-id="84" />  <!-- 1FE4:0054  ht -->
+    <usb-device vendor-id="8164" product-id="85" />  <!-- 1FE4:0055  ht -->
+    <usb-device vendor-id="8164" product-id="97" />  <!-- 1FE4:0061  ht -->
+    <usb-device vendor-id="8164" product-id="100" />  <!-- 1FE4:0064  ht -->
+    <usb-device vendor-id="8164" product-id="116" />  <!-- 1FE4:0074  ht -->
+    <usb-device vendor-id="8164" product-id="129" />  <!-- 1FE4:0081  ht -->
+    <usb-device vendor-id="8164" product-id="130" />  <!-- 1FE4:0082  ht -->
+    <usb-device vendor-id="8164" product-id="131" />  <!-- 1FE4:0083  ht -->
+    <usb-device vendor-id="8164" product-id="132" />  <!-- 1FE4:0084  ht -->
+    <usb-device vendor-id="8164" product-id="134" />  <!-- 1FE4:0086  ht -->
+    <usb-device vendor-id="8164" product-id="135" />  <!-- 1FE4:0087  ht -->
+    <usb-device vendor-id="8164" product-id="138" />  <!-- 1FE4:008A  ht -->
+    <usb-device vendor-id="8164" product-id="139" />  <!-- 1FE4:008B  ht -->
+    <usb-device vendor-id="8164" product-id="146" />  <!-- 1FE4:0092  ht -->
+    <usb-device vendor-id="8164" product-id="147" />  <!-- 1FE4:0093  ht -->
+    <usb-device vendor-id="8164" product-id="148" />  <!-- 1FE4:0094  ht -->
+    <usb-device vendor-id="8164" product-id="150" />  <!-- 1FE4:0096  ht -->
+    <usb-device vendor-id="8164" product-id="151" />  <!-- 1FE4:0097  ht -->
+    <usb-device vendor-id="8164" product-id="154" />  <!-- 1FE4:009A  ht -->
+    <usb-device vendor-id="8164" product-id="156" />  <!-- 1FE4:009C  ht -->
+    <usb-device vendor-id="8164" product-id="164" />  <!-- 1FE4:00A4  ht -->
+    <usb-device vendor-id="8164" product-id="166" />  <!-- 1FE4:00A6  ht -->
+    <usb-device vendor-id="8164" product-id="168" />  <!-- 1FE4:00A8  ht -->
+
+    <!-- ===== 二、桥接芯片兜底：brltty 表未列、市面上常见的 USB 转串口 ===== -->
+    <usb-device vendor-id="4292" product-id="60001" />  <!-- 10C4:EA61  CP210x EA61 -->
+    <usb-device vendor-id="4292" product-id="60016" />  <!-- 10C4:EA70  CP2105 dual UART -->
+    <usb-device vendor-id="1027" product-id="24593" />  <!-- 0403:6011  FT4232 quad UART -->
+    <usb-device vendor-id="1027" product-id="24596" />  <!-- 0403:6014  FT232H -->
+    <usb-device vendor-id="1027" product-id="24597" />  <!-- 0403:6015  FT231X -->
+    <usb-device vendor-id="1659" product-id="8963" />  <!-- 067B:2303  PL2303 -->
+    <usb-device vendor-id="6790" product-id="21795" />  <!-- 1A86:5523  CH341 variant -->
+    <usb-device vendor-id="1155" product-id="22336" />  <!-- 0483:5740  STM32 virtual COM -->
+
 </resources>
