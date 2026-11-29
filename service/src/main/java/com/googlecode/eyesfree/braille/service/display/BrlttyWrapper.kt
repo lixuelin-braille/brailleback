@@ -167,28 +167,36 @@ class BrlttyWrapper(
         return String.format("bluetooth:%s", device.address)
     }
 
+    /**
+     * 驱动报上来的全部键位。
+     *
+     * 这里**不再过滤**：以前只要一条绑定里有一个键名没登记中文名，整条绑定就
+     * 被丢掉，陌生机型的帮助页和自定义键位会几乎清空，症状是「所有键都未识别」，
+     * 而日志里看不出原因。键名翻译不到的，`getFriendlyKeyNames()` 会退到原始
+     * 键名并记一条日志，功能和排查都不受影响。
+     */
     private fun getKeyMap(): Array<BrailleKeyBinding> {
         val fullKeyMap = getKeyMapNative() ?: return emptyArray()
-        val relevant = fullKeyMap.filter { hasAllFriendlyKeyNames(it) }
-        if (relevant.size == fullKeyMap.size) {
-            return fullKeyMap
+        val deviceNames = mDeviceInfo.getFriendlyKeyNames()
+        val unnamed = fullKeyMap
+                .flatMap { it.keyNames.asList() }
+                .distinct()
+                .filter { DeviceFinder.DeviceInfo.friendlyNameRes(it, deviceNames) == null }
+        if (unnamed.isNotEmpty()) {
+            Log.i(LOG_TAG, "Key names without a Chinese name: ${unnamed.joinToString(", ")}")
         }
-        return relevant.toTypedArray()
+        return fullKeyMap
     }
 
-    private fun hasAllFriendlyKeyNames(binding: BrailleKeyBinding): Boolean {
-        val friendlyNames = mDeviceInfo.getFriendlyKeyNames()
-        return binding.keyNames.all { friendlyNames.containsKey(it) }
-    }
-
+    /** 键名 -> 用户听得懂的名字：机型表 -> 通用表 -> 原始键名。 */
     private fun getFriendlyKeyNames(
             bindings: Array<BrailleKeyBinding>
     ): Map<String, String> {
         val result = HashMap<String, String>()
-        val friendlyNames = mDeviceInfo.getFriendlyKeyNames()
+        val deviceNames = mDeviceInfo.getFriendlyKeyNames()
         for (binding in bindings) {
             for (key in binding.keyNames) {
-                val resId = friendlyNames[key]
+                val resId = DeviceFinder.DeviceInfo.friendlyNameRes(key, deviceNames)
                 result[key] = if (resId != null) mResources.getString(resId) else key
             }
         }

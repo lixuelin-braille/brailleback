@@ -100,6 +100,55 @@ class DeviceFinder(context: Context) {
 
         companion object {
             /**
+             * 跨机型的通用键名表。
+             *
+             * 设备表是按机型一条条登记的，新机型没登记就等于没有名字；早期
+             * `BrlttyWrapper.getKeyMap()` 又按「一个键名没名字就丢掉整条绑定」
+             * 过滤，结果是一台陌生设备（例如 CP2110 转串口接的 16 方机芯）在
+             * 帮助页和自定义键位里几乎没有可用键。
+             *
+             * 这张表覆盖 brltty 各驱动最常见的键名，作为兜底：没登记的机型也能
+             * 拿到中文键名，不再整屏「未识别」。
+             */
+            @JvmStatic
+            val GENERIC_KEY_NAMES: Map<String, Int> = KeyNameMapBuilder()
+                    .dots8()
+                    .routing()
+                    .add("RoutingKey2", R.string.key_Routing)
+                    .add("Space", R.string.key_Space)
+                    .add("Backspace", R.string.key_Backspace)
+                    .dualJoysticks()
+                    .add("JoystickLeft", R.string.key_JoystickLeft)
+                    .add("JoystickRight", R.string.key_JoystickRight)
+                    .add("JoystickUp", R.string.key_JoystickUp)
+                    .add("JoystickDown", R.string.key_JoystickDown)
+                    .add("JoystickCenter", R.string.key_JoystickCenter)
+                    .add("LeftButton", R.string.key_skntk_PanLeft)
+                    .add("RightButton", R.string.key_skntk_PanRight)
+                    .add("PanLeft", R.string.key_pan_left)
+                    .add("PanRight", R.string.key_pan_right)
+                    .add("DPadUp", R.string.key_dpad_up)
+                    .add("DPadDown", R.string.key_dpad_down)
+                    .add("DPadLeft", R.string.key_dpad_left)
+                    .add("DPadRight", R.string.key_dpad_right)
+                    .add("DPadCenter", R.string.key_dpad_center)
+                    .add("RockerUp", R.string.key_rocker_up)
+                    .add("RockerDown", R.string.key_rocker_down)
+                    .add("Forward", R.string.key_Forward)
+                    .add("Backward", R.string.key_Backward)
+                    .build()
+
+            /**
+             * 把驱动报上来的键名翻译成中文名：机型表优先，其次通用表，都没有
+             * 返回 `null`，由调用方决定显示原始键名还是记日志。
+             */
+            @JvmStatic
+            fun friendlyNameRes(keyName: String, deviceMap: Map<String, Int>?): Int? {
+                deviceMap?.get(keyName)?.let { return it }
+                return GENERIC_KEY_NAMES[keyName]
+            }
+
+            /**
              * Builds a {@link DeviceInfo} for the Braille HID standard (usage page
              * 0x41) driver ("hid" driver code in BRLTTY).  The native driver does
              * all of the HID transport through {@code BrailleDisplayController},

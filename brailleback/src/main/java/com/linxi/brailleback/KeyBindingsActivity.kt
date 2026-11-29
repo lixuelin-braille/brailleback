@@ -157,6 +157,11 @@ class KeyBindingsActivity : ComponentActivity(),
      */
     override fun onInputEvent(event: BrailleInputEvent) {
         if (event.command == BrailleInputEvent.CMD_BRAILLE_KEY) {
+            // 点位键以前直接丢掉，按下去没有任何反馈；这里按点位念出来，
+            // 用户才知道自己按的是第几点、有没有漏点。
+            val label = getString(R.string.key_probe_braille_dots, dotNumbers(event.argument))
+            probe = KeyProbeResult(label, null, BrailleInputEvent.commandToString(event.command), true)
+            mSpeech.speak(label)
             return
         }
         if (event.command == BrailleInputEvent.CMD_ROUTE ||
@@ -195,6 +200,19 @@ class KeyBindingsActivity : ComponentActivity(),
             )
         }
         mSpeech.speak(spokenText(result))
+    }
+
+    /** 点位掩码 -> 「1、3、4」，掩码最低位是第 1 点。 */
+    private fun dotNumbers(mask: Int): String {
+        val dots = ArrayList<String>(8)
+        for (dot in 1..8) {
+            if (mask and (1 shl (dot - 1)) != 0) dots.add(dot.toString())
+        }
+        return if (dots.isEmpty()) {
+            getString(R.string.key_probe_braille_dots_none)
+        } else {
+            dots.joinToString(getString(R.string.key_probe_dot_delimiter))
+        }
     }
 
     /** 同一格连点只报一次；不同格之间也留一点间隔，免得擦屏时连珠炮。 */

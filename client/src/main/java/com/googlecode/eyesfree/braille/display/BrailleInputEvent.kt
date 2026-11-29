@@ -242,8 +242,33 @@ class BrailleInputEvent(val command: Int, val argument: Int, val eventTime: Long
             // 键表与 JNI 里早就有这条命令，但一直没登记名字：不登记就解析不出来，
             // 也就没法把它作为自定义键位的目标动作。
             CMD_NAMES.append(CMD_SHOW_POPUP_MESSAGE_HISTORY, "CMD_SHOW_POPUP_MESSAGE_HISTORY")
+            registerRemainingCommandNames()
             for (i in 0 until CMD_NAMES.size()) {
                 NAMES_TO_CMDS[CMD_NAMES.valueAt(i)] = CMD_NAMES.keyAt(i)
+            }
+        }
+
+        /**
+         * 把上面手写清单漏掉的 `CMD_*` 常量按名字自动登记。
+         *
+         * 手写清单永远会漏（`CMD_NAV_TOP_OR_KEY_ACTIVATE` 这类以前就漏了，日志和
+         * 帮助页只能显示 `(unknown)`）。这里反射本类所有 `CMD_*` 的 int 常量，
+         * 没登记过的按字段名补上，以后新增命令不必再改这张表。
+         */
+        private fun registerRemainingCommandNames() {
+            for (field in BrailleInputEvent::class.java.declaredFields) {
+                if (!field.name.startsWith("CMD_")) continue
+                if (field.type != Int::class.javaPrimitiveType) continue
+                val name = field.name
+                val value = try {
+                    field.getInt(null)
+                } catch (e: IllegalAccessException) {
+                    continue
+                }
+                if (value < 0) continue
+                if (CMD_NAMES.indexOfKey(value) >= 0) continue
+                if (NAMES_TO_CMDS.containsKey(name)) continue
+                CMD_NAMES.append(value, name)
             }
         }
 

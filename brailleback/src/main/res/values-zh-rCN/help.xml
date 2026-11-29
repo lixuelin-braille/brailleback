@@ -54,6 +54,9 @@
     <string name="key_probe_raw_back">返回光标键</string>
     <string name="key_probe_raw_function_key">功能键 %1$d</string>
     <string name="key_probe_raw_unknown">未登记按键（%1$s）</string>
+    <string name="key_probe_braille_dots">点位 %1$s</string>
+    <string name="key_probe_braille_dots_none">未识别点位</string>
+    <string name="key_probe_dot_delimiter">、</string>
 
   <!-- 自定义键位：按一下键来指定（对照 TalkBack 的按键学习） -->
   <string name="custom_key_map_learn_entry">按一下键来指定</string>

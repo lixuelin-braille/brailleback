@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 点显器按键的中文名。英文原名见 values/keynames.xml。 -->
+<resources>
+    <string name="key_Space">空格</string>
+    <string name="key_Backspace">退格</string>
+
+    <string name="key_Dot1">第1点</string>
+    <string name="key_Dot2">第2点</string>
+    <string name="key_Dot3">第3点</string>
+    <string name="key_Dot4">第4点</string>
+    <string name="key_Dot5">第5点</string>
+    <string name="key_Dot6">第6点</string>
+    <string name="key_Dot7">第7点</string>
+    <string name="key_Dot8">第8点</string>
+
+    <string name="key_Routing">触摸键</string>
+
+    <string name="key_JoystickLeft">摇杆左</string>
+    <string name="key_JoystickRight">摇杆右</string>
+    <string name="key_JoystickUp">摇杆上</string>
+    <string name="key_JoystickDown">摇杆下</string>
+    <string name="key_JoystickCenter">摇杆中</string>
+
+    <string name="key_LeftJoystickLeft">左摇杆左</string>
+    <string name="key_LeftJoystickRight">左摇杆右</string>
+    <string name="key_LeftJoystickUp">左摇杆上</string>
+    <string name="key_LeftJoystickDown">左摇杆下</string>
+    <string name="key_LeftJoystickCenter">左摇杆按下</string>
+
+    <string name="key_RightJoystickLeft">右摇杆左</string>
+    <string name="key_RightJoystickRight">右摇杆右</string>
+    <string name="key_RightJoystickUp">右摇杆上</string>
+    <string name="key_RightJoystickDown">右摇杆下</string>
+    <string name="key_RightJoystickCenter">右摇杆按下</string>
+
+    <string name="key_skntk_PanLeft">左长键</string>
+    <string name="key_skntk_PanRight">右长键</string>
+
+    <string name="key_pan_left">左移键</string>
+    <string name="key_pan_right">右移键</string>
+
+    <string name="key_dpad_up">十字键上</string>
+    <string name="key_dpad_down">十字键下</string>
+    <string name="key_dpad_left">十字键左</string>
+    <string name="key_dpad_right">十字键右</string>
+    <string name="key_dpad_center">十字键中</string>
+
+    <string name="key_rocker_up">拨杆上</string>
+    <string name="key_rocker_down">拨杆下</string>
+
+    <string name="key_Forward">前进键</string>
+    <string name="key_Backward">后退键</string>
+</resources>
