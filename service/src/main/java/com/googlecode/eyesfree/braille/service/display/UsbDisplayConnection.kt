@@ -84,6 +84,12 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
          * a dialog, it only makes the reconnect loop re-show it forever.
          */
         private const val SILENT_PERMISSION_POLL_MILLIS = 2000L
+
+/**
+ * 插入设备后系统自己的 USB 确认框要占用的时间。device_filter 命中时，
+ * 系统会先弹一次确认；这段时间里我们再 requestPermission 就是第二个框。
+ */
+private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         /** Let the failed driver finish its native teardown before retrying. */
         private const val DRIVER_FALLBACK_DELAY_MILLIS = 300L
 
@@ -100,6 +106,24 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
         fun allowPermissionPromptAgain() {
             sPromptedDeviceName = null
         }
+
+        /** 系统确认框的截止时刻；在此之前本端不主动弹框。 */
+        private val sSystemPromptGraceUntil = java.util.concurrent.atomic.AtomicLong(0L)
+
+        /**
+         * 记下「插入设备、系统确认框已经出现」。宽限期内 [requestPermission]
+         * 只等待而不发起请求，避免同一台设备弹出两个一模一样的框。
+         */
+        @JvmStatic
+        fun noteSystemPromptShown() {
+            sSystemPromptGraceUntil.set(
+                    android.os.SystemClock.uptimeMillis() + ATTACH_PROMPT_GRACE_MILLIS)
+        }
+
+        /** 系统确认框是否还在宽限期内。 */
+        @JvmStatic
+        fun isSystemPromptGrace(): Boolean =
+                android.os.SystemClock.uptimeMillis() < sSystemPromptGraceUntil.get()
     }
 
     /** Callbacks are always delivered on the main thread. */
@@ -130,6 +154,8 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
     private var mDriverCandidates: List<String>? = null
     private var mDriverIndex = 0
     private var mPermissionPollCount = 0
+    /** 宽限期内被压住的请求，宽限结束后补一次。 */
+    private var mPromptAfterGrace = false
     private var mPermissionReceiver: BroadcastReceiver? = null
 
     private val mInputPollRunnable = object : Runnable {
@@ -159,6 +185,15 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
                 return
             }
             if (mSilentPermissionWait) {
+                // 宽限期过了系统框仍没给权限，才轮到我们自己请求一次。
+                if (mPromptAfterGrace && !isSystemPromptGrace()) {
+                    LogUtils.i(this, "System USB prompt closed without a grant; prompting")
+                    mPromptAfterGrace = false
+                    mSilentPermissionWait = false
+                    mPermissionPollCount = 0
+                    requestPermission()
+                    return
+                }
                 // The prompt was already shown for this device. Ask again
                 // only once the user has signalled that they are present.
                 if (sPromptedDeviceName != device.getDeviceName()) {
@@ -307,6 +342,15 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun requestPermission() {
         val device = mDevice ?: return
+        // 刚插入设备时系统自己会先弹确认框（device_filter 的作用）。宽限期内
+        // 再请求就是第二个一模一样的框，所以这里先只等，宽限过了再补。
+        if (isSystemPromptGrace()) {
+            LogUtils.i(this, "System USB prompt window is open; waiting")
+            mPromptAfterGrace = true
+            startSilentPermissionWait()
+            return
+        }
+        mPromptAfterGrace = false
         LogUtils.i(this, "Requesting USB permission for device id="
                 + device.getDeviceId())
         // A receiver from an earlier request may still be registered when

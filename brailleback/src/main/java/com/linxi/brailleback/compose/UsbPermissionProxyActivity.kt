@@ -59,6 +59,14 @@ class UsbPermissionProxyActivity : AppCompatActivity() {
             return
         }
 
+        // 系统因 device_filter 拉起（插入设备）：该设备能不能用，已经由系统那个
+        // 确认框决定了。这里再 requestPermission 就是第二个一模一样的框。
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            Log.i(LOG_TAG, "launched by USB attach; leaving the prompt to the system")
+            finish()
+            return
+        }
+
         // 已通过 device_filter 的「始终」授过权：系统这次只是替我们启动，
         // 不再弹一次请求框，直接退场，别在用户面前闪一下。
         if (usbManager.hasPermission(device)) {

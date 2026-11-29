@@ -741,6 +741,9 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         mAutoReconnectAttempt = 0
         mAutoReconnectSuppressed = false
         resetConnectionAttemptFlags()
+        // 系统自己的 USB 确认框此刻要出现：让连接侧先别抢着 requestPermission，
+        // 否则同一台设备会弹出两个一模一样的框。
+        UsbDisplayConnection.noteSystemPromptShown()
         ConnectionDiagnostics.emit(
             this, this, "usb-attached", "na", "USB_DEVICE_ATTACHED",
         )
