@@ -53,6 +53,14 @@ class UsbPermissionProxyActivity : AppCompatActivity() {
             return
         }
 
+        // 已通过 device_filter 的「始终」授过权：系统这次只是替我们启动，
+        // 不再弹一次请求框，直接退场，别在用户面前闪一下。
+        if (usbManager.hasPermission(device)) {
+            Log.i(LOG_TAG, "USB permission already granted, finishing")
+            finish()
+            return
+        }
+
         resultReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, received: Intent?) {
                 Log.i(LOG_TAG, "USB permission result received by proxy, finishing")

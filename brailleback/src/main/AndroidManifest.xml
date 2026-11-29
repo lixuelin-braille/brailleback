@@ -310,7 +310,16 @@
         android:name=".compose.UsbPermissionProxyActivity"
         android:excludeFromRecents="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar"
-        android:exported="false" />
+        android:exported="true">
+        <!-- device_filter：插入桥接芯片时系统给出「默认用 brailleback 打开」；
+             用户勾选「始终」后系统直接授权，不再每次弹 USB 权限框。 -->
+        <intent-filter>
+            <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+        </intent-filter>
+        <meta-data
+            android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+            android:resource="@xml/device_filter" />
+    </activity>
 
     <!-- 进程已死时由系统 USB 插拔广播拉起 DisplayService；只做唤醒与触发重扫。 -->
     <receiver
