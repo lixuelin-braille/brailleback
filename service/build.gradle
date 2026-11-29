@@ -63,6 +63,18 @@ android {
     }
 }
 
+// 键位表与驱动源码都是单元测试的输入（KeyTableReferenceContractTest 直接读这两个
+// 目录做契约校验），不声明输入的话改表/改驱动后测试会被判 UP-TO-DATE 跳过，
+// 等于把「表缺失」这类问题又放回真机上才发现。
+tasks.withType(Test).configureEach {
+    inputs.dir("$projectDir/tables/keytables")
+            .withPropertyName("keytables")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("$projectDir/jni/brlttywrapper/third_party/brltty/Drivers/Braille")
+            .withPropertyName("brailleDrivers")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':client')
