@@ -38,4 +38,5 @@
     <string name="help_keyBindingDelimiter" msgid="1140579260785499060">" + "</string>
     <string name="help_longPressTemplate" msgid="5028857601567358274">"长按 <xliff:g id="KEY_LIST">%s</xliff:g>"</string>
     <string name="key_bindings_instructions" msgid="123530902329533100">"使用导航键在屏幕上移动焦点。"\n"使用盲文键在编辑框中输入文字。"\n"以下是您的设备支持的键命令完整列表。"</string>
+    <string name="key_bindings_no_physical_keys">当前点显器没有实体按键，只能用触摸点、读屏手势或手机音量键操作。</string>
 </resources>

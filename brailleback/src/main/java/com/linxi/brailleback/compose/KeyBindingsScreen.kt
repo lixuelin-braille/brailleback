@@ -30,10 +30,15 @@ internal fun KeyBindingsScreen(
     backLabel: String,
     instructions: String,
     bindings: List<DisplayBinding>,
+    notice: String? = null,
     onBack: () -> Unit,
 ) {
     SettingsScreenScaffold(title = title, backLabel = backLabel, onBack = onBack) {
         keyBindingInstructions(instructions)
+        // 只有触摸点、没有实体键的设备，先说清楚，免得用户在空列表上找键。
+        if (notice != null) {
+            keyBindingNotice(notice)
+        }
         // key 里带下标：同一个动作名可能出现在多行（不同分组各有一条），
         // 只用 label 作 key 会撞车，Compose 对重复 key 直接抛异常崩屏。
         itemsIndexed(bindings, key = { index, row -> "binding:$index:${row.label}" }) { _, row ->
@@ -50,6 +55,22 @@ private fun LazyListScope.keyBindingInstructions(text: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+}
+
+/**
+ * 「这台设备没有实体键」的说明。用主色单独一行，读屏会把它当作独立条目念。
+ */
+private fun LazyListScope.keyBindingNotice(text: String) {
+    item(key = "no-physical-keys") {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }
