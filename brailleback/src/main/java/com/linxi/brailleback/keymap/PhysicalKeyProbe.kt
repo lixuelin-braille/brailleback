@@ -17,9 +17,14 @@ import com.googlecode.eyesfree.braille.display.BrailleKeyBinding
  * 判断一台点显器到底有没有实体按键。
  *
  * brltty 给每台设备配的键位表里几乎总有「触摸点」这一类虚拟键
- * （RoutingKey），纯显示器（例如 Next Touch 40）没有任何实体键，表里
- * 剩下的就只有触摸点。界面若照单列出，用户会以为设备上有键、按了却没
- * 反应，所以键位页需要能区分「有键」和「只有触摸点」。
+ * （RoutingKey）。真正没有实体键的设备，表里最后只剩触摸点，界面若照单
+ * 列出，用户会以为设备上有键、按了却没反应，所以键位页需要能区分
+ * 「有键」和「只有触摸点」。
+ *
+ * 注意：这里的输入是 **服务端过滤后** 的键位表。若某台设备的键名没登记
+ * 在 `DeviceFinder` 的 friendlyKeyNames 里，它的实体键会被
+ * `BrlttyWrapper.getKeyMap()` 全部丢弃，看起来和「只有触摸点」一样。
+ * 那种情况要补登记键名，而不是在本探针里放宽判据。
  */
 internal object PhysicalKeyProbe {
 

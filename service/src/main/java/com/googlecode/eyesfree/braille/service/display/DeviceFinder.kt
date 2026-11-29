@@ -141,23 +141,35 @@ class DeviceFinder(context: Context) {
              */
             @JvmStatic
             fun forUsb(driverCode: String?, brailleDevice: String?): DeviceInfo {
-                return DeviceInfo(null, driverCode, null, true,
-                        KeyNameMapBuilder()
-                                .dots8()
-                                .routing()
-                                .add("Space", R.string.key_Space)
-                                .add("Backspace", R.string.key_Backspace)
-                                .add("PanLeft", R.string.key_pan_left)
-                                .add("PanRight", R.string.key_pan_right)
-                                .add("DPadUp", R.string.key_dpad_up)
-                                .add("DPadDown", R.string.key_dpad_down)
-                                .add("DPadLeft", R.string.key_dpad_left)
-                                .add("DPadRight", R.string.key_dpad_right)
-                                .add("DPadCenter", R.string.key_dpad_center)
-                                .add("RockerUp", R.string.key_rocker_up)
-                                .add("RockerDown", R.string.key_rocker_down)
-                                .build(),
-                        brailleDevice)
+                val builder = KeyNameMapBuilder()
+                        .dots8()
+                        .routing()
+                        .add("Space", R.string.key_Space)
+                        .add("Backspace", R.string.key_Backspace)
+                        .add("PanLeft", R.string.key_pan_left)
+                        .add("PanRight", R.string.key_pan_right)
+                        .add("DPadUp", R.string.key_dpad_up)
+                        .add("DPadDown", R.string.key_dpad_down)
+                        .add("DPadLeft", R.string.key_dpad_left)
+                        .add("DPadRight", R.string.key_dpad_right)
+                        .add("DPadCenter", R.string.key_dpad_center)
+                        .add("RockerUp", R.string.key_rocker_up)
+                        .add("RockerDown", R.string.key_rocker_down)
+                if ("sk" == driverCode) {
+                    // Seika Braille Display（Next Touch 40 等）的实体键在驱动里
+                    // 叫 K1..K8，与蓝牙 TS5 条目一致。这里不登记这些名字，
+                    // getKeyMap() 会把它们全部当作"没有友好名"过滤掉，键位页
+                    // 就只剩触摸点，误判成设备没有实体键。
+                    builder.add("K1", R.string.key_skbdp_PanLeft)
+                            .add("K2", R.string.key_skbdp_LeftRockerLeft)
+                            .add("K3", R.string.key_skbdp_LeftRockerRight)
+                            .add("K4", R.string.key_skbdp_LeftLongKey)
+                            .add("K5", R.string.key_skbdp_RightLongKey)
+                            .add("K6", R.string.key_skbdp_RightRockerLeft)
+                            .add("K7", R.string.key_skbdp_RightRockerRight)
+                            .add("K8", R.string.key_skbdp_PanRight)
+                }
+                return DeviceInfo(null, driverCode, null, true, builder.build(), brailleDevice)
             }
         }
     }
