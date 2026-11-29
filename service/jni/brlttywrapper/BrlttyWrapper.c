@@ -113,6 +113,9 @@ static jint cmdActivateCurrent = -1;
 static jint cmdLongPressCurrent = -1;
 static jint cmdRoute = -1;
 static jint cmdLongPressRoute = -1;
+// Command value used to forward hardware keys that have no semantic command,
+// so the key help screen can still name the key that was pressed.
+static jint cmdRawDeviceCommand = -1;
 static jlong nativeData;
 
 static jclass class_BrlttyWrapper;
@@ -405,9 +408,18 @@ jint JNIMETHOD(readCommandNative)(JNIEnv* env, jobject thiz) {
     jboolean isUnifiedCommand;
     mapBrlttyCommand(brlttyCommand, &mappedCommand, &mappedArg, &isUnifiedCommand);
     if (mappedCommand < 0) {
-      // Filter out commands that we don't handle, including BRL_NOOP.
-      // Get the next command, until we get a valid command or EOF, in both
-      // of which cases the loop will terminate.
+      // Commands we do not handle used to be dropped here, including real
+      // hardware keys such as the cursor-tracking key on Seika displays.
+      // Forward them with their raw brltty code so the key help screen can
+      // still say which key was pressed; clients without a meaning for it
+      // ignore the event.
+      if (cmdRawDeviceCommand >= 0 && brlttyCommand >= 0) {
+        int raw = brlttyCommand & 0x7FFF;
+        ret = (raw << 16) | cmdRawDeviceCommand;
+        break;
+      }
+      // Otherwise keep skipping, so a stream of housekeeping commands cannot
+      // stall the read loop.
       continue;
     }
     ret = (mappedArg << 16) | mappedCommand;
@@ -806,6 +818,10 @@ initCommandTables(JNIEnv* env) {
     goto cleanup;
   }
   cmdLongPressRoute = getStaticIntField(env, cls, "CMD_LONG_PRESS_ROUTE");
+  if ((*env)->ExceptionCheck(env)) {
+    goto cleanup;
+  }
+  cmdRawDeviceCommand = getStaticIntField(env, cls, "CMD_RAW_DEVICE_COMMAND");
   if ((*env)->ExceptionCheck(env)) {
     goto cleanup;
   }

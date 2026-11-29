@@ -45,4 +45,10 @@
     <string name="key_probe_spoken">%1$s，%2$s</string>
     <string name="key_probe_spoken_unknown">未识别的按键，%1$s</string>
     <string name="key_probe_spoken_no_action">%1$s，没有对应动作</string>
+    <string name="key_probe_raw_return_to_cursor">回到光标键</string>
+    <string name="key_probe_raw_cursor_tracking">光标跟踪键</string>
+    <string name="key_probe_raw_attr_up">上一强调行键</string>
+    <string name="key_probe_raw_attr_down">下一强调行键</string>
+    <string name="key_probe_raw_function_key">功能键 %1$d</string>
+    <string name="key_probe_raw_unknown">未登记按键（%1$s）</string>
 </resources>

@@ -87,4 +87,10 @@
   <string name="key_probe_spoken">%1$s, %2$s</string>
   <string name="key_probe_spoken_unknown">Unrecognised key, %1$s</string>
   <string name="key_probe_spoken_no_action">%1$s, no action assigned</string>
+  <string name="key_probe_raw_return_to_cursor">Return to cursor key</string>
+  <string name="key_probe_raw_cursor_tracking">Cursor tracking key</string>
+  <string name="key_probe_raw_attr_up">Previous highlighted line key</string>
+  <string name="key_probe_raw_attr_down">Next highlighted line key</string>
+  <string name="key_probe_raw_function_key">Function key %1$d</string>
+  <string name="key_probe_raw_unknown">Unlisted key (%1$s)</string>
 </resources>

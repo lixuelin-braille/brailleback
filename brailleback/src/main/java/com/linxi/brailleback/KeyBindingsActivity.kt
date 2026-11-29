@@ -18,6 +18,7 @@ package com.linxi.brailleback
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -46,6 +47,24 @@ import com.linxi.brailleback.utils.BrailleKeyBindingUtils
  */
 class KeyBindingsActivity : ComponentActivity(),
         Display.OnConnectionStateChangeListener, Display.OnInputEventListener {
+
+    private companion object {
+        /** 同一格连点去重窗口。 */
+        const val ROUTING_REPEAT_WINDOW_MILLIS = 800L
+
+        /** 相邻两次触摸点播报的最小间隔，避免擦屏时连珠炮。 */
+        const val ROUTING_MIN_INTERVAL_MILLIS = 250L
+
+        // brltty 原始命令码（Headers/brl_cmds.h 的枚举值），只用于给
+        // 「驱动有键、但我们没有语义命令」的按键起名字。
+        const val BRL_CMD_ATTRUP = 0x07
+        const val BRL_CMD_ATTRDN = 0x08
+        const val BRL_CMD_RETURN = 0x1F
+        const val BRL_CMD_CSRTRK = 0x28
+
+        /** BRL_BLK_KEY_FUNCTION 的高字节。 */
+        const val BRL_BLK_KEY_FUNCTION = 0x2000
+    }
     private var mDisplay: DisplayClient? = null
 
     // 键位表由服务端回调填充，所以状态必须能触发重组。
@@ -61,6 +80,10 @@ class KeyBindingsActivity : ComponentActivity(),
     private var mActionLabels: Map<Int, String> = emptyMap()
 
     private val mSpeech: KeyProbeSpeech by lazy { KeyProbeSpeech(this) }
+
+    /** 上一次播报过的触摸点格子与时间，用于节流。 */
+    private var lastRoutingPosition = -1
+    private var lastRoutingAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,14 +145,28 @@ class KeyBindingsActivity : ComponentActivity(),
     /**
      * 按键试听：把这次按键翻译成「键名 + 动作」，屏幕更新并念出来。
      *
-     * 触摸点和盲文点位不参与：手指在屏上滑一下会连续产生几十个路由事件，
-     * 逐格念出来只会盖过用户真正关心的按键。
+     * 触摸点单独处理：手指擦过屏面会连续产生路由事件，所以同一格短时间内只报
+     * 一次、两格之间也留最小间隔，既能让用户听到自己点的是第几格，又不会刷屏。
+     * 盲文点位事件不参与（帮助页里没有输入框，读点没有意义）。
      */
     override fun onInputEvent(event: BrailleInputEvent) {
-        when (event.command) {
-            BrailleInputEvent.CMD_ROUTE,
-            BrailleInputEvent.CMD_LONG_PRESS_ROUTE,
-            BrailleInputEvent.CMD_BRAILLE_KEY -> return
+        if (event.command == BrailleInputEvent.CMD_BRAILLE_KEY) {
+            return
+        }
+        if (event.command == BrailleInputEvent.CMD_ROUTE ||
+            event.command == BrailleInputEvent.CMD_LONG_PRESS_ROUTE
+        ) {
+            if (!shouldReportRouting(event.argument)) {
+                return
+            }
+        }
+        if (event.command == BrailleInputEvent.CMD_RAW_DEVICE_COMMAND) {
+            // 驱动里有键、但 BrailleBack 没有语义命令的键（例如侧边两条长键）。
+            // 名字由原始 brltty 命令码翻译，动作一律「没有对应动作」。
+            val label = rawKeyLabel(event.argument)
+            probe = KeyProbeResult(label, null, BrailleInputEvent.commandToString(event.command), true)
+            mSpeech.speak(getString(R.string.key_probe_spoken_no_action, label))
+            return
         }
         val props = mDisplay?.displayProperties
         val result = KeyProbeDescriber.describe(
@@ -144,6 +181,38 @@ class KeyBindingsActivity : ComponentActivity(),
         )
         probe = result
         mSpeech.speak(spokenText(result))
+    }
+
+    /** 同一格连点只报一次；不同格之间也留一点间隔，免得擦屏时连珠炮。 */
+    private fun shouldReportRouting(argument: Int): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val sameCell = argument == lastRoutingPosition
+        if (sameCell && now - lastRoutingAt < ROUTING_REPEAT_WINDOW_MILLIS) {
+            return false
+        }
+        if (now - lastRoutingAt < ROUTING_MIN_INTERVAL_MILLIS) {
+            return false
+        }
+        lastRoutingPosition = argument
+        lastRoutingAt = now
+        return true
+    }
+
+    /**
+     * 原始 brltty 命令码 -> 用户能听懂的名字。
+     *
+     * 只覆盖实际会从侧边键跑出来、又没有语义命令的那几个；其余按「未登记」处理。
+     */
+    private fun rawKeyLabel(rawCommand: Int): String = when (rawCommand) {
+        BRL_CMD_RETURN -> getString(R.string.key_probe_raw_return_to_cursor)
+        BRL_CMD_CSRTRK -> getString(R.string.key_probe_raw_cursor_tracking)
+        BRL_CMD_ATTRUP -> getString(R.string.key_probe_raw_attr_up)
+        BRL_CMD_ATTRDN -> getString(R.string.key_probe_raw_attr_down)
+        else -> if (rawCommand and 0xF000 == BRL_BLK_KEY_FUNCTION) {
+            getString(R.string.key_probe_raw_function_key, rawCommand and 0x00FF)
+        } else {
+            getString(R.string.key_probe_raw_unknown, String.format("0x%02X", rawCommand))
+        }
     }
 
     private fun spokenText(result: KeyProbeResult): String = when {

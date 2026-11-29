@@ -143,6 +143,18 @@ class BrailleInputEvent(val command: Int, val argument: Int, val eventTime: Long
         /** Keyboard command: Toggle the Braille grade. */
         const val CMD_TOGGLE_BRAILLE_GRADE = 118
 
+        /**
+         * Keyboard command: a hardware key that brltty reports but BrailleBack
+         * has no semantic command for.
+         *
+         * Some displays put keys on side rails that brltty maps to its own
+         * housekeeping commands (cursor tracking, return to cursor). Those used
+         * to be dropped before reaching any client, so the key help screen could
+         * not tell the user what they had pressed. The argument carries the raw
+         * brltty command code so it can still be named.
+         */
+        const val CMD_RAW_DEVICE_COMMAND = 300
+
         // Web content commands.
 
         /** Keyboard command: Next section in page. */
@@ -226,6 +238,7 @@ class BrailleInputEvent(val command: Int, val argument: Int, val eventTime: Long
             CMD_NAMES.append(CMD_TOGGLE_INCREMENTAL_SEARCH, "CMD_TOGGLE_INCREMENTAL_SEARCH")
             CMD_NAMES.append(CMD_TOGGLE_BRAILLE_MENU, "CMD_TOGGLE_BRAILLE_MENU")
             CMD_NAMES.append(CMD_TOGGLE_BRAILLE_GRADE, "CMD_TOGGLE_BRAILLE_GRADE")
+            CMD_NAMES.append(CMD_RAW_DEVICE_COMMAND, "CMD_RAW_DEVICE_COMMAND")
             // 键表与 JNI 里早就有这条命令，但一直没登记名字：不登记就解析不出来，
             // 也就没法把它作为自定义键位的目标动作。
             CMD_NAMES.append(CMD_SHOW_POPUP_MESSAGE_HISTORY, "CMD_SHOW_POPUP_MESSAGE_HISTORY")
