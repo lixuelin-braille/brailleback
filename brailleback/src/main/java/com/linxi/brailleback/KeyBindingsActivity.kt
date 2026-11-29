@@ -122,9 +122,12 @@ class KeyBindingsActivity : ComponentActivity(),
         display.setOnConnectionStateChangeListener(this)
         display.setOnInputEventListener(this)
         mSpeech.warmUp()
+        // 试听期间服务侧不执行按键动作，一个键只产生一句播报。
+        BrailleBackService.suppressInputForApp(true)
     }
 
     override fun onStop() {
+        BrailleBackService.suppressInputForApp(false)
         mDisplay?.setOnInputEventListener(null)
         mDisplay?.shutdown()
         mDisplay = null

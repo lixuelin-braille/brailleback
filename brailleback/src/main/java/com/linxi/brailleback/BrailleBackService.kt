@@ -756,6 +756,16 @@ class BrailleBackService : AccessibilityService(),
         }
 
         /**
+         * 按键试听：服务侧吞掉按键动作，界面自己播报。
+         *
+         * 只吞输入不冻输出——帮助页要的是「这个键叫什么」，用户还得能摸到屏。
+         */
+        @JvmStatic
+        fun suppressInputForApp(suppress: Boolean) {
+            instance?.displayManager?.setInputSuppressedForApp(suppress)
+        }
+
+        /**
          * 应用内界面把点显器整屏清空（全空方），不改冻结状态。
          *
          * 用在「离开阅读器回到书架」这类场景：屏上不该再留着上一本书的点位。

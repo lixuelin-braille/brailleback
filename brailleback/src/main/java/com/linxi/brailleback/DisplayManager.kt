@@ -339,6 +339,11 @@ class DisplayManager(
         if (hostOwned) {
             return
         }
+        // 按键试听（帮助页）：界面只要按键的名字，不要按键的动作。
+        // 输出照常刷新，用户还能摸到屏幕内容。
+        if (inputSuppressed) {
+            return
+        }
         keepAwake()
         resetIdleTimer()
         // 提示挡着正文时，带屏上位置的命令（路由键）这一下只用来收起提示：
@@ -710,6 +715,10 @@ class DisplayManager(
     @Volatile
     private var hostOwned = false
 
+    /** 按键试听期间只吞输入：帮助页要按键名字，不要按键动作。 */
+    @Volatile
+    private var inputSuppressed = false
+
     /**
      * 应用内界面接管点显器：压输出、停输入，且不清屏。
      *
@@ -739,6 +748,17 @@ class DisplayManager(
     }
 
     /**
+     * 只吞输入、不动输出（按键试听页用）。
+     *
+     * 与 [holdForHostApp] 的区别：那个连输出一起冻住，界面自己画点位；
+     * 这里输出照旧刷新，用户还能摸到屏幕，只是按键不再触发导航动作——
+     * 帮助页要的是「这个键叫什么」，不是真去翻一页。
+     */
+    fun setInputSuppressedForApp(suppress: Boolean) {
+        inputSuppressed = suppress
+    }
+
+    /**
      * 前台窗口换到了别的应用（TYPE_WINDOW_STATE_CHANGED 且包名不是本应用）。
      *
      * 兜底自愈：独占只在本应用前台时成立。万一因为异常路径漏了一次
@@ -746,6 +766,9 @@ class DisplayManager(
      * 「退出阅读器后无障碍彻底不动」。这里不依赖阅读器的 hold/release 配对。
      */
     internal fun onForeignAppWindow() {
+        // 帮助页留下的「只吞输入」标记也要清：本应用已经不在前台，
+        // 再吞下去用户会觉得点显器按键全失灵。
+        inputSuppressed = false
         if (!hostOwned) {
             return
         }
