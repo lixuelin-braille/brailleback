@@ -275,12 +275,15 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
         val chosenDevice = selected
         val chosenCandidates = candidates
         mDevice = chosenDevice
-        mDriverCandidates = chosenCandidates
+        // 同一 VID:PID 上次成功的驱动排首位：CP210x / FTDI 这类通用串口芯片会被
+        // 多个驱动同时命中，从表头试起每次都要白等一次初始化失败。
+        val ordered = UsbDriverPreference.prioritize(chosenCandidates, rememberedDriver(chosenDevice))
+        mDriverCandidates = ordered
         mDriverIndex = 0
-        mDriverCode = chosenCandidates[0]
-        if (chosenCandidates.size > 1) {
+        mDriverCode = ordered[0]
+        if (ordered.size > 1) {
             LogUtils.w(this, "Multiple drivers match; trying " + mDriverCode
-                    + " first. Fallback order: " + chosenCandidates)
+                    + " first. Fallback order: " + ordered)
         }
 
         val usbManager = mUsbManager
@@ -449,6 +452,7 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
         }
         LogUtils.i(this, "USB braille display ready, text cells="
                 + properties.numTextCells)
+        rememberDriver()
         mHandler.post(object : Runnable {
             override fun run() {
                 if (mDisconnecting || mFailed) {
@@ -529,10 +533,36 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
         })
     }
 
+    /** 读这块设备上次成功的驱动；没有记录/读取失败都返回 null，走默认顺序。 */
+    private fun rememberedDriver(device: UsbDevice): String? = try {
+        prefs().getString(
+                UsbDriverPreference.keyOf(device.vendorId, device.productId), null)
+    } catch (t: Throwable) {
+        LogUtils.w(this, t, "Could not read the remembered USB driver")
+        null
+    }
+
+    /** 记下点亮成功的驱动，供下次同 VID:PID 直接用。 */
+    private fun rememberDriver() {
+        val device = mDevice ?: return
+        val driver = mDriverCode ?: return
+        try {
+            prefs().edit()
+                    .putString(UsbDriverPreference.keyOf(
+                            device.vendorId, device.productId), driver)
+                    .apply()
+        } catch (t: Throwable) {
+            LogUtils.w(this, t, "Could not remember the USB driver for this display")
+        }
+    }
+
+    private fun prefs() = mContext.getSharedPreferences(
+            UsbDriverPreference.PREFS_NAME, Context.MODE_PRIVATE)
+
     /**
      * Some USB chips are shared by several drivers (CP2102 is used by both
      * BrailleMemo and Seika). Try the next candidate when the current driver
-     * cannot initialize this particular device.
+     * cannot initialize this particular device, fall back to the next one.
      */
     private fun tryNextDriver(failedDriver: String?) {
         if (mDisconnecting || mFailed) {
