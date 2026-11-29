@@ -31,10 +31,17 @@ internal fun KeyBindingsScreen(
     instructions: String,
     bindings: List<DisplayBinding>,
     notice: String? = null,
+    probeHint: String? = null,
+    probeKeyLabel: String? = null,
+    probeActionLabel: String? = null,
+    probeUnknown: String? = null,
     onBack: () -> Unit,
 ) {
     SettingsScreenScaffold(title = title, backLabel = backLabel, onBack = onBack) {
         keyBindingInstructions(instructions)
+        if (probeHint != null) {
+            keyProbeBlock(probeHint, probeKeyLabel, probeActionLabel, probeUnknown)
+        }
         // 只有触摸点、没有实体键的设备，先说清楚，免得用户在空列表上找键。
         if (notice != null) {
             keyBindingNotice(notice)
@@ -43,6 +50,45 @@ internal fun KeyBindingsScreen(
         // 只用 label 作 key 会撞车，Compose 对重复 key 直接抛异常崩屏。
         itemsIndexed(bindings, key = { index, row -> "binding:$index:${row.label}" }) { _, row ->
             KeyBindingRow(row)
+        }
+    }
+}
+
+/**
+ * 「按一下键，我告诉你这是什么」的试听区。
+ *
+ * 没按过键时只有一行提示；按过之后把「键名 / 动作」写出来，
+ * 语音同时会念一遍（见 `KeyBindingsActivity.onInputEvent`）。
+ */
+private fun LazyListScope.keyProbeBlock(
+    hint: String,
+    keyLabel: String?,
+    actionLabel: String?,
+    unknown: String?,
+) {
+    item(key = "key-probe") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val label = if (keyLabel != null) keyLabel else unknown
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (actionLabel != null) {
+                Text(text = actionLabel, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }

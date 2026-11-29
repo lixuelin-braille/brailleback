@@ -29,6 +29,9 @@ import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.compose.DisplayBinding
 import com.linxi.brailleback.compose.KeyBindingsScreen
+import com.linxi.brailleback.keymap.KeyProbeDescriber
+import com.linxi.brailleback.keymap.KeyProbeResult
+import com.linxi.brailleback.keymap.KeyProbeSpeech
 import com.linxi.brailleback.keymap.PhysicalKeyProbe
 import com.linxi.brailleback.utils.BrailleKeyBindingUtils
 
@@ -37,8 +40,12 @@ import com.linxi.brailleback.utils.BrailleKeyBindingUtils
  *
  * 2026-11-18：界面从 `TextView + ListView` 换成 Compose（`key_bindings.xml` 已删除），
  * 取键位的逻辑一行没动 —— 它依赖 `BrailleDisplayProperties`，是这屏唯一的真逻辑。
+ *
+ * 2026-11-29：加了「按键试听」。用户按点显器上任意键，屏上显示、系统 TTS 念出
+ * 「这是哪个键、做什么」，不用再在列表里翻行对照。
  */
-class KeyBindingsActivity : ComponentActivity(), Display.OnConnectionStateChangeListener {
+class KeyBindingsActivity : ComponentActivity(),
+        Display.OnConnectionStateChangeListener, Display.OnInputEventListener {
     private var mDisplay: DisplayClient? = null
 
     // 键位表由服务端回调填充，所以状态必须能触发重组。
@@ -47,8 +54,17 @@ class KeyBindingsActivity : ComponentActivity(), Display.OnConnectionStateChange
     // 只有触摸点、没有实体键的设备给一行提示；有实体键时保持 null。
     private var notice by mutableStateOf<String?>(null)
 
+    // 最近一次按键的「这是什么键」结果；没按过时为 null。
+    private var probe by mutableStateOf<KeyProbeResult?>(null)
+
+    /** 命令 -> 动作说明，来自帮助表，按键时用来翻译动作名。 */
+    private var mActionLabels: Map<Int, String> = emptyMap()
+
+    private val mSpeech: KeyProbeSpeech by lazy { KeyProbeSpeech(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mActionLabels = buildActionLabels()
         // 这屏用 BraillebackTheme（Theme.DeviceDefault），不是 AppCompat 主题，
         // 所以基类只能是 ComponentActivity；标题交给 Compose 的 TopAppBar。
 
@@ -59,6 +75,12 @@ class KeyBindingsActivity : ComponentActivity(), Display.OnConnectionStateChange
                 instructions = getString(R.string.key_bindings_instructions),
                 bindings = bindings,
                 notice = notice,
+                probeHint = getString(R.string.key_probe_hint),
+                probeKeyLabel = probe?.takeIf { it.matched }?.keyLabel,
+                probeActionLabel = probe?.actionLabel,
+                probeUnknown = probe?.takeIf { it.matched.not() }?.let {
+                    getString(R.string.key_probe_unknown, it.commandName)
+                },
                 // 与原实现一致：返回箭头回设置主屏（CLEAR_TOP，不叠栈）。
                 onBack = {
                     startActivity(
@@ -75,18 +97,74 @@ class KeyBindingsActivity : ComponentActivity(), Display.OnConnectionStateChange
         val display = DisplayClient(this)
         mDisplay = display
         display.setOnConnectionStateChangeListener(this)
+        display.setOnInputEventListener(this)
+        mSpeech.warmUp()
     }
 
     override fun onStop() {
+        mDisplay?.setOnInputEventListener(null)
         mDisplay?.shutdown()
         mDisplay = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        mSpeech.shutdown()
+        super.onDestroy()
     }
 
     override fun onConnectionStateChanged(state: Int) {
         if (state == Display.STATE_CONNECTED) {
             refreshBindings()
         }
+    }
+
+    /**
+     * 按键试听：把这次按键翻译成「键名 + 动作」，屏幕更新并念出来。
+     *
+     * 触摸点和盲文点位不参与：手指在屏上滑一下会连续产生几十个路由事件，
+     * 逐格念出来只会盖过用户真正关心的按键。
+     */
+    override fun onInputEvent(event: BrailleInputEvent) {
+        when (event.command) {
+            BrailleInputEvent.CMD_ROUTE,
+            BrailleInputEvent.CMD_LONG_PRESS_ROUTE,
+            BrailleInputEvent.CMD_BRAILLE_KEY -> return
+        }
+        val props = mDisplay?.displayProperties
+        val result = KeyProbeDescriber.describe(
+            command = event.command,
+            commandName = BrailleInputEvent.commandToString(event.command),
+            argument = event.argument,
+            bindings = props?.keyBindings,
+            friendlyKeyNames = props?.friendlyKeyNames ?: emptyMap(),
+            actionLabels = mActionLabels,
+            delimiter = getString(R.string.help_keyBindingDelimiter),
+            routingLabel = getString(R.string.key_probe_routing_key),
+        )
+        probe = result
+        mSpeech.speak(spokenText(result))
+    }
+
+    private fun spokenText(result: KeyProbeResult): String = when {
+        !result.matched -> getString(R.string.key_probe_spoken_unknown, result.commandName)
+        result.actionLabel == null -> getString(R.string.key_probe_spoken_no_action, result.keyLabel)
+        else -> getString(R.string.key_probe_spoken, result.keyLabel, result.actionLabel)
+    }
+
+    /** 帮助表里的命令 -> 动作说明，按键时用它把命令编号换成中文。 */
+    private fun buildActionLabels(): Map<Int, String> {
+        val commands = resources.getStringArray(R.array.help_supportedCommands)
+        val descriptions = resources.getStringArray(R.array.help_commandDescriptions)
+        val labels = HashMap<Int, String>()
+        for (i in commands.indices) {
+            val command = BrailleInputEvent.stringToCommand(commands[i])
+            if (command == BrailleInputEvent.CMD_NONE) {
+                continue
+            }
+            labels.putIfAbsent(command, descriptions[i])
+        }
+        return labels
     }
 
     /**
