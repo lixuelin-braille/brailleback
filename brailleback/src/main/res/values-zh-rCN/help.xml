@@ -51,4 +51,19 @@
     <string name="key_probe_raw_attr_down">下一强调行键</string>
     <string name="key_probe_raw_function_key">功能键 %1$d</string>
     <string name="key_probe_raw_unknown">未登记按键（%1$s）</string>
+
+  <!-- 自定义键位：按一下键来指定（对照 TalkBack 的按键学习） -->
+  <string name="custom_key_map_learn_entry">按一下键来指定</string>
+  <string name="custom_key_map_learn_title">为「%1$s」指定按键</string>
+  <string name="custom_key_map_learn_hint">请在点显器上按下想绑定的键或组合键。</string>
+  <string name="custom_key_map_learn_need_display">请先连接点显器，再按键指定。</string>
+  <string name="custom_key_map_learn_not_physical">这不是点显器上的按键，请按点显器上的实体键。</string>
+  <string name="custom_key_map_learn_waiting">等待按键</string>
+  <string name="custom_key_map_learn_captured">你按了 %1$s，它现在是：%2$s。</string>
+  <string name="custom_key_map_learn_unsupported">这个键不能绑定。触摸点、盲文点位和未登记按键没有稳定的命令。</string>
+  <string name="custom_key_map_learn_not_remappable">这个键受系统保护，不能改。换一个键试试。</string>
+  <string name="custom_key_map_learn_not_remappable_spoken">%1$s，受系统保护，请换一个键</string>
+  <string name="custom_key_map_learn_no_default">没有动作</string>
+  <string name="custom_key_map_learn_saved">已保存：%1$s 现在是「%2$s」，原来的键 %3$s 已设为无动作。</string>
+  <string name="custom_key_map_learn_again">重按</string>
 </resources>

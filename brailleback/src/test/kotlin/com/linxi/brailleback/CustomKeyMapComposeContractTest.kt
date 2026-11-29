@@ -92,11 +92,13 @@ class CustomKeyMapComposeContractTest {
     @Test
     fun rowsMatchRemappableCommandsAndOptionsMatchAssignableActions() {
         // 行清单来自资源数组，既有 KeyMapResourceContractTest 已锁它 == REMAPPABLE_COMMANDS；
-        // 这里再锁 Activity 确实读的是该数组，且选项是「默认 + 动作清单」。
+        // 这里再锁 Activity 确实读的是该数组，且选项是「按键学习 + 默认 + 动作清单」。
         assertTrue("动态行必须读 key_map_source_values 数组",
             activity.contains("R.array.key_map_source_values"))
-        assertTrue("单选项首项为 DEFAULT_ACTION",
-            activity.contains("BrailleKeyMapPolicy.DEFAULT_ACTION) +"))
+        assertTrue("单选项首项是「按一下键来指定」",
+            activity.contains("CUSTOM_KEY_MAP_LEARN_VALUE,"))
+        assertTrue("单选项第二项为 DEFAULT_ACTION",
+            activity.contains("BrailleKeyMapPolicy.DEFAULT_ACTION,"))
         assertTrue("单选项余下列表来自 actionValues",
             activity.contains("actionValues.toList()"))
         assertEquals("可自定义按键为 24 条", 24, BrailleKeyMapPolicy.REMAPPABLE_COMMANDS.size)

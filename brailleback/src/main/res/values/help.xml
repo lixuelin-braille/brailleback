@@ -93,4 +93,19 @@
   <string name="key_probe_raw_attr_down">Next highlighted line key</string>
   <string name="key_probe_raw_function_key">Function key %1$d</string>
   <string name="key_probe_raw_unknown">Unlisted key (%1$s)</string>
+
+  <!-- Customize display keys: press a key to assign it (TalkBack-style key learning) -->
+  <string name="custom_key_map_learn_entry">Press a key to assign</string>
+  <string name="custom_key_map_learn_title">Assign a key to %1$s</string>
+  <string name="custom_key_map_learn_hint">Press the key or key combination you want on the braille display.</string>
+  <string name="custom_key_map_learn_need_display">Connect a braille display first, then press a key to assign.</string>
+  <string name="custom_key_map_learn_not_physical">That was not a key on the braille display. Please press a physical key on the display.</string>
+  <string name="custom_key_map_learn_waiting">Waiting for a key</string>
+  <string name="custom_key_map_learn_captured">You pressed %1$s. It currently does: %2$s.</string>
+  <string name="custom_key_map_learn_unsupported">That key cannot be assigned. Routing keys, braille dots and unlisted keys have no stable command.</string>
+  <string name="custom_key_map_learn_not_remappable">That key is protected by the system. Try another key.</string>
+  <string name="custom_key_map_learn_not_remappable_spoken">%1$s, protected by the system, try another key</string>
+  <string name="custom_key_map_learn_no_default">no action</string>
+  <string name="custom_key_map_learn_saved">Saved: %1$s now performs %2$s. The old key %3$s is now set to no action.</string>
+  <string name="custom_key_map_learn_again">Press again</string>
 </resources>

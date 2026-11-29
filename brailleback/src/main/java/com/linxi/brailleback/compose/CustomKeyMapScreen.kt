@@ -15,11 +15,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +40,37 @@ internal data class KeyMapRow(
     val summary: String,
     val deviceKeyLine: String,
     val dialogTitle: String,
+)
+
+/**
+ * 动作列表里的「按一下键来指定」入口。
+ *
+ * 为什么混进动作单选列表：这是用户最自然的路径——点开某个功能，在动作末尾
+ * 直接选「按一下键来指定」，不必再去另一处找。值不会落盘，`isAssignable` 也不认它。
+ */
+internal const val CUSTOM_KEY_MAP_LEARN_VALUE = "__learn__"
+
+/** 学习面板的只读状态；null 表示不在学习状态。 */
+internal data class CustomKeyMapLearnState(
+    val title: String,
+    val hint: String,
+    val capturedLine: String?,
+    val notice: String?,
+    val canConfirm: Boolean,
+)
+
+/** 学习面板的静态文案。 */
+internal data class CustomKeyMapLearnLabels(
+    val entry: String,
+    val title: String,
+    val hint: String,
+    val waiting: String,
+    val captured: String,
+    val unsupported: String,
+    val notRemappable: String,
+    val ok: String,
+    val again: String,
+    val cancel: String,
 )
 
 /** 静态文案（取自资源，Screen 不碰 Context）。 */
@@ -68,6 +102,12 @@ internal fun CustomKeyMapScreen(
     onPickAction: (String, String) -> Unit,
     onResetAll: () -> Unit,
     onBack: () -> Unit,
+    learnState: CustomKeyMapLearnState? = null,
+    learnLabels: CustomKeyMapLearnLabels? = null,
+    onStartLearn: (String) -> Unit = {},
+    onLearnConfirm: () -> Unit = {},
+    onLearnAgain: () -> Unit = {},
+    onLearnCancel: () -> Unit = {},
 ) {
     var editingRow by remember { mutableStateOf<KeyMapRow?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -145,7 +185,11 @@ internal fun CustomKeyMapScreen(
             unselectedLabel = labels.unselected,
             onSelect = { value ->
                 editingRow = null
-                onPickAction(row.source, value)
+                if (value == CUSTOM_KEY_MAP_LEARN_VALUE) {
+                    onStartLearn(row.source)
+                } else {
+                    onPickAction(row.source, value)
+                }
             },
             onDismiss = { editingRow = null },
         )
@@ -164,6 +208,80 @@ internal fun CustomKeyMapScreen(
             onDismiss = { confirmReset = false },
         )
     }
+
+    if (learnState != null && learnLabels != null) {
+        KeyLearnDialog(
+            state = learnState,
+            labels = learnLabels,
+            onConfirm = onLearnConfirm,
+            onAgain = onLearnAgain,
+            onCancel = onLearnCancel,
+        )
+    }
+}
+
+/**
+ * 按键学习面板。
+ *
+ * 无障碍：标题说明「在为哪个功能指定按键」，正文先提示「请按键」，按下后替换成
+ * 「你按了哪个键、它默认做什么」；按钮「确定 / 重按 / 取消」，没捕获到键时确定置灰。
+ * 读屏在文本变化时不会自动念，实际播报由 Activity 侧的 TTS 承担，这里保证屏幕上
+ * 始终有一份可读、可重新聚焦的文本。
+ */
+@Composable
+private fun KeyLearnDialog(
+    state: CustomKeyMapLearnState,
+    labels: CustomKeyMapLearnLabels,
+    onConfirm: () -> Unit,
+    onAgain: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(state.title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(state.hint, style = MaterialTheme.typography.bodyMedium)
+                state.capturedLine?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (state.capturedLine == null) {
+                    Text(
+                        text = labels.waiting,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.notice?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onAgain) { Text(labels.again) }
+                TextButton(onClick = onConfirm, enabled = state.canConfirm) {
+                    Text(labels.ok)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text(labels.cancel) }
+        },
+    )
 }
 
 @Composable

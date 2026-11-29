@@ -286,4 +286,23 @@ class BrailleKeyMapPolicyTest {
             BrailleKeyMapPolicy.withMapping(original, BrailleKeyMapPolicy.NO_ACTION, ITEM_NEXT)
         )
     }
+
+    @Test
+    fun learnTargetKeepsCurrentAction() {
+        // 这一行已被改成「上一项」：按键学习要把新键绑到「上一项」，而不是恢复默认。
+        val map = mapOf(LINE_NEXT to ITEM_PREVIOUS)
+        assertEquals(ITEM_PREVIOUS, BrailleKeyMapPolicy.learnTargetOf(map, LINE_NEXT))
+    }
+
+    @Test
+    fun learnTargetFallsBackToDefaultWhenRowIsSilenced() {
+        // 这一行被设成「无动作」：旧动作已不存在，学习后应回到默认动作（即源命令本身）。
+        val map = mapOf(LINE_NEXT to BrailleKeyMapPolicy.NO_ACTION)
+        assertEquals(LINE_NEXT, BrailleKeyMapPolicy.learnTargetOf(map, LINE_NEXT))
+    }
+
+    @Test
+    fun learnTargetFallsBackToDefaultWhenNoMapping() {
+        assertEquals(LINE_NEXT, BrailleKeyMapPolicy.learnTargetOf(emptyMap(), LINE_NEXT))
+    }
 }

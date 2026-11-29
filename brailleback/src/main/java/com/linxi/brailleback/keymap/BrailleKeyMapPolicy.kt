@@ -183,6 +183,17 @@ object BrailleKeyMapPolicy {
     fun resolvedTarget(map: Map<String, String>, source: String): String = map[source] ?: source
 
     /**
+     * 按键学习时要「保住」的目标动作。
+     *
+     * 这一行此前若被改成「无动作」或坏数据，旧动作已经不存在；默认动作就是源命令本身，
+     * 因此回落到 [source]，避免用户按完新键得到一个什么都不做的映射。
+     */
+    fun learnTargetOf(map: Map<String, String>, source: String): String {
+        val current = map[source] ?: return source
+        return if (current != NO_ACTION && isAction(current) && current != source) current else source
+    }
+
+    /**
      * 列出「多个按键被指派同一动作」的情况，供设置页如实提示。
      * 返回 目标动作 → 源按键列表，只包含 2 个及以上源的项。
      */

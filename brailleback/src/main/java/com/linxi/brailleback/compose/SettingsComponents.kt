@@ -393,7 +393,9 @@ fun SettingsChoiceDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            // 选项可能二十多条（自定义键位的动作列表），对话框限高时必须能滚：
+            // 无滚动时超出部分会被直接裁掉，读屏能念到、手指却点不到。
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 entries.forEachIndexed { index, label ->
                     val value = values.getOrElse(index) { "" }
                     val selected = value == currentValue
