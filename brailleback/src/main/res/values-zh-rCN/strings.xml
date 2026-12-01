@@ -139,6 +139,10 @@
     <string name="braille_reader_err_epub_invalid">"不是有效的 EPUB 电子书（缺少 container.xml 或 OPF 清单）"</string>
     <string name="braille_reader_err_word_invalid">"不是有效的 Word 文档（缺少 word/document.xml）"</string>
     <string name="braille_reader_err_doc_legacy">"旧版 .doc 暂不支持，请用 Word 另存为 .docx 后再打开"</string>
+    <string name="braille_reader_err_pdf_invalid">"这个 PDF 读不出来，可能已损坏或不是标准 PDF"</string>
+    <string name="braille_reader_err_pdf_encrypted">"这个 PDF 有密码，先去掉密码再导入"</string>
+    <string name="braille_reader_err_pdf_scanned">"这个 PDF 没有文字层（扫描件），取不出字"</string>
+    <string name="braille_reader_err_pdf_too_many_pages">"页数太多，超过了 3000 页上限"</string>
     <string name="braille_reader_err_no_text">"文件里没有可读的文字（可能只有图片）"</string>
     <string name="braille_reader_err_too_large">"文件体积过大，已停止解压（上限 128 MB）"</string>
     <string name="braille_reader_translating">"开始翻译"</string>
@@ -388,6 +392,7 @@
     <string name="bookshelf_type_epub">EPUB 电子书</string>
     <string name="bookshelf_type_html">网页文档</string>
     <string name="bookshelf_type_md">Markdown 文档</string>
+    <string name="bookshelf_type_pdf">"PDF 文档"</string>
     <string name="bookshelf_type_docx">Word 文档</string>
 
     <string name="bookshelf_type_unknown">文件</string>

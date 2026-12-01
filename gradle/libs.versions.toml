@@ -57,6 +57,8 @@ errorprone = "2.27.0"
 autovalue = "1.11.0"
 
 detekt = "1.23.7"
+# PDF 文字层提取：pdfbox-android 是 PDFBox 的 Android 移植，纯 Java，不依赖 native。
+pdfboxAndroid = "2.0.27.0"
 
 [libraries]
 # 仅 build-logic 的约定插件编译时用（模块脚本不直接引用）。
@@ -97,6 +99,7 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 
 detekt-cli = { module = "io.gitlab.arturbosch.detekt:detekt-cli", version.ref = "detekt" }
+pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfboxAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

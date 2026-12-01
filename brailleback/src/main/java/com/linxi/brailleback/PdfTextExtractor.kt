@@ -1,0 +1,100 @@
+/*
+ * Copyright (C) 2026 盲文服务 (Braille Service)
+ *
+ * PDF 文字层提取：把 PDF 里的文字对象按阅读顺序取出来，交给后面的
+ * 「明眼文字 → 盲文」翻译链路，和 txt/EPUB 完全同一条路。
+ *
+ * 只做文字层，不做 OCR：扫描件（整页是图片、没有文字对象）取不出字，
+ * 这里明确报「没有文字层」，用户据此去换来源，而不是拿到一堆乱码。
+ *
+ * 为什么单独一个 object：pdfbox-android 依赖 Android 资源加载器，
+ * 而 EbookTextExtractor 刻意保持纯 Kotlin（JVM 单测能跑），两者不能混在一起。
+ */
+
+package com.linxi.brailleback
+
+import android.content.Context
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.text.PDFTextStripper
+
+object PdfTextExtractor {
+
+    /** 页面数上限：再长也不是拿来读的书，先挡在门外省得卡半天。 */
+    private const val MAX_PAGES = 3000
+
+    sealed interface Result {
+        data class Success(val text: String) : Result
+        sealed interface Failure : Result {
+            /** 不是有效 PDF，或解析中途出错。 */
+            data object NotPdf : Failure
+            /** 有打开密码，取不出内容。 */
+            data object Encrypted : Failure
+            /** 能打开但一页都没取到字：扫描件。 */
+            data object NoTextLayer : Failure
+            /** 页数超上限。 */
+            data object TooManyPages : Failure
+        }
+    }
+
+    fun supports(fileName: String?): Boolean =
+        fileName?.substringAfterLast('.', "")?.lowercase() == "pdf"
+
+    /**
+     * 取 PDF 的文字层。
+     *
+     * @param context 只用于初始化 pdfbox 的资源加载器（CMap 等），传 null 也能跑，
+     *   但遇到用 CID 字体的中文 PDF 可能取不出字，实际调用一律传 Activity。
+     */
+    fun extract(bytes: ByteArray, context: Context? = null): Result {
+        if (bytes.isEmpty()) return Result.Failure.NotPdf
+        return try {
+            context?.let { PDFBoxResourceLoader.init(it.applicationContext) }
+            PDDocument.load(bytes).use { document ->
+                if (document.numberOfPages > MAX_PAGES) {
+                    return Result.Failure.TooManyPages
+                }
+                // sortByPosition 按页面坐标重排，中文 PDF 的表格/双栏不至于串行。
+                val stripper = PDFTextStripper().apply {
+                    sortByPosition = true
+                    // 页与页之间留一个空行：翻译链路按空行分段，分页不该粘连成一段。
+                    lineSeparator = "\n"
+                    paragraphStart = ""
+                    paragraphEnd = "\n"
+                    pageStart = ""
+                    pageEnd = "\n"
+                }
+                val text = stripper.getText(document)
+                val cleaned = clean(text)
+                if (cleaned.isBlank()) Result.Failure.NoTextLayer
+                else Result.Success(cleaned)
+            }
+        } catch (e: InvalidPasswordException) {
+            Result.Failure.Encrypted
+        } catch (e: Exception) {
+            Result.Failure.NotPdf
+        }
+    }
+
+    /**
+     * 去掉 PDF 抽取特有的脏东西：行尾多余空格、连续三个以上的空行压成一行空行、
+     * 行首行尾的孤立控制字符。正文的相对缩进保留——那是分段的信号。
+     */
+    internal fun clean(text: String): String {
+        val out = StringBuilder(text.length)
+        var blankRun = 0
+        for (raw in text.split('\n')) {
+            val line = raw.trimEnd().filterNot { it == '\u0000' || it == '\u000C' }
+            if (line.isBlank()) {
+                blankRun++
+                // 连续空行最多留一行：PDF 的分页、页眉留白会连出好几行空行。
+                if (blankRun == 1) out.append('\n')
+                continue
+            }
+            blankRun = 0
+            out.append(line).append('\n')
+        }
+        return out.toString().trim()
+    }
+}

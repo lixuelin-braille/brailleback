@@ -86,20 +86,28 @@ class OpenWithFormatsTest {
     // ------------------------------------------------------------ 不支持
 
     @Test
-    fun `pdf is judged unsupported`() {
+    fun `pdf is supported now that the text layer is extracted`() {
         val ext = OpenWithFormats.resolveExt("论文.pdf", "application/pdf", "content://x/1")
         assertEquals("pdf", ext)
-        assertTrue(OpenWithFormats.isUnsupported(ext))
-        assertFalse(OpenWithFormats.isUnsupported("brf"))
-        assertFalse(OpenWithFormats.isUnsupported("docx"))
+        assertTrue(OpenWithFormats.isKnown(ext))
+        assertFalse(OpenWithFormats.isUnsupported(ext))
     }
 
     @Test
-    fun `unsupported mime without extension is still refused`() {
-        // 名字被抹成数字 ID，只剩 MIME 能表态：PDF 必须照样挡住。
+    fun `mobi stays unsupported even when only the mime speaks`() {
+        // 名字被抹成数字 ID，只剩 MIME 能表态：MOBI 仍要挡住。
+        val ext = OpenWithFormats.resolveExt(
+            null, "application/vnd.amazon.ebook", "content://x/1234")
+        assertEquals("azw3", ext)
+        assertTrue(OpenWithFormats.isUnsupported(ext))
+    }
+
+    @Test
+    fun `pdf mime without extension resolves to pdf`() {
+        // 名字被抹掉，只剩 PDF 的 MIME：要认出是 pdf，不能当纯文本。
         val ext = OpenWithFormats.resolveExt(null, "application/pdf", "content://x/1234")
         assertEquals("pdf", ext)
-        assertTrue(OpenWithFormats.isUnsupported(ext))
+        assertTrue(OpenWithFormats.isKnown(ext))
     }
 
     // ------------------------------------------------------------ URI 末段与兜底

@@ -53,6 +53,8 @@ class ExportFormatDialogTest {
         toc = "目录",
         bookmark = "书签",
         goto = "跳页",
+        translate = "翻译",
+        more = "更多",
         export = "导出为盲文",
         fontSize = "字号",
         navHint = "长按逐行微调",

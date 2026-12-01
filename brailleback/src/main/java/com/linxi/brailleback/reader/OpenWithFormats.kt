@@ -22,7 +22,8 @@ internal object OpenWithFormats {
 
     /**
      * 阅读器真能读的格式，与 [com.linxi.brailleback.BrailleFileDecoder] /
-     * [com.linxi.brailleback.EbookTextExtractor] 的能力保持一致。
+     * [com.linxi.brailleback.EbookTextExtractor] / [com.linxi.brailleback.PdfTextExtractor]
+     * 的能力保持一致。
      */
     val SUPPORTED_EXT = setOf(
         "txt", "text",
@@ -30,6 +31,8 @@ internal object OpenWithFormats {
         // xht 与 EbookTextExtractor 的 SUPPORTED_EXT 保持一致：那份认它，
         // 这份漏了会让「外部打开 .xht」被判未知格式挡在门外面。
         "epub", "html", "htm", "xhtml", "xht",
+        // PDF 只取文字层，扫描件取不出字，会在阅读器里报「没有文字层」。
+        "pdf",
         "md", "markdown",
         "docx", "docm",
     )
@@ -38,11 +41,11 @@ internal object OpenWithFormats {
      * 明确不支持的二进制/排版格式。口径与
      * [com.linxi.brailleback.BrailleReaderActivity.UNSUPPORTED_EXT] 相同：
      * 那份是阅读器解码前的最后一道闸，这份用于「外部打开」提前给提示，避免
-     * 用户点开 PDF 后先进阅读器再被弹回来。两处各自持有，改动时请一起改。
+     * 用户点开 MOBI 后先进阅读器再被弹回来。两处各自持有，改动时请一起改。
      */
     val UNSUPPORTED_EXT = setOf(
         "doc", "wps", "rtf", "odt",
-        "pdf", "mobi", "azw3",
+        "mobi", "azw3",
         "rar", "zip", "7z",
         "jpg", "jpeg", "png", "gif", "bmp", "webp",
     )

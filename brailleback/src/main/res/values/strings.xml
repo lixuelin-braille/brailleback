@@ -129,6 +129,10 @@
     <string name="braille_reader_err_epub_invalid">Not a valid EPUB book (container.xml or OPF package is missing)</string>
     <string name="braille_reader_err_word_invalid">Not a valid Word document (word/document.xml is missing)</string>
     <string name="braille_reader_err_doc_legacy">Legacy .doc is not supported. Save it as .docx in Word and open it again</string>
+    <string name="braille_reader_err_pdf_invalid">This PDF cannot be read; it may be damaged or not a PDF at all</string>
+    <string name="braille_reader_err_pdf_encrypted">This PDF is password protected. Remove the password and import it again</string>
+    <string name="braille_reader_err_pdf_scanned">This PDF has no text layer (scanned pages only), so there is nothing to read</string>
+    <string name="braille_reader_err_pdf_too_many_pages">This PDF has too many pages (limit 3000)</string>
     <string name="braille_reader_err_no_text">This file has no readable text (images only)</string>
     <string name="braille_reader_err_too_large">The file is too large to unpack (limit 128 MB)</string>
     <string name="braille_reader_more">More</string>
@@ -609,6 +613,7 @@
     <string name="bookshelf_type_epub">EPUB ebook</string>
     <string name="bookshelf_type_html">web page document</string>
     <string name="bookshelf_type_md">Markdown document</string>
+    <string name="bookshelf_type_pdf">PDF document</string>
     <string name="bookshelf_type_docx">Word document</string>
 
     <string name="bookshelf_type_unknown">file</string>

@@ -54,6 +54,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 val text = when {
                     sunshineRaw != null && BrailleFileDecoder.isSunshinePua(sunshineRaw) ->
                         BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                    // PDF 先走文字层：它自己也带 zip 结构（有些 PDF 是），
+                    // 不能落到下面的容器分派里。
+                    PdfTextExtractor.supports(name) ->
+                        when (val extracted = PdfTextExtractor.extract(bytes, this)) {
+                            is PdfTextExtractor.Result.Success -> extracted.text
+                            is PdfTextExtractor.Result.Failure ->
+                                throw IllegalStateException(pdfFailureMessage(extracted))
+                        }
                     EbookTextExtractor.supports(name) ->
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                             is EbookTextExtractor.Result.Success -> extracted.text
@@ -85,7 +93,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             }
             val text = decoded.first
             val name = decoded.second
-            Log.d(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
+            Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
             runOnUiThread {
                 // 记住这本书的 uri 与文件名：书签、翻译缓存、重新翻译都按它们定位。
                 mFileUri = uri
@@ -156,6 +164,23 @@ internal fun BrailleReaderActivity.ebookFailureMessage(
             getString(R.string.braille_reader_err_no_text)
         EbookTextExtractor.Result.Failure.TooLarge ->
             getString(R.string.braille_reader_err_too_large)
+    }
+
+    /**
+     * PDF 提取失败的原因。扫描件与「文件坏了」要分开说：前者要用户换来源，
+     * 后者是文件问题，混成一句「打开失败」用户没法判断下一步。
+     */
+internal fun BrailleReaderActivity.pdfFailureMessage(
+        failure: PdfTextExtractor.Result.Failure
+    ): String = when (failure) {
+        PdfTextExtractor.Result.Failure.NotPdf ->
+            getString(R.string.braille_reader_err_pdf_invalid)
+        PdfTextExtractor.Result.Failure.Encrypted ->
+            getString(R.string.braille_reader_err_pdf_encrypted)
+        PdfTextExtractor.Result.Failure.NoTextLayer ->
+            getString(R.string.braille_reader_err_pdf_scanned)
+        PdfTextExtractor.Result.Failure.TooManyPages ->
+            getString(R.string.braille_reader_err_pdf_too_many_pages)
     }
 
     /**
