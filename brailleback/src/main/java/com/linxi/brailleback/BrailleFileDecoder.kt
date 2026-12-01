@@ -453,8 +453,14 @@ object BrailleFileDecoder {
         return out.joinToString("\n")
     }
 
-    /** 段落流判定：行宽中位数超过版心的 150%，且段首两方缩进不足 10%。 */
-    private const val FLOW_MEDIAN_PERCENT = 150
+    /**
+     * 段落流判定：行宽中位数超过 [FLOW_MEDIAN_CELLS] 方，且段首两方缩进不足 10%。
+     *
+     * 阈值**按书的版心定，不按点显器方数定**：同一本书在 16 方和 40 方设备上
+     * 必须判成同一种形态，否则换个点显器排版就变了。盲文纸书版心一般 30～36 方，
+     * 超过 45 方一行的一定不是排过版的成品行。
+     */
+    private const val FLOW_MEDIAN_CELLS = 45
     private const val FLOW_INDENT_RATIO = 0.10
 
     /** 连续空行最多留两行：有的书用 12 行空隔开封面，翻过去太费事。 */
@@ -478,8 +484,8 @@ object BrailleFileDecoder {
      * - **段落流**：一段一行、行宽动辄上百方、零缩进。这种书原文一个换行就是
      *   一段，折行后段首空两方、回行顶格、段间不插空行。
      *
-     * 形态靠行宽中位数与段首缩进比例自动判定（见 [FLOW_MEDIAN_PERCENT]、
-     * [FLOW_INDENT_RATIO]），不需要用户选。
+     * 形态靠行宽中位数与段首缩进比例自动判定（见 [FLOW_MEDIAN_CELLS]、
+     * [FLOW_INDENT_RATIO]），**与点显器方数无关**，不需要用户选。
      *
      * 两种形态共同的处理：
      * - 保留原文空行，但连续空行最多留 [MAX_BLANK_LINES] 行；
@@ -583,8 +589,7 @@ object BrailleFileDecoder {
             indentedParas.toDouble() / bodyLines.size
         }
         // 行宽中位数远超版心、又没有段首缩进 → 这本书没折过行，原文一个换行就是一段。
-        val flowing = medianCells * 100 > cells * FLOW_MEDIAN_PERCENT &&
-            indentedRatio < FLOW_INDENT_RATIO
+        val flowing = medianCells > FLOW_MEDIAN_CELLS && indentedRatio < FLOW_INDENT_RATIO
 
         val pageNumMax = max(3, cells / 4)
         fun isPageNumLine(line: String): Boolean {

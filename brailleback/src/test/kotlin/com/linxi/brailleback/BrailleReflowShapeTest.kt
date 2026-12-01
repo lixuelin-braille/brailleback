@@ -28,10 +28,13 @@ class BrailleReflowShapeTest {
 
     private fun blankLineCount(s: String): Int = lines(s).count { l -> l.isEmpty() || l.all { it == blank } }
 
+    /** 一段 119 方、词宽 9 方，接近真实段落流的样子（首词不会比一行还长）。 */
+    private fun longPara(): String = para(9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9)
+
     /** 段落流：一段一行、超长、零缩进 → 段首补两方、段间不插空行。 */
     @Test
     fun flowSourceGetsParagraphIndentWithoutBlankLines() {
-        val source = (1..3).joinToString("\n") { para(9, 9, 9) } // 每段 29 方，16 方显器装不下
+        val source = (1..3).joinToString("\n") { longPara() } // 每段 119 方
 
         val out = BrailleFileDecoder.reflowUnicodeBraille(source, width = 16)
 
@@ -90,6 +93,29 @@ class BrailleReflowShapeTest {
 
         assertEquals(2, blankLineCount(out))
         assertEquals(2, lines(out).size - 2)
+    }
+
+    /** 形态判定必须与点显器方数无关：同一本书换设备，不能换一种排法。 */
+    @Test
+    fun shapeDetectionDoesNotDependOnDisplayWidth() {
+        // 已排版的书：28 方一行、段首两方。16 方设备上以前会被误判成段落流。
+        val laidOut = (1..5).joinToString("\n") { "$blank$blank${para(8, 8, 8)}" }
+        for (w in listOf(16, 20, 30, 40)) {
+            val out = BrailleFileDecoder.reflowUnicodeBraille(laidOut, width = w)
+            assertEquals("宽 $w 不该插空行", 0, blankLineCount(out))
+            // 只允许原书自带的段首两方，不许再叠一层
+            assertTrue("宽 $w 多加了缩进：$out", lines(out).all { it.takeWhile { c -> c == blank }.length <= 2 })
+            assertEquals("宽 $w 丢了点位", nonBlank(laidOut), nonBlank(out))
+        }
+
+        // 段落流的书：119 方一段，任何方数下都要认成流、段首都补两方
+        val flowing = (1..3).joinToString("\n") { longPara() }
+        for (w in listOf(16, 30, 40)) {
+            val out = BrailleFileDecoder.reflowUnicodeBraille(flowing, width = w)
+            assertEquals("宽 $w 段首数不对", 3, lines(out).count { it.startsWith("$blank$blank") })
+            assertEquals("宽 $w 不该插空行", 0, blankLineCount(out))
+            assertEquals("宽 $w 丢了点位", nonBlank(flowing), nonBlank(out))
+        }
     }
 
     /** 段落流重排一遍后再喂回去，不能再变（形态判定要收敛，不能来回抖）。 */
