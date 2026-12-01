@@ -27,7 +27,9 @@ internal object OpenWithFormats {
     val SUPPORTED_EXT = setOf(
         "txt", "text",
         "brf", "brl", "bdo", "bdoc",
-        "epub", "html", "htm", "xhtml",
+        // xht 与 EbookTextExtractor 的 SUPPORTED_EXT 保持一致：那份认它，
+        // 这份漏了会让「外部打开 .xht」被判未知格式挡在门外面。
+        "epub", "html", "htm", "xhtml", "xht",
         "md", "markdown",
         "docx", "docm",
     )
