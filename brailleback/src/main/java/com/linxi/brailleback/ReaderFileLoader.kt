@@ -114,6 +114,13 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 val text = when {
                     sunshineRaw != null && BrailleFileDecoder.isSunshinePua(sunshineRaw) ->
                         BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                    // 掌上书苑 UMD：zlib 块 + UTF-16LE 正文。
+                    UmdTextExtractor.supports(name) ->
+                        when (val extracted = UmdTextExtractor.extract(bytes)) {
+                            is UmdTextExtractor.Result.Success -> extracted.text
+                            is UmdTextExtractor.Result.Failure ->
+                                throw IllegalStateException(umdFailureMessage(extracted))
+                        }
                     // Kindle 电子书：.mobi/.azw3/.prc，PalmDB + PalmDOC。
                     // 放在 PDF 之前：它自己不可能是 ZIP，但签名判定最保险。
                     MobiTextExtractor.supports(name) ->
@@ -299,10 +306,26 @@ internal fun BrailleReaderActivity.mobiFailureMessage(
     }
 
     /**
+     * UMD 提取失败的原因。漫画版与「加密/结构读不懂」要分开说：前者换格式就行，
+     * 后者得换来源。
+     */
+internal fun BrailleReaderActivity.umdFailureMessage(
+        failure: UmdTextExtractor.Result.Failure
+    ): String = when (failure) {
+        UmdTextExtractor.Result.Failure.NotUmd ->
+            getString(R.string.braille_reader_err_umd_invalid)
+        UmdTextExtractor.Result.Failure.Comic ->
+            getString(R.string.braille_reader_err_umd_comic)
+        UmdTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_umd_broken)
+        UmdTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
      * PDF 提取失败的原因。扫描件与「文件坏了」要分开说：前者要用户换来源，
      * 后者是文件问题，混成一句「打开失败」用户没法判断下一步。
-     */
-internal fun BrailleReaderActivity.pdfFailureMessage(
+     */internal fun BrailleReaderActivity.pdfFailureMessage(
         failure: PdfTextExtractor.Result.Failure
     ): String = when (failure) {
         PdfTextExtractor.Result.Failure.NotPdf ->

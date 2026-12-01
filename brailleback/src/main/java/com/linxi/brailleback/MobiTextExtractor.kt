@@ -38,7 +38,13 @@ object MobiTextExtractor {
     private const val COMPRESSION_PALMDOC = 2
     private const val COMPRESSION_HUFF_CDIC = 17480
 
-    private val SUPPORTED_EXT = setOf("mobi", "azw3", "azw", "prc")
+    private val SUPPORTED_EXT = setOf("mobi", "azw3", "azw", "prc", "pdb")
+
+    /**
+     * 老 PDB 电子书（PalmDOC）：没有 MOBI 头，编码也无处可查。
+     * 用这个哨兵值让 [decode] 走「先严格 UTF-8，不行再 GBK」。
+     */
+    private const val ENCODING_UNKNOWN = -1
 
     sealed interface Result {
         /** [truncated] 为真表示文件后半截缺失，[text] 只是能找到的那部分。 */
@@ -105,6 +111,10 @@ object MobiTextExtractor {
         while (index + 8 <= bytes.size) {
             if (matchesAscii(bytes, index, "BOOKMOBI")) {
                 starts.add(maxOf(0, index - 60))
+            } else if (matchesAscii(bytes, index, "TEXtREAd")) {
+                // 老 PDB 电子书：type/creator 是 TEXtREAd，结构还是 PalmDB + PalmDOC，
+                // 只是 record0 后面没有 MOBI 头。同一套记录表照读。
+                starts.add(maxOf(0, index - 60))
             }
             index++
         }
@@ -141,10 +151,12 @@ object MobiTextExtractor {
         val encryption = readU16(bytes, offsets[0] + 12) ?: 0
         if (encryption != 0) return Result.Failure.Encrypted
 
-        val encoding = readU32(bytes, offsets[0] + MOBI_HEADER_OFFSET + 12) ?: 1252
-        if (readAscii(bytes, offsets[0] + MOBI_HEADER_OFFSET, 4) != "MOBI") {
-            return Result.Failure.NotMobi
-        }
+        // 有 MOBI 头就能读到编码；老 PDB（TEXtREAd）没有，只能猜。
+        val mo = offsets[0] + MOBI_HEADER_OFFSET
+        val hasMobi = matchesAscii(bytes, mo, "MOBI")
+        val isPalmDoc = matchesAscii(bytes, start + 60, "TEXtREAd")
+        if (!hasMobi && !isPalmDoc) return Result.Failure.NotMobi
+        val encoding = if (hasMobi) readU32(bytes, mo + 12) ?: 1252 else ENCODING_UNKNOWN
 
         when (compression) {
             COMPRESSION_HUFF_CDIC -> return extractHuff(
@@ -350,9 +362,12 @@ object MobiTextExtractor {
 
     private fun decode(raw: ByteArray, encoding: Int): String {
         val clean = raw.filterNot { it == 0.toByte() }
-        val charset = if (encoding == 65001) Charsets.UTF_8 else charset("windows-1252")
-        val text = String(clean.toByteArray(), charset)
-            .replace("\r\n", "\n")
+        val text = if (encoding == ENCODING_UNKNOWN) {
+            decodeUnknown(clean.toByteArray())
+        } else {
+            val charset = if (encoding == 65001) Charsets.UTF_8 else charset("windows-1252")
+            String(clean.toByteArray(), charset)
+        }.replace("\r\n", "\n")
             .replace('\r', '\n')
         // 真实 MOBI 的正文记录里装的是 HTML（<html><body><p ...>…</p>），
         // 直接交给翻译链路会把标签一起念出来，所以先按 EPUB 那套规则剥一遍。
@@ -360,6 +375,22 @@ object MobiTextExtractor {
         return plain
             .replace(MULTI_NEWLINE, "\n")
             .trim()
+    }
+
+    /**
+     * 没有编码声明时的猜法：先按严格 UTF-8 试（老 PDB 有的是 UTF-8），
+     * 一旦出现非法序列就整体按 GBK 解。不能宽容解码——宽容 UTF-8 会把
+     * GBK 的每个汉字都变成 U+FFFD，整本书变白板。
+     */
+    private fun decodeUnknown(bytes: ByteArray): String {
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (e: Exception) {
+            String(bytes, charset("GBK"))
+        }
     }
 
     /** 粗判：正文里是否带 HTML 标签。 */

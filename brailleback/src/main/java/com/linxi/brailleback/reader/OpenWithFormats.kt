@@ -38,7 +38,8 @@ internal object OpenWithFormats {
         // 老式办公文档：.doc 走 POI/HWPF，.odt/.fodt 走 zip+XML，.rtf 走控制字剥离。
         "doc", "odt", "fodt", "rtf",
         // Kindle：.mobi/.azw3/.prc 是 PalmDB + PalmDOC，取正文，不做 DRM 解密。
-        "mobi", "azw3", "azw", "prc",
+        // .pdb 是老 Palm 电子书（TEXtREAd），同一套记录表；.umd 是掌上书苑格式。
+        "mobi", "azw3", "azw", "prc", "pdb", "umd",
     )
 
     /**

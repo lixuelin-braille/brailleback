@@ -1015,4 +1015,7 @@
     <string name="braille_reader_err_mobi_compression">"This Kindle book uses an unknown compression method, so it cannot be read. Please convert it to EPUB in Calibre first"</string>
     <string name="braille_reader_err_permission_lost">This book lost its file permission, often after an app update. Open the file once more from the file manager with "Open with" and pick the reader to restore access.</string>
     <string name="braille_reader_err_pick_again">The file permission is gone. Pick this book again in the file list that opens next; reading resumes where you left off.</string>
+    <string name="braille_reader_err_umd_invalid">This is not a complete UMD file, or its structure is damaged</string>
+    <string name="braille_reader_err_umd_comic">This is a comic UMD with pictures only and no text, so it cannot be read</string>
+    <string name="braille_reader_err_umd_broken">The text of this UMD cannot be unpacked, most likely an encrypted edition. Please convert it to EPUB or TXT</string>
 </resources>

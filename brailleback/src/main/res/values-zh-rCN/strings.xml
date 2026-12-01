@@ -822,4 +822,7 @@
          对盲人用户不能说英文异常，必须一句话说清怎么恢复。 -->
     <string name="braille_reader_err_permission_lost">"这本书的文件授权已失效，可能是升级后系统收回了。请在文件管理器里找到这个文件，用「用其他应用打开」选一次灵犀读屏，重新打开后就会恢复。"</string>
     <string name="braille_reader_err_pick_again">"这本书的授权丢了。接下来会弹出文件列表，请在里面重新选中这本书，选完自动接着上次的位置读。"</string>
+    <string name="braille_reader_err_umd_invalid">"这不是完整的 UMD 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_umd_comic">"这是漫画版 UMD，里面只有图片没有文字，读不了"</string>
+    <string name="braille_reader_err_umd_broken">"这本 UMD 的正文解不开，多半是加密版，请换成 EPUB 或 TXT"</string>
 </resources>

@@ -153,11 +153,55 @@ class MobiTextExtractorTest {
         assertTrue(MobiTextExtractor.supports("book.MOBI"))
         assertTrue(MobiTextExtractor.supports("book.azw3"))
         assertTrue(MobiTextExtractor.supports("book.prc"))
+        assertTrue(MobiTextExtractor.supports("book.pdb"))
         assertTrue(!MobiTextExtractor.supports("book.epub"))
         assertTrue(!MobiTextExtractor.supports(null))
     }
 
+    @Test
+    fun `old palm pdb with textread creator is read as palm doc`() {
+        // 老 PDB 电子书：type/creator 是 TEXtREAd，record0 后面没有 MOBI 头，
+        // 编码无处可查。正文是 GBK，必须回退到 GBK 才不是乱码。
+        val text = "一个谨慎的杀手\n罗塞蒂的餐馆位置很好，位于纽约46街。"
+        val result = MobiTextExtractor.extract(
+            palmPdb(text.toByteArray(charset("GBK")), compression = 2))
+        assertTrue("应当读出正文，实际是 $result", result is MobiTextExtractor.Result.Success)
+        assertEquals(text, (result as MobiTextExtractor.Result.Success).text)
+    }
+
     // ------------------------------------------------------------------ 语料
+
+    /** 拼一个老 PDB（TEXtREAd）：PalmDB 头 + 记录表 + 裸 PalmDOC 头 + 正文。 */
+    private fun palmPdb(raw: ByteArray, compression: Int): ByteArray {
+        val chunks = raw.toList().chunked(4096).map { it.toByteArray() }
+        val records = ArrayList<ByteArray>()
+        // 只有 16 字节 PalmDOC 头，后面不跟 MOBI 头。
+        val doc = ByteArray(16)
+        putU16(doc, 0, compression)
+        putU32(doc, 4, raw.size)
+        putU16(doc, 8, chunks.size)
+        putU16(doc, 10, 4096)
+        records.add(doc)
+        chunks.forEach { records.add(if (compression == 2) lz77Literal(it) else it) }
+
+        val header = ByteArray(78)
+        val name = "一个谨慎的杀手".toByteArray(charset("GBK"))
+        name.copyInto(header, 0, 0, minOf(31, name.size))
+        "TEXtREAd".toByteArray(Charsets.US_ASCII).copyInto(header, 60)
+        putU16(header, 76, records.size)
+
+        val entries = ByteArray(records.size * 8)
+        var offset = 78 + entries.size
+        records.forEachIndexed { index, record ->
+            putU32(entries, index * 8, offset)
+            offset += record.size
+        }
+        val out = ByteArrayOutputStream()
+        out.write(header)
+        out.write(entries)
+        records.forEach { out.write(it) }
+        return out.toByteArray()
+    }
 
     /** 拼一个最小可用的 MOBI：PalmDB 头 + 记录表 + PalmDOC 头 + 正文记录。 */
     private fun mobi(
