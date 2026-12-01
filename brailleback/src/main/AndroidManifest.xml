@@ -208,6 +208,9 @@
                 <data android:mimeType="application/vnd.oasis.opendocument.text" />
                 <data android:mimeType="application/rtf" />
                 <data android:mimeType="text/rtf" />
+                <!-- Kindle：.azw3/.mobi（PalmDB + PalmDOC） -->
+                <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
             </intent-filter>
             <!-- 分享到：微信/QQ 的「分享给朋友」也走 SEND。不少提供方把未知类型
                  报成 application/octet-stream，真正的格式交给扩展名判定。 -->
@@ -227,6 +230,8 @@
                 <data android:mimeType="application/vnd.oasis.opendocument.text" />
                 <data android:mimeType="application/rtf" />
                 <data android:mimeType="text/rtf" />
+                <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
             </intent-filter>
         </activity>
 

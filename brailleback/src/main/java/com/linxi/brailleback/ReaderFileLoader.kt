@@ -54,6 +54,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 val text = when {
                     sunshineRaw != null && BrailleFileDecoder.isSunshinePua(sunshineRaw) ->
                         BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                    // Kindle 电子书：.mobi/.azw3/.prc，PalmDB + PalmDOC。
+                    // 放在 PDF 之前：它自己不可能是 ZIP，但签名判定最保险。
+                    MobiTextExtractor.supports(name) ->
+                        when (val extracted = MobiTextExtractor.extract(bytes)) {
+                            is MobiTextExtractor.Result.Success -> extracted.text
+                            is MobiTextExtractor.Result.Failure ->
+                                throw IllegalStateException(mobiFailureMessage(extracted))
+                        }
                     // PDF 先走文字层：它自己也带 zip 结构（有些 PDF 是），
                     // 不能落到下面的容器分派里。
                     PdfTextExtractor.supports(name) ->
@@ -189,6 +197,25 @@ internal fun BrailleReaderActivity.legacyFailureMessage(
             getString(R.string.braille_reader_err_no_text)
         LegacyTextExtractor.Result.Failure.Broken ->
             getString(R.string.braille_reader_err_office_broken)
+    }
+
+    /**
+     * Kindle 电子书（.mobi / .azw3 / .prc）提取失败的原因。
+     * 压缩方式读不了与有 DRM 都不做兼容，直接让用户转 EPUB；损坏与「没正文」分开说。
+     */
+internal fun BrailleReaderActivity.mobiFailureMessage(
+        failure: MobiTextExtractor.Result.Failure
+    ): String = when (failure) {
+        MobiTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        MobiTextExtractor.Result.Failure.NotMobi ->
+            getString(R.string.braille_reader_err_mobi_invalid)
+        MobiTextExtractor.Result.Failure.Encrypted ->
+            getString(R.string.braille_reader_err_mobi_drm)
+        MobiTextExtractor.Result.Failure.CompressionUnsupported ->
+            getString(R.string.braille_reader_err_mobi_compression)
+        MobiTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
     }
 
     /**

@@ -902,7 +902,6 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
          */
         internal val UNSUPPORTED_EXT = setOf(
             "wps",
-            "mobi", "azw3",
             "rar", "zip", "7z",
             "jpg", "jpeg", "png", "gif", "bmp", "webp"
         )

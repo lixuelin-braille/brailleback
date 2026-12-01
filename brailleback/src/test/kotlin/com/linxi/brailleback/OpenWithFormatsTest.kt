@@ -116,12 +116,24 @@ class OpenWithFormatsTest {
     }
 
     @Test
-    fun `mobi stays unsupported even when only the mime speaks`() {
-        // 名字被抹成数字 ID，只剩 MIME 能表态：MOBI 仍要挡住。
+    fun `mobi is supported after the palmdoc extractor landed`() {
+        // 名字被抹成数字 ID，只剩 MIME 能表态：azw3 现在要放行。
         val ext = OpenWithFormats.resolveExt(
             null, "application/vnd.amazon.ebook", "content://x/1234")
         assertEquals("azw3", ext)
-        assertTrue(OpenWithFormats.isUnsupported(ext))
+        assertTrue(OpenWithFormats.isKnown(ext))
+        assertFalse(OpenWithFormats.isUnsupported(ext))
+    }
+
+    @Test
+    fun `prc suffix is recognised as kindle`() {
+        val ext = OpenWithFormats.resolveExt("旧书.prc", null, "content://x/9")
+        assertEquals("prc", ext)
+        assertTrue(OpenWithFormats.isKnown(ext))
+        assertFalse(OpenWithFormats.isUnsupported(ext))
+        val mobiMime = OpenWithFormats.resolveExt(null, "application/x-mobipocket-ebook",
+            "content://x/1234")
+        assertEquals("mobi", mobiMime)
     }
 
     @Test

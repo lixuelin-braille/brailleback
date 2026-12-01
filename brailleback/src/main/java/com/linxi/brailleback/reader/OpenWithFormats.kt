@@ -37,6 +37,8 @@ internal object OpenWithFormats {
         "docx", "docm",
         // 老式办公文档：.doc 走 POI/HWPF，.odt/.fodt 走 zip+XML，.rtf 走控制字剥离。
         "doc", "odt", "fodt", "rtf",
+        // Kindle：.mobi/.azw3/.prc 是 PalmDB + PalmDOC，取正文，不做 DRM 解密。
+        "mobi", "azw3", "prc",
     )
 
     /**
@@ -47,7 +49,6 @@ internal object OpenWithFormats {
      */
     val UNSUPPORTED_EXT = setOf(
         "wps",
-        "mobi", "azw3",
         "rar", "zip", "7z",
         "jpg", "jpeg", "png", "gif", "bmp", "webp",
     )
@@ -68,6 +69,7 @@ internal object OpenWithFormats {
         "application/vnd.oasis.opendocument.text" to "odt",
         "application/pdf" to "pdf",
         "application/vnd.amazon.ebook" to "azw3",
+        "application/x-mobipocket-ebook" to "mobi",
         "application/zip" to "zip",
         "application/x-zip-compressed" to "zip",
         "application/x-rar-compressed" to "rar",
@@ -173,3 +175,5 @@ internal object OpenWithFormats {
         return "$fallbackBase.${effectiveExt(ext)}"
     }
 }
+
+

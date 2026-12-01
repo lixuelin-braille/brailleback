@@ -810,5 +810,9 @@
     <string name="bookshelf_type_doc">Word 97-2003 文档</string>
     <string name="bookshelf_type_odt">OpenDocument 文档</string>
     <string name="bookshelf_type_rtf">RTF 文档</string>
+    <string name="bookshelf_type_mobi">Kindle 电子书</string>
+    <string name="braille_reader_err_mobi_invalid">"这不是完整的 Kindle 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_mobi_drm">"这本 Kindle 书有 DRM 加密，读不了。请先用 Calibre 转成 EPUB"</string>
+    <string name="braille_reader_err_mobi_compression">"这本 Kindle 书用的是 HUFF/CDIC 压缩，暂不支持。请先用 Calibre 转成 EPUB"</string>
 </resources>
 

@@ -138,6 +138,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         "doc" -> activity.getString(R.string.bookshelf_type_doc)
         "odt", "fodt" -> activity.getString(R.string.bookshelf_type_odt)
         "rtf" -> activity.getString(R.string.bookshelf_type_rtf)
+        "mobi", "azw3", "prc" -> activity.getString(R.string.bookshelf_type_mobi)
         "" -> activity.getString(R.string.bookshelf_type_unknown)
         else -> ext.uppercase()
     }
