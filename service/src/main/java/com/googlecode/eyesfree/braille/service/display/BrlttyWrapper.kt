@@ -23,6 +23,7 @@ import com.googlecode.eyesfree.braille.display.BrailleDisplayProperties
 import com.googlecode.eyesfree.braille.display.BrailleKeyBinding
 import com.googlecode.eyesfree.braille.display.BluetoothDeviceEntry
 import com.googlecode.eyesfree.braille.display.UsbDeviceEntry
+import com.googlecode.eyesfree.utils.LogUtils
 import java.io.File
 import java.io.IOException
 
@@ -95,7 +96,10 @@ class BrlttyWrapper(
             }
         }
         return startNative(mDeviceInfo.getDriverCode(), brailleDevice,
-                START_TIMEOUT_FACTOR)
+                START_TIMEOUT_FACTOR).also { ok ->
+            LogUtils.event(LOG_TAG, "brltty start: driver=%s device=%s ok=%b",
+                    mDeviceInfo.getDriverCode(), brailleDevice, ok)
+        }
     }
 
     /**
@@ -127,6 +131,15 @@ class BrlttyWrapper(
         Log.i(LOG_TAG, "Display size: columns=$textColumns rows=$textRows " +
                 "textCells=$textCells statusCells=$statusCells " +
                 "multiRow=${textRows > 1}")
+        // 同一行也进事件日志：主日志被 stats 刷满后只剩这条能回答
+        // 「连的什么机芯、多少方、键表认出几个键」。
+        LogUtils.event(LOG_TAG,
+                "Display ready: driver=%s columns=%d rows=%d textCells=%d " +
+                        "statusCells=%d bindings=%d keys=%d multiRow=%b",
+                mDeviceInfo.getDriverCode(), textColumns, textRows, textCells,
+                statusCells, keyBindings.size,
+                keyBindings.flatMap { it.keyNames.asList() }.distinct().size,
+                textRows > 1)
         return BrailleDisplayProperties(
                 textCells,
                 statusCells,
@@ -193,6 +206,8 @@ class BrlttyWrapper(
                 .filter { DeviceFinder.DeviceInfo.friendlyNameRes(it, deviceNames) == null }
         if (unnamed.isNotEmpty()) {
             Log.i(LOG_TAG, "Key names without a Chinese name: ${unnamed.joinToString(", ")}")
+            LogUtils.event(LOG_TAG, "Key names without a Chinese name: %s",
+                    unnamed.joinToString(", "))
         }
         return fullKeyMap
     }

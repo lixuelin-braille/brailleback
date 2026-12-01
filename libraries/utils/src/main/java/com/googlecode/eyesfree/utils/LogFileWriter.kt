@@ -41,6 +41,10 @@ object LogFileWriter {
     @Volatile
     private var sLog: RollingFileLog? = null
 
+    /** Lifecycle event log (see [RollingFileLog.EVENT_LOG_NAME]). */
+    @Volatile
+    private var sEventLog: RollingFileLog? = null
+
     /** Opens the log file and registers it as the [LogUtils] sink. Idempotent. */
     @JvmStatic
     fun init(context: Context) {
@@ -82,6 +86,21 @@ object LogFileWriter {
                 LogUtils.w(this, "文件日志已启用: %s", log.getCurrentFile())
             } else {
                 LogUtils.e(this, "初始化文件日志失败: %s", log.getCurrentFile())
+            }
+            // 连接事件单独一份：主日志被 stats 在几分钟内刷满轮转，握手信息
+            // （驱动 / 协议 / 方数 / 键表）留在主日志里等于没留。
+            val eventLog = RollingFileLog(
+                dir,
+                RollingFileLog.EVENT_LOG_NAME,
+                maxBytes = RollingFileLog.EVENT_MAX_BYTES,
+                keepFiles = RollingFileLog.EVENT_KEEP_FILES,
+                header = if (TestBuild.VERBOSE_BY_DEFAULT) TestBuild.MARKER else null,
+            )
+            if (eventLog.open()) {
+                sEventLog = eventLog
+                LogUtils.setEventLogListener(eventLog)
+            } else {
+                LogUtils.e(this, "初始化连接事件日志失败: %s", eventLog.getCurrentFile())
             }
         }
     }
@@ -129,7 +148,17 @@ object LogFileWriter {
             main.isEmpty() -> legacy
             else -> "$main\n===== 兼容旧版连接日志 =====\n$legacy"
         }
-        return tailByBytes(full, maxBytes)
+        // 事件日志排在最尾：导出按字节截尾，放前面会被主日志的刷屏挤掉。
+        val events = RollingFileLog.readLogFiles(
+            dir,
+            RollingFileLog.EVENT_LOG_NAME,
+            RollingFileLog.EVENT_KEEP_FILES,
+        )
+        if (events.isEmpty()) return tailByBytes(full, maxBytes)
+        val section = "\n===== 连接事件（不随统计滚动）=====\n$events"
+        val sectionBytes = section.toByteArray(StandardCharsets.UTF_8).size
+        if (sectionBytes >= maxBytes) return tailByBytes(section, maxBytes)
+        return tailByBytes(full, maxBytes - sectionBytes) + section
     }
 
     /**
@@ -225,9 +254,15 @@ object LogFileWriter {
                 }
             }
             sLog?.clear()
+            sEventLog?.clear()
             RollingFileLog.clearLogFiles(
                 RollingFileLog.logDirectory(context),
                 LEGACY_SERVICE_LOG_NAME,
+            )
+            RollingFileLog.clearLogFiles(
+                RollingFileLog.logDirectory(context),
+                RollingFileLog.EVENT_LOG_NAME,
+                RollingFileLog.EVENT_KEEP_FILES,
             )
             LogUtils.w(this, "日志已清除")
         }

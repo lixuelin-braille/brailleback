@@ -851,6 +851,8 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         }
         Timber.i("Starting connection: protocol=%s route=%s announce=%s",
                 protocol, decided.route, decided.announce)
+        LogUtils.event(LOG_TAG, "Starting connection: protocol=%s route=%s announce=%s",
+                protocol, decided.route, decided.announce)
         when (decided.route) {
             LinkRoute.USB_SERIAL -> connectUsbUnified()
             LinkRoute.USB_HID -> connectUsbHid()

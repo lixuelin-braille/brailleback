@@ -226,6 +226,8 @@ class DriverThread(
                     null
                 }
                 initListener.onInit(properties)
+                LogUtils.event(LOG_TAG, "Driver init %s",
+                        if (properties == null) "failed" else "ok")
                 if (properties == null) {
                     stopInternal()
                 }

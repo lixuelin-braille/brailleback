@@ -6,6 +6,7 @@ import android.content.res.Resources
 import android.util.Log
 import com.googlecode.eyesfree.braille.display.BrailleDisplayProperties
 import com.googlecode.eyesfree.braille.service.R
+import com.googlecode.eyesfree.utils.LogUtils
 import java.io.File
 import java.io.IOException
 import java.util.List
@@ -92,6 +93,8 @@ class ReadThread(
                     mDisplayService
                 )
                 Log.i(LOG_TAG, "Device connected")
+                LogUtils.event(LOG_TAG, "Bluetooth display connected: name=%s address=%s driver=%s",
+                        deviceName(bthDev), bthDev.address, info.getDriverCode())
                 return true
             } catch (ex: IOException) {
                 Log.e(LOG_TAG, "Error while starting driver thread", ex)
@@ -222,6 +225,7 @@ class ReadThread(
         driverThread?.stop()
         mDisplayService.onDisplayDisconnected()
         Log.i(LOG_TAG, "Display disconnected")
+        LogUtils.event(LOG_TAG, "Display disconnected (bluetooth)")
     }
 
     override fun onInit(displayProperties: BrailleDisplayProperties?) {

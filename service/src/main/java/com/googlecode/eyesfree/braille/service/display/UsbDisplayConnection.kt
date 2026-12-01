@@ -496,6 +496,8 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         }
         LogUtils.i(this, "USB braille display ready, text cells="
                 + properties.numTextCells)
+        LogUtils.event(LOG_TAG, "USB display ready: driver=%s textCells=%d bindings=%d",
+                mDriverCode, properties.numTextCells, properties.keyBindings.size)
         rememberDriver()
         mHandler.post(object : Runnable {
             override fun run() {

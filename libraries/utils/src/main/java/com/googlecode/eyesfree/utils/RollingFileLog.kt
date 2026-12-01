@@ -191,6 +191,19 @@ class RollingFileLog @JvmOverloads constructor(
         /** Separate connection log written by earlier builds; still exported. */
         const val LEGACY_SERVICE_LOG_NAME = "brailleback-service.log"
 
+        /**
+         * Lifecycle event log: connection attempts, device handshake (driver /
+         * protocol / cell count), key table and key-name gaps.
+         *
+         * Kept apart from [MAIN_LOG_NAME] because the main log carries the
+         * periodic `driver stats` / `dots stats` lines that fill 100 KB in
+         * minutes and rotate the handshake out of the window. Event lines are
+         * rare, so this file effectively never rolls.
+         */
+        const val EVENT_LOG_NAME = "brailleback-events.log"
+        const val EVENT_MAX_BYTES = 512L * 1024L
+        const val EVENT_KEEP_FILES = 2
+
         const val DEFAULT_MAX_BYTES = 256L * 1024L
         const val DEFAULT_KEEP_FILES = 3
 

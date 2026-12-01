@@ -36,6 +36,13 @@ object LogUtils {
      */
     private var sFileLogListener: FileLogListener? = null
 
+    /**
+     * Second sink for lifecycle events (connect / device handshake / cell
+     * count / key table). Written to its own small file so that periodic
+     * statistics cannot rotate the connection handshake out of reach.
+     */
+    private var sEventLogListener: FileLogListener? = null
+
     /** Receives log entries for persistence (file logging). */
     interface FileLogListener {
         /**
@@ -50,6 +57,35 @@ object LogUtils {
     @JvmStatic
     fun setFileLogListener(listener: FileLogListener?) {
         sFileLogListener = listener
+    }
+
+    /** Registers the lifecycle-event sink (or null to disable). */
+    @JvmStatic
+    fun setEventLogListener(listener: FileLogListener?) {
+        sEventLogListener = listener
+    }
+
+    /**
+     * Records a lifecycle event that must survive log rotation: connection
+     * attempts, the device handshake (driver / protocol / cell count), key
+     * table compilation and key-name gaps.
+     *
+     * Printed to logcat, appended to the rolling log, and also appended to a
+     * separate event log that statistics cannot push out. Deliberately not
+     * gated by [sLogLevel]: these lines are rare and are exactly what an
+     * exported log is read for.
+     */
+    @JvmStatic
+    fun event(tag: String, format: String, vararg args: Any?) {
+        val message = try {
+            String.format(format, *args)
+        } catch (e: IllegalFormatException) {
+            Log.e(TAG, "Bad formatting string: \"$format\"", e)
+            return
+        }
+        Log.println(Log.INFO, tag, message)
+        sFileLogListener?.onLog(Log.INFO, tag, message)
+        sEventLogListener?.onLog(Log.INFO, tag, message)
     }
 
     /**
