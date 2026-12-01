@@ -128,7 +128,6 @@
     <!-- EPUB/HTML/Markdown/Word extraction failures: empty, invalid container, no text. -->
     <string name="braille_reader_err_epub_invalid">Not a valid EPUB book (container.xml or OPF package is missing)</string>
     <string name="braille_reader_err_word_invalid">Not a valid Word document (word/document.xml is missing)</string>
-    <string name="braille_reader_err_doc_legacy">Legacy .doc is not supported. Save it as .docx in Word and open it again</string>
     <string name="braille_reader_err_pdf_invalid">This PDF cannot be read; it may be damaged or not a PDF at all</string>
     <string name="braille_reader_err_pdf_encrypted">This PDF is password protected. Remove the password and import it again</string>
     <string name="braille_reader_err_pdf_scanned">This PDF has no text layer (scanned pages only), so there is nothing to read</string>
@@ -1002,4 +1001,9 @@
     <string name="edit_done_cut">Cut</string>
     <string name="edit_done_paste">Pasted</string>
     <string name="edit_failed_need_text_field">No editable text field is focused, or it does not support this action</string>
+    <string name="braille_reader_err_office_broken">"This document could not be read; it may be damaged, password protected, or not a standard Office 97-2003 / ODF / RTF file"</string>
+    <string name="bookshelf_type_doc">Word 97-2003 document</string>
+    <string name="bookshelf_type_odt">OpenDocument document</string>
+    <string name="bookshelf_type_rtf">RTF document</string>
 </resources>
+

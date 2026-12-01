@@ -62,6 +62,13 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                             is PdfTextExtractor.Result.Failure ->
                                 throw IllegalStateException(pdfFailureMessage(extracted))
                         }
+                    // 老式办公文档：.doc（POI/HWPF）、.odt/.fodt（zip + XML）、.rtf（控制字剥离）。
+                    LegacyTextExtractor.supports(name) ->
+                        when (val extracted = LegacyTextExtractor.extract(bytes, name)) {
+                            is LegacyTextExtractor.Result.Success -> extracted.text
+                            is LegacyTextExtractor.Result.Failure ->
+                                throw IllegalStateException(legacyFailureMessage(extracted))
+                        }
                     EbookTextExtractor.supports(name) ->
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                             is EbookTextExtractor.Result.Success -> extracted.text
@@ -79,6 +86,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 }
                 text to name
             } catch (e: Exception) {
+                // 打开失败只弹 Toast 的话，事后查日志什么都看不到；把栈留在日志里。
+                Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
                 if (!isFinishing) {
                     runOnUiThread {
                         Toast.makeText(this,
@@ -167,6 +176,22 @@ internal fun BrailleReaderActivity.ebookFailureMessage(
     }
 
     /**
+     * 老式办公文档（.doc / .odt / .rtf）提取失败的原因。
+     * 「读不出来」和「里面没字」是两种情况：前者要用户换文件或另存一份，
+     * 后者说明文件本身只有图片或空白。
+     */
+internal fun BrailleReaderActivity.legacyFailureMessage(
+        failure: LegacyTextExtractor.Result.Failure
+    ): String = when (failure) {
+        LegacyTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        LegacyTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+        LegacyTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_office_broken)
+    }
+
+    /**
      * PDF 提取失败的原因。扫描件与「文件坏了」要分开说：前者要用户换来源，
      * 后者是文件问题，混成一句「打开失败」用户没法判断下一步。
      */
@@ -233,10 +258,6 @@ internal fun BrailleReaderActivity.setBrailleStream(
      */
 internal fun BrailleReaderActivity.checkSupportedFormat(name: String?) {
         val ext = name?.substringAfterLast('.', "")?.lowercase() ?: return
-        if (ext == "doc") {
-            // 97-2003 是 OLE 复合文档，不是 zip，解不出正文；给出可执行的下一步。
-            throw IllegalStateException(getString(R.string.braille_reader_err_doc_legacy))
-        }
         if (ext in BrailleReaderActivity.UNSUPPORTED_EXT) {
             throw IllegalStateException(
                 getString(R.string.braille_reader_unsupported_format, ext))

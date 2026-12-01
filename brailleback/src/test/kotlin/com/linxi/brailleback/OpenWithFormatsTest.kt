@@ -40,6 +40,28 @@ class OpenWithFormatsTest {
     }
 
     @Test
+    fun `legacy office documents are openable by extension`() {
+        // .doc / .odt / .fodt / .rtf 都能读，不该在「外部打开」这一步被挡。
+        listOf("doc", "odt", "fodt", "rtf").forEach { ext ->
+            assertFalse("$ext 不该被判不支持", OpenWithFormats.isUnsupported(ext))
+            assertTrue("$ext 应该是已知格式", OpenWithFormats.isKnown(ext))
+        }
+    }
+
+    @Test
+    fun `rtf mime without extension still resolves to rtf`() {
+        assertEquals("rtf", OpenWithFormats.resolveExt(null, "application/rtf", null))
+        assertEquals(
+            "odt",
+            OpenWithFormats.resolveExt(
+                null,
+                "application/vnd.oasis.opendocument.text",
+                null,
+            ),
+        )
+    }
+
+    @Test
     fun `path in display name only uses the file name`() {
         assertEquals("epub", OpenWithFormats.extOfName("/storage/emulated/0/Books/书.epub"))
         assertEquals("md", OpenWithFormats.extOfName("C:\\Users\\me\\笔记.md"))

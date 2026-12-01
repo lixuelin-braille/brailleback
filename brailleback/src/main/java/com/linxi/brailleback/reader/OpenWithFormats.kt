@@ -35,6 +35,8 @@ internal object OpenWithFormats {
         "pdf",
         "md", "markdown",
         "docx", "docm",
+        // 老式办公文档：.doc 走 POI/HWPF，.odt/.fodt 走 zip+XML，.rtf 走控制字剥离。
+        "doc", "odt", "fodt", "rtf",
     )
 
     /**
@@ -44,7 +46,7 @@ internal object OpenWithFormats {
      * 用户点开 MOBI 后先进阅读器再被弹回来。两处各自持有，改动时请一起改。
      */
     val UNSUPPORTED_EXT = setOf(
-        "doc", "wps", "rtf", "odt",
+        "wps",
         "mobi", "azw3",
         "rar", "zip", "7z",
         "jpg", "jpeg", "png", "gif", "bmp", "webp",
@@ -62,6 +64,8 @@ internal object OpenWithFormats {
         "application/vnd.ms-word.document.macroenabled.12" to "docm",
         "application/msword" to "doc",
         "application/rtf" to "rtf",
+        "text/rtf" to "rtf",
+        "application/vnd.oasis.opendocument.text" to "odt",
         "application/pdf" to "pdf",
         "application/vnd.amazon.ebook" to "azw3",
         "application/zip" to "zip",

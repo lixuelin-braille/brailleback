@@ -120,6 +120,17 @@ class SettingsStore private constructor(appContext: Context) : SharedPreferences
     private val listeners =
         CopyOnWriteArrayList<WeakReference<SharedPreferences.OnSharedPreferenceChangeListener>>()
 
+    /**
+     * 还没落盘的本地写入条数。
+     *
+     * 用来挡住后台收集器：写入先改快照、再异步落 DataStore，这中间收集器如果收到
+     * 一次「旧」的 dataStore.data 回调（首次收集时必然收到当前磁盘状态），
+     * 会把快照整个换成磁盘内容，刚 apply 的值就凭空消失了——
+     * 表现为「点了开关立刻读还是旧值」，且只有在实例刚创建时才会撞上。
+     */
+    @Volatile
+    private var pendingWrites = 0
+
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     // ---------------------------------------------------------------- 读
@@ -303,7 +314,15 @@ class SettingsStore private constructor(appContext: Context) : SharedPreferences
             if (sync) {
                 runBlocking(Dispatchers.IO) { action() }
             } else {
-                scope.launch { action() }
+                // 先记账再排队：收集器看到 pendingWrites > 0 就会跳过这一轮回灌。
+                pendingWrites++
+                scope.launch {
+                    try {
+                        action()
+                    } finally {
+                        pendingWrites--
+                    }
+                }
             }
         }
     }
@@ -379,10 +398,12 @@ class SettingsStore private constructor(appContext: Context) : SharedPreferences
         return out
     }
 
-    /** 后台收集器：我们自己的写入也会回灌快照，保持与磁盘一致（失败重试后尤其重要）。 */
+    /** 后台收集器：落盘完成后把磁盘状态回灌快照，保持与磁盘一致（失败重试后尤其重要）。 */
     private fun startCollector() {
         scope.launch {
             dataStore.data.collect { prefs ->
+                // 本地还有没落盘的写入：这一轮是旧状态，回灌会盖掉刚 apply 的值。
+                if (pendingWrites > 0) return@collect
                 val values = HashMap<String, Any>(prefs.asMap().size)
                 prefs.asMap().forEach { (key, value) -> values[key.name] = value }
                 synchronized(lock) {

@@ -896,11 +896,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
          * 明确不支持的二进制/排版格式。盲文阅读器本身只处理盲文与文字：
          * .bdo/.bdoc（Bword 二进制盲文）、.brf/.brl/.txt（文本类）、
          * .epub/.html/.md/.docx/.docm（由 [EbookTextExtractor] 取出文字后翻译）、
-         * .pdf（由 [PdfTextExtractor] 取文字层，扫描件取不出来）。
-         * MOBI/AZW3 等需先转成 EPUB；旧版 .doc 在 checkSupportedFormat 里单独提示。
+         * .pdf（由 [PdfTextExtractor] 取文字层，扫描件取不出来）、
+         * .doc/.odt/.rtf（由 [LegacyTextExtractor] 取出文字后翻译）。
+         * MOBI/AZW3 没有可用的 JVM 解析库，需先转成 EPUB；.wps 是金山私有格式。
          */
         internal val UNSUPPORTED_EXT = setOf(
-            "doc", "wps", "rtf", "odt",
+            "wps",
             "mobi", "azw3",
             "rar", "zip", "7z",
             "jpg", "jpeg", "png", "gif", "bmp", "webp"

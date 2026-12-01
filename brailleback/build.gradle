@@ -92,6 +92,9 @@ dependencies {
     // androidx.preference 已随自定义键位页 Compose 化摘除（本模块不再有 Preference UI）。
     // PDF 文字层提取（扫描件没有文字层，读不了）。直接读 PDF 里的文本对象，不做 OCR。
     implementation libs.pdfbox.android
+    // Word 97-2003（.doc）：HWPF 是这份二进制格式唯一成熟的 JVM 实现。
+    implementation libs.poi.core
+    implementation libs.poi.scratchpad
     implementation libs.androidx.appcompat
     // Jetpack Compose：不引 BOM，逐个写死（见 libs.versions.toml）。
     implementation libs.androidx.activity.compose
