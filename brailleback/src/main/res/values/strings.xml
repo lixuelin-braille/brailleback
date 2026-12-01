@@ -1010,7 +1010,7 @@
     <string name="braille_reader_err_source_too_large">"This book is about %1$d ten-thousand characters long and cannot be loaded at once. Please split it into several volumes with Calibre"</string>
     <string name="braille_reader_err_mobi_invalid">"This is not a complete Kindle file, or its structure is damaged"</string>
     <string name="braille_reader_err_mobi_drm">"This Kindle book has DRM protection and cannot be read. Please convert it to EPUB in Calibre first"</string>
-    <string name="braille_reader_warn_incomplete">"This book is incomplete: only the first part could be read. Please download it again to get the rest"</string>
+    <string name="braille_reader_warn_incomplete">"This book is incomplete, only the first part was read. Download it again for the rest"</string>
     <string name="braille_reader_err_mobi_truncated">"This Kindle book is incomplete, probably not fully downloaded. Please download it again or convert it to EPUB in Calibre"</string>
     <string name="braille_reader_err_mobi_compression">"This Kindle book uses an unknown compression method, so it cannot be read. Please convert it to EPUB in Calibre first"</string>
 </resources>

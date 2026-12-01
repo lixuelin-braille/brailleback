@@ -815,7 +815,7 @@
     <string name="braille_reader_err_source_too_large">"这本书约 %1$d 万字，一次装不下。请用 Calibre 拆成几册再读"</string>
     <string name="braille_reader_err_mobi_invalid">"这不是完整的 Kindle 文件，或结构已损坏"</string>
     <string name="braille_reader_err_mobi_drm">"这本 Kindle 书有 DRM 加密，读不了。请先用 Calibre 转成 EPUB"</string>
-    <string name="braille_reader_warn_incomplete">"这本书文件不完整，只读到前面一部分，后面的内容没有下载下来。重新下载就能读全"</string>
+    <string name="braille_reader_warn_incomplete">"这本书文件不完整，只读到前面一部分，重新下载能读全"</string>
     <string name="braille_reader_err_mobi_truncated">"这本 Kindle 书文件不完整，可能没下载完。请重新下载，或用 Calibre 转成 EPUB"</string>
     <string name="braille_reader_err_mobi_compression">"这本 Kindle 书用了无法识别的压缩方式，读不了。请先用 Calibre 转成 EPUB"</string>
 </resources>
