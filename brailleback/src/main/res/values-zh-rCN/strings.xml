@@ -155,6 +155,7 @@
     <string name="open_with_failed">"无法把这个文件交给阅读器：%1$s"</string>
     <string name="braille_reader_page">"第 %1$d / %2$d 页"</string>
     <string name="braille_reader_page_cells">"第 %1$d / %2$d 页 · %3$d 方"</string>
+    <string name="braille_reader_resumed">"已回到上次位置，第 %1$d / %2$d 页"</string>
     <string name="braille_reader_loaded">"已加载，共 %1$d 页"</string>
     <string name="braille_reader_toc">"目录"</string>
     <string name="braille_reader_bookmark">"书签"</string>

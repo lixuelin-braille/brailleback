@@ -436,6 +436,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     override fun onPause() {
         super.onPause()
         flushProgress()
+        // 退出正文先擦屏：设备上留着上一页点位，回到书架或别的应用后摸到的
+        // 还是半页盲文，会以为书没关干净。清成空方后再交还点显器。
+        if (mConnected && mDisplay != null) clearDisplay()
         // 离开正文页就交还点显器，否则服务一直冻着，别的界面摸不到字。
         releaseDisplay()
         mDisplay?.shutdown()
