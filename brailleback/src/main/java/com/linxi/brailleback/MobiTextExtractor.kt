@@ -133,7 +133,8 @@ object MobiTextExtractor {
         }
 
         when (compression) {
-            COMPRESSION_HUFF_CDIC -> return Result.Failure.CompressionUnsupported
+            COMPRESSION_HUFF_CDIC -> return extractHuff(
+                bytes, offsets, recordCount, textLength, textRecords, encoding)
             COMPRESSION_NONE, COMPRESSION_PALMDOC -> Unit
             else -> return Result.Failure.CompressionUnsupported
         }
@@ -156,6 +157,114 @@ object MobiTextExtractor {
         val plain = out.toByteArray()
         val raw = if (textLength in 1..plain.size) plain.copyOf(textLength) else plain
         return succeeded(decode(raw, encoding))
+    }
+
+    /**
+     * HUFF/CDIC 压缩的正文。
+     *
+     * HUFF 记录与紧随其后的 CDIC 记录位置由 MOBI 头 0x60 / 0x64 给出（后者把
+     * HUFF 自己也算进去）。每条记录尾部还挂着 1～4 字节额外数据，长度由 EXTH 121
+     * 的位标记描述，必须先剪掉再解，否则每条记录边界都会冒出几个乱码字。
+     */
+    private fun extractHuff(
+        bytes: ByteArray,
+        offsets: IntArray,
+        recordCount: Int,
+        textLength: Int,
+        textRecords: Int,
+        encoding: Int,
+    ): Result {
+        val mo = offsets[0] + MOBI_HEADER_OFFSET
+        val huffIndex = readU32(bytes, mo + 0x60) ?: return Result.Failure.NotMobi
+        val huffCount = readU32(bytes, mo + 0x64) ?: 0
+        if (huffIndex <= 0 || huffIndex >= recordCount) return Result.Failure.NotMobi
+        val cdicEnd = minOf(huffIndex + huffCount, recordCount)
+        if (cdicEnd - huffIndex < 2) return Result.Failure.CompressionUnsupported
+
+        val decoder = runCatching {
+            MobiHuffCdic(
+                recordSlice(bytes, offsets, recordCount, huffIndex),
+                (huffIndex + 1 until cdicEnd).map {
+                    recordSlice(bytes, offsets, recordCount, it)
+                },
+            )
+        }.getOrNull() ?: return Result.Failure.CompressionUnsupported
+
+        val flags = extraDataFlags(bytes, mo)
+        val out = java.io.ByteArrayOutputStream(textLength.coerceAtLeast(4096))
+        for (index in 1..textRecords) {
+            val record = recordSlice(bytes, offsets, recordCount, index)
+            if (record.isEmpty()) continue
+            val trim = trailingBytes(record, flags)
+            out.write(decoder.decode(record.copyOf(maxOf(0, record.size - trim))))
+        }
+        val plain = out.toByteArray()
+        val raw = if (textLength in 1..plain.size) plain.copyOf(textLength) else plain
+        return succeeded(decode(raw, encoding))
+    }
+
+    /** 取第 [index] 条记录的字节（末条记录到文件末尾为止）。 */
+    private fun recordSlice(bytes: ByteArray, offsets: IntArray, recordCount: Int, index: Int): ByteArray {
+        if (index !in 0 until recordCount) return ByteArray(0)
+        val begin = offsets[index]
+        val end = if (index + 1 < recordCount) offsets[index + 1] else bytes.size
+        if (begin < 0 || end <= begin || end > bytes.size) return ByteArray(0)
+        return bytes.copyOfRange(begin, end)
+    }
+
+    /**
+     * EXTH 里的「额外数据标记」（类型 121）。
+     *
+     * 只有 bit0（多字节字符重叠）与其余各位（每位置一条尾记录）有用；
+     * 取不到就是 0，表示记录是干净的、不用剪。
+     */
+    private fun extraDataFlags(bytes: ByteArray, mobiHeaderOffset: Int): Int {
+        val headerLength = readU32(bytes, mobiHeaderOffset + 4) ?: return 0
+        val exth = mobiHeaderOffset + headerLength
+        if (readAscii(bytes, exth, 4) != "EXTH") return 0
+        val count = readU32(bytes, exth + 8) ?: return 0
+        var cursor = exth + 12
+        repeat(count.coerceIn(0, 512)) {
+            val type = readU32(bytes, cursor) ?: return 0
+            val length = readU32(bytes, cursor + 4) ?: return 0
+            if (length < 8) return 0
+            if (type == 121) return readU32(bytes, cursor + 8) ?: 0
+            cursor += length
+        }
+        return 0
+    }
+
+    /**
+     * 一条记录尾部额外数据的字节数。
+     *
+     * bit0 是多字节字符重叠（末字节低 2 位 + 1 字节），其余每位各表示一条尾记录，
+     * 尾记录是「7 位一组、从末尾往前读」的可变长整数。
+     */
+    internal fun trailingBytes(record: ByteArray, flags: Int): Int {
+        if (flags == 0) return 0
+        var total = 0
+        var bits = flags ushr 1
+        while (bits != 0) {
+            if (bits and 1 != 0) {
+                var bitPos = 0
+                var value = 0
+                var cursor = record.size - total
+                while (cursor > 0) {
+                    val v = record[cursor - 1].toInt() and 0xFF
+                    value = value or ((v and 0x7F) shl bitPos)
+                    bitPos += 7
+                    cursor--
+                    if (v and 0x80 != 0 || bitPos >= 28 || cursor == 0) break
+                }
+                total += value
+            }
+            bits = bits ushr 1
+        }
+        if (flags and 1 != 0) {
+            val last = record.size - total - 1
+            if (last in record.indices) total += (record[last].toInt() and 0x03) + 1
+        }
+        return total.coerceIn(0, maxOf(0, record.size - 1))
     }
 
     /**

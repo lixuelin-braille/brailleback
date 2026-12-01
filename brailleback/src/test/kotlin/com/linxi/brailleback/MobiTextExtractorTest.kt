@@ -35,12 +35,12 @@ class MobiTextExtractorTest {
     }
 
     @Test
-    fun `huff cdic compression is reported as unsupported`() {
-        val result = MobiTextExtractor.extract(mobi("随便一段正文", compression = 0x4448))
+    fun `unknown compression is reported as unsupported`() {
+        val result = MobiTextExtractor.extract(mobi("随便一段正文", compression = 0x4447))
         assertEquals(MobiTextExtractor.Result.Failure.CompressionUnsupported, result)
-        // 0x4448 = 17480，就是 Kindle 的 HUFF/CDIC 编号。
+        // 0x4448 = 17480 是 HUFF/CDIC，现在会走进解码；样本没有 HUFF 记录，只能算坏书。
         assertEquals(
-            MobiTextExtractor.Result.Failure.CompressionUnsupported,
+            MobiTextExtractor.Result.Failure.NotMobi,
             MobiTextExtractor.extract(mobi("随便一段正文", compression = 17480)),
         )
     }
