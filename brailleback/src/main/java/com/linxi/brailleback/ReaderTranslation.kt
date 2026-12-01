@@ -16,10 +16,10 @@ import com.googlecode.eyesfree.braille.translate.BrailleTranslator
  * 单本最多翻多少格。
  *
  * 点位流一格一个 UTF-16 字符，另有同样长度的逐格源下标（4 字节/格），
- * 6.5M 格合计约 40MB，200MB 堆上还能剩出建页表和界面的余量。
- * 再往上（整部几百章合集）就会在翻页时 OOM，只能停。
+ * 8M 格合计约 48MB。这一档是按真书实测定的：《鬼吹灯》合集整本约 656 万格，
+ * 6.5M 的老上限会砍掉末尾几十页，抬到 8M 后整本翻完、200MB 堆上仍不 OOM。
  */
-private const val MAX_BRAILLE_CELLS = 6_500_000
+private const val MAX_BRAILLE_CELLS = 8_000_000
 
     /**
      * 只往末尾追加一块翻译流。
