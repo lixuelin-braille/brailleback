@@ -1006,8 +1006,13 @@
     <string name="bookshelf_type_odt">OpenDocument document</string>
     <string name="bookshelf_type_rtf">RTF document</string>
     <string name="bookshelf_type_mobi">Kindle book</string>
+    <string name="braille_reader_translate_overflow">"This book is too long: only the first %1$d pages were translated. Please split it into several volumes to read the rest"</string>
+    <string name="braille_reader_err_source_too_large">"This book is about %1$d ten-thousand characters long and cannot be loaded at once. Please split it into several volumes with Calibre"</string>
     <string name="braille_reader_err_mobi_invalid">"This is not a complete Kindle file, or its structure is damaged"</string>
     <string name="braille_reader_err_mobi_drm">"This Kindle book has DRM protection and cannot be read. Please convert it to EPUB in Calibre first"</string>
     <string name="braille_reader_err_mobi_compression">"This Kindle book uses HUFF/CDIC compression, which is not supported yet. Please convert it to EPUB in Calibre first"</string>
 </resources>
+
+
+
 

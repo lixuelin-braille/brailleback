@@ -12,6 +12,15 @@ import android.util.Log
 import android.widget.Toast
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 
+/**
+ * 单本最多翻多少格。
+ *
+ * 点位流一格一个 UTF-16 字符，另有同样长度的逐格源下标（4 字节/格），
+ * 6.5M 格合计约 40MB，200MB 堆上还能剩出建页表和界面的余量。
+ * 再往上（整部几百章合集）就会在翻页时 OOM，只能停。
+ */
+private const val MAX_BRAILLE_CELLS = 6_500_000
+
     /**
      * 只往末尾追加一块翻译流。
      *
@@ -88,6 +97,8 @@ internal data class TranslatedChunk(
         val done: Boolean,
         val failedAtParagraph: Int,
         val paragraphs: Int,
+        /** 撞上单本格数上限而停下：不是翻译失败，得说「书太长」而不是「第 N 段坏了」。 */
+        val overflowed: Boolean = false,
     )
 
     /**
@@ -112,6 +123,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
         var paragraphStart = 0
         var invalidCells = 0
         var failedAt = 0
+        var overflowed = false
         var publishedChars = 0
         var publishedCells = 0
         var lastPublishAt = SystemClock.uptimeMillis()
@@ -132,6 +144,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
                 done = done,
                 failedAtParagraph = failedAt,
                 paragraphs = index,
+                overflowed = overflowed,
             ))
         }
 
@@ -171,6 +184,15 @@ internal fun BrailleReaderActivity.translateParagraphs(
                     positions.add(mapped)
                 }
                 paragraphStart += paragraph.length + 1
+                // 单本格数上限：整部合集（几百万字）翻出来的点位流能到上千万格，
+                // 流 + 逐格源下标会把 200MB 堆吃穿。到线就停，已翻的照样能读。
+                if (sb.length >= MAX_BRAILLE_CELLS) {
+                    overflowed = true
+                    if (failedAt == 0) failedAt = index
+                    Log.w(BrailleReaderActivity.LOG_TAG,
+                        "translate overflow: cells=${sb.length} atParagraph=$index")
+                    break
+                }
                 val sincePublish = SystemClock.uptimeMillis() - lastPublishAt
                 // 一次至少交够 BrailleReaderActivity.MIN_PUBLISH_CHARS，别把一段话当一页先推上去：
                 // 冷启动等分词器的那几秒会把「2 秒交一块」的时钟提前打满。
@@ -191,3 +213,4 @@ internal fun BrailleReaderActivity.translateParagraphs(
             "elapsed=${System.currentTimeMillis() - startedAt}ms")
         publish(true)
     }
+

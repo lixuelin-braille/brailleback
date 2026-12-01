@@ -780,6 +780,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             }
             val msg = when {
                 stopped -> getString(R.string.braille_reader_translate_stopped)
+                chunk.overflowed -> getString(
+                    R.string.braille_reader_translate_overflow, totalUnits())
                 chunk.failedAtParagraph > 0 -> getString(
                     R.string.braille_reader_translate_partial_stop,
                     chunk.failedAtParagraph, totalUnits())

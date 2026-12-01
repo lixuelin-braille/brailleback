@@ -13,6 +13,15 @@ import android.util.Log
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
 
+/**
+ * 单次能装下的源文字上限（字符）。
+ *
+ * 一本中文书翻译成盲文后约占源文的 2.5 倍格数，源文 300 万字就是 750 万格；
+ * 再大（整部合集、几百章的全集）在 200MB 堆上会在建页表时 OOM。
+ * 与其崩掉，不如提前说清楚「拆开再读」。
+ */
+private const val MAX_SOURCE_CHARS = 3_000_000
+
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
         try {
             loadBytes(uri, resetPosition = true, targetOffset = targetOffset)
@@ -91,6 +100,13 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                             is BrailleFileDecoder.DecodedDocument.Failure ->
                                 throw IllegalStateException(loadFailureMessage(document))
                         }
+                }
+                // 整部合集（几百章、上千万字）在 200MB 堆上装不下：建页表时必 OOM。
+                // 提前说清楚，让用户用 Calibre 拆成几册，别让进程直接崩。
+                if (text.length > MAX_SOURCE_CHARS) {
+                    throw IllegalStateException(
+                        getString(R.string.braille_reader_err_source_too_large,
+                            text.length / 10000))
                 }
                 text to name
             } catch (e: Exception) {
@@ -334,3 +350,4 @@ internal fun BrailleReaderActivity.reloadKeepingPosition() {
             // 重读失败保留原有内容
         }
     }
+
