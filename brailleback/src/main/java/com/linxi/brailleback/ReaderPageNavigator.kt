@@ -205,9 +205,8 @@ internal fun BrailleReaderActivity.onDisplayKey(command: Int) {
             // 越界由 gotoUnit 钳到末屏，不必自己算页数。
             ReaderDisplayAction.LAST_PAGE -> gotoUnit(Int.MAX_VALUE)
             ReaderDisplayAction.ANNOUNCE_PAGE -> {
-                val firstLine = mLastView?.focusSegments?.firstOrNull().orEmpty()
-                announce(listOf(scrollState.pageInfo, firstLine)
-                    .filter { it.isNotEmpty() }.joinToString("，"))
+                val pos = pagePositionSpeech()
+                if (pos.isNotEmpty()) announce(pos)
             }
             ReaderDisplayAction.NONE -> return
         }
@@ -409,9 +408,24 @@ internal fun BrailleReaderActivity.showPage(
         val unitIndex = currentUnit()
         if (unitIndex != mAnnouncedUnit) {
             mAnnouncedUnit = unitIndex
-            val firstLine = mLastView?.focusSegments?.firstOrNull().orEmpty()
-            announce(listOf(scrollState.pageInfo, firstLine)
-                .filter { it.isNotEmpty() }.joinToString("，"))
+            // 翻页只报位置，不报点位：首段那行是盲文点位，念出来只是一串「一二三」，
+            // 对盲文用户没有信息量，正文本来就在点显器上。
+            val pos = pagePositionSpeech()
+            if (pos.isNotEmpty()) announce(pos)
+        }
+    }
+
+/**
+ * 说话用的页位置：只给「第 N 页」，不带方数、不带点位。
+ *
+ * 连点显器时报页码（`第 3 / 120 页`），未连时报段号（与滑块同口径）。
+ */
+internal fun BrailleReaderActivity.pagePositionSpeech(): String {
+        if (mStream.isEmpty()) return ""
+        return if (mConnected) {
+            getString(R.string.braille_reader_page_only, currentUnit() + 1, totalUnits())
+        } else {
+            scrollState.pageInfo
         }
     }
 
