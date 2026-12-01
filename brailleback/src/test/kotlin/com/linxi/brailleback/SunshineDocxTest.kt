@@ -242,4 +242,39 @@ class SunshineDocxTest {
         val txt = BrailleFileDecoder.decodeDocument(longLine.toByteArray(), "book.txt")
         assertEquals(BrailleFileDecoder.DecodedDocument.Decoded(longLine), txt)
     }
+
+    // ------------------------------------------------------------------
+    // 36 点：只有真续行才删，其余一律当正文（删错就是吞字）
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `link after blank line is content not continuation`() {
+        val space = '\uE273'
+        val link = '\uE257'
+        val prev = pua(0x01).repeat(15)
+        val next = pua(0x02).repeat(15)
+        // 空行之后以 36 点开头：不承接上文，标记必须留下
+        val out = reflow(prev, space.toString().repeat(3), link + next)
+        assertTrue("段首的 36 点不该被删：$out", out.contains(link + next))
+    }
+
+    @Test
+    fun `isolated link line is content not continuation`() {
+        val link = '\uE257'
+        val prev = pua(0x01).repeat(15)
+        // 整行只有一个 36 点，后面没有点位：不是续行
+        val out = reflow(prev, link.toString())
+        assertTrue("孤立的 36 点不该被删：$out", out.contains(link))
+    }
+
+    @Test
+    fun `link after trailing blank is content not continuation`() {
+        val space = '\uE273'
+        val link = '\uE257'
+        val prev = pua(0x01).repeat(14) + space
+        val next = pua(0x02).repeat(15)
+        // 上一行结尾已是空方，属于词边界，36 点是正文里的连接号
+        val out = reflow(prev, link + next)
+        assertTrue("词边界后的 36 点不该被删：$out", out.contains(link + next))
+    }
 }

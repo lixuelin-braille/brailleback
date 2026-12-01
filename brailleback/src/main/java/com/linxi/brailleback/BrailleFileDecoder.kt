@@ -285,8 +285,10 @@ object BrailleFileDecoder {
      * 能放进当前 [width] 方行的词绝不挪到下一行，不拆词；目录行原样保留。
      *
      * 接缝与特殊行规则（2026-11-22 用户确认的实验方案）：
-     * - 下一行以 U+E257（36 点）开头：优先于短行判断，删掉标记后直接接，
+     * - 下一行以 U+E257（36 点）开头**且确实是续行**（标记后还有点位、上一行
+     *   结尾不是空方、上一行不是空行）：优先于短行判断，删掉标记后直接接，
      *   不插空方（即使整行很短，也绝不能当页码/标题处理，否则词会被拆开）；
+     *   条件不满足时不认作续行——36 点也可能是正文里真正的连接号，误删就是吞字；
      * - 正文行首恰好两个空方：原书的新段落缩进标记，结束当前段并插入空行
      *   （只有空行才能被 K1+K2 / K1+K3 段落跳转识别），新段保留两方缩进；
      * - 段内短行紧跟空行：视为标题，原样单独一行，由用户自己判断；
@@ -396,7 +398,16 @@ object BrailleFileDecoder {
             val stripped = raw.dropWhile { it == space }
             // 36 点续行优先于短行判断：即使整行很短，也必须删标记后直接接，
             // 否则会被当成页码/标题，词被空方拆开（code71 的漏网分支）。
-            if (stripped.startsWith(link)) {
+            //
+            // 删之前先确认「这真是续行」，三条缺一不可：
+            // 1. 标记后面还有点位——孤零零一个标记不是续行；
+            // 2. 上一行结尾不是空方——空方已经说明这是词边界，标记属于正文；
+            // 3. 上一行不是空行（prevWasBlank）——段首那行不可能承接上文。
+            // 条件不满足就按普通正文行处理：36 点在国标里是连接号，删错就是吞字。
+            val isContinuation = stripped.length > 1 &&
+                stream.isNotEmpty() && !prevWasBlank &&
+                stream[stream.length - 1] != space
+            if (stripped.startsWith(link) && isContinuation) {
                 stream.append(stripped.substring(1))
                 prevWasBlank = false
                 continue
@@ -413,7 +424,9 @@ object BrailleFileDecoder {
                 continue
             }
             when {
-                isPageNumLine(raw) -> {
+                // 以 36 点开头但不构成续行的行不按页码处理：它要么是正文里的
+                // 连接号，要么是段首孤立的标记，两条都得原样留在正文里。
+                isPageNumLine(raw) && !stripped.startsWith(link) -> {
                     if (prevWasBlank || stream.isEmpty()) {
                         // 空行后或正文开始前的短行是标题：原样单独一行，不参与合并。
                         flush(); out.add(raw)
