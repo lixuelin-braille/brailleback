@@ -53,26 +53,24 @@ object LogFileWriter {
             if (sLog != null) return
             val dir = RollingFileLog.logDirectory(context)
             archivePreviousBuildLogIfNeeded(dir)
-            // 测试包：旧规格（4 MB 分片）残留先归档再清掉，不让超规格分片再被 readAll 合并导出。
-            if (TestBuild.VERBOSE_BY_DEFAULT) {
-                healOversizedRotations(
-                    dir,
-                    RollingFileLog.MAIN_LOG_NAME,
-                    RollingFileLog.TEST_MAX_BYTES.toLong(),
-                    LEGACY_ARCHIVE_MAX_BYTES,
-                )
-            }
-            // 测试包单独一组轮转参数（4 MB / 6 份）；正式包沿用默认 256 KB / 3 份。
-            val maxBytes = if (TestBuild.VERBOSE_BY_DEFAULT) {
-                RollingFileLog.TEST_MAX_BYTES
-            } else {
-                RollingFileLog.DEFAULT_MAX_BYTES
-            }
-            val keepFiles = if (TestBuild.VERBOSE_BY_DEFAULT) {
-                RollingFileLog.TEST_KEEP_FILES
-            } else {
-                RollingFileLog.DEFAULT_KEEP_FILES
-            }
+            // 轮转分片规格变了（测试包 4 MB ↔ 常规 256 KB）就先归档超规格分片，
+            // 不让旧口径的大分片继续被 readAll 合并导出。
+            healOversizedRotations(
+                dir,
+                RollingFileLog.MAIN_LOG_NAME,
+                currentMaxBytes(),
+                LEGACY_ARCHIVE_MAX_BYTES,
+            )
+            // 口径切换（6 份 → 3 份）后，多出来的分片既读不到也占地方，直接删。
+            pruneExtraRotations(dir, RollingFileLog.MAIN_LOG_NAME, currentKeepFiles())
+            pruneExtraRotations(
+                dir,
+                RollingFileLog.EVENT_LOG_NAME,
+                RollingFileLog.EVENT_KEEP_FILES,
+            )
+            // 常规口径 256 KB / 3 份；测试取证口径另有一组参数。
+            val maxBytes = currentMaxBytes()
+            val keepFiles = currentKeepFiles()
             val log = RollingFileLog(
                 dir,
                 RollingFileLog.MAIN_LOG_NAME,
@@ -106,15 +104,50 @@ object LogFileWriter {
     }
 
     /**
-     * 测试包：覆盖安装后若主日志仍是旧版（首行没有 [TestBuild.MARKER]），
-     * 先挪到 [PREV_TESTBUILD_LOG_NAME]，让新日志文件以标记首行起头。
+     * 删掉序号超过 [keepFiles] 的轮转分片，返回被删文件名。
+     * 只匹配 `<主日志>.<数字>`，不碰归档、旧版连接日志与其它文件。
+     */
+    @JvmStatic
+    fun pruneExtraRotations(dir: File, mainName: String, keepFiles: Int): List<String> {
+        if (!dir.isDirectory) return emptyList()
+        val pattern = Regex("^${Regex.escape(mainName)}\\.(\\d+)$")
+        val removed = mutableListOf<String>()
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val index = pattern.matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
+                ?: return@forEach
+            if (index > keepFiles && file.delete()) removed.add(file.name)
+        }
+        return removed
+    }
+
+    /** 当前口径的单文件上限：常规 256 KB，测试取证口径 100 KB。 */
+    private fun currentMaxBytes(): Long =
+        if (TestBuild.VERBOSE_BY_DEFAULT) {
+            RollingFileLog.TEST_MAX_BYTES
+        } else {
+            RollingFileLog.DEFAULT_MAX_BYTES
+        }
+
+    /** 当前口径的保留份数：常规 3 份，测试取证口径 6 份。 */
+    private fun currentKeepFiles(): Int =
+        if (TestBuild.VERBOSE_BY_DEFAULT) {
+            RollingFileLog.TEST_KEEP_FILES
+        } else {
+            RollingFileLog.DEFAULT_KEEP_FILES
+        }
+
+    /**
+     * 主日志与当前构建口径不一致时（测试包 ↔ 常规包来回切），先把旧文件挪到
+     * [PREV_TESTBUILD_LOG_NAME]，让新日志从当前口径的第一行起头。
      * 只动日志文件，不清设置、不清阅读进度与书签。
      */
     private fun archivePreviousBuildLogIfNeeded(dir: File) {
-        if (!TestBuild.VERBOSE_BY_DEFAULT) return
         val main = File(dir, RollingFileLog.MAIN_LOG_NAME)
         if (!main.isFile || main.length() == 0L) return
-        if (firstLineContains(main, TestBuild.MARKER)) return
+        val hasMarker = firstLineContains(main, TestBuild.MARKER)
+        // 期望有标记（测试口径）却缺，或期望无标记（常规口径）却带旧标记，都要换。
+        if (hasMarker == TestBuild.VERBOSE_BY_DEFAULT) return
         val prev = File(dir, PREV_TESTBUILD_LOG_NAME)
         if (prev.exists()) prev.delete()
         main.renameTo(prev)

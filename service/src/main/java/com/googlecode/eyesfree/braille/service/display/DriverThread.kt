@@ -119,7 +119,9 @@ class DriverThread(
             val changed = telemetryKey != statLastKey
             val idleBeat = now - statLastBeatUptime >= TELEMETRY_IDLE_BEAT_MS
             if (changed || idleBeat) {
-                LogUtils.i(this@DriverThread,
+                // 统计行是诊断用的噪声，放 DEBUG：常规 INFO 口径下不进日志文件，
+                // 需要时把“日志详细程度”调到详细再看。
+                LogUtils.d(this@DriverThread,
                     "driver stats: req=%d exec=%d empty=%d ok=%d fail=%d " +
                         "lastWrite=%dms cells=%d digest=%08X polls=%d lastPoll=%dms",
                     requested, statExecuted, statEmptyDrops, statNativeOk,

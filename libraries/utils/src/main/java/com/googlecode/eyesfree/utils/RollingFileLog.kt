@@ -33,6 +33,12 @@ class RollingFileLog @JvmOverloads constructor(
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
     private val keepFiles: Int = DEFAULT_KEEP_FILES,
     private val header: String? = null,
+    /**
+     * 是否只让白名单 TAG 的 VERBOSE 落盘。常规口径（INFO）下本来就没有
+     * VERBOSE 行，开关只对把级别调到“详细”的取证场景生效；保留成参数
+     * 是为了这一层过滤能单独测。
+     */
+    private val verboseTagFilter: Boolean = TestBuild.VERBOSE_BY_DEFAULT,
 ) : LogUtils.FileLogListener {
 
     private val lock = Any()
@@ -105,7 +111,7 @@ class RollingFileLog @JvmOverloads constructor(
                 message.contains(it, ignoreCase = true)
             }
         }
-        if (TestBuild.VERBOSE_BY_DEFAULT &&
+        if (verboseTagFilter &&
             priority == Log.VERBOSE && !isVerboseAllowedTag(tag)
         ) {
             return false

@@ -85,7 +85,11 @@ class RollingFileLogTest {
     fun verboseOnlyAllowedTagsArePersisted() {
         val directory = Files.createTempDirectory("rolling-tag-filter").toFile()
         try {
-            val log = RollingFileLog(directory, RollingFileLog.MAIN_LOG_NAME)
+            val log = RollingFileLog(
+                directory,
+                RollingFileLog.MAIN_LOG_NAME,
+                verboseTagFilter = true,
+            )
             assertTrue("open() 应能创建日志文件", log.open())
 
             // android.util.Log.VERBOSE=2、DEBUG=3。

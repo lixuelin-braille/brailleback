@@ -135,6 +135,27 @@ class LogExportCapTest {
         assertTrue("应有分享截断文案", strings.contains("debug_log_share_truncated"))
     }
 
+    @Test
+    fun pruneExtraRotationsDropsShardsBeyondKeepFiles() {
+        val directory = Files.createTempDirectory("prune-shards").toFile()
+        try {
+            val mainName = "brailleback.log"
+            for (i in 1..6) writeShard(directory, "$mainName.$i", 10)
+            writeShard(directory, "brailleback-events.log", 10)
+            writeShard(directory, "bookshelf.xml", 10)
+
+            val removed = LogFileWriter.pruneExtraRotations(directory, mainName, keepFiles = 3)
+
+            assertEquals("只删 .4–.6 三份", 3, removed.size)
+            assertTrue(File(directory, "$mainName.3").isFile)
+            assertFalse("超出份数的 .4 应被删", File(directory, "$mainName.4").exists())
+            assertTrue("事件日志不匹配主日志分片规则", File(directory, "brailleback-events.log").isFile)
+            assertTrue("书籍文件不碰", File(directory, "bookshelf.xml").isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun writeShard(dir: File, name: String, bytes: Int) {
         File(dir, name).writeText("x".repeat(bytes), StandardCharsets.UTF_8)
     }

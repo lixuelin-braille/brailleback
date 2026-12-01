@@ -300,7 +300,8 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
             val changed = calls > mDotsReportedCalls || key != mDotsLastKey
             val idleBeat = now - mDotsLastBeatUptime >= DOTS_IDLE_BEAT_MS
             if (hasConnection || changed || idleBeat) {
-                LogUtils.i(this@DisplayService,
+                // 与 driver stats 一致：统计行降到 DEBUG，常规口径下不刷日志文件。
+                LogUtils.d(this@DisplayService,
                         "dots stats: calls=%d (+%d) route=%s digest=%08X "
                         + "cells=%d usb=%s usbActive=%s hid=%s read=%s",
                         calls, calls - mDotsReportedCalls,
