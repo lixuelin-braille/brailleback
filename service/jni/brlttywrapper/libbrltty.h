@@ -106,6 +106,20 @@ brltty_writeWindow(unsigned char *dotPattern, size_t size);
 int
 brltty_getTextCells(void);
 
+/*
+ * Returns the number of text columns, i.e. cells per row, on the display.
+ */
+int
+brltty_getTextColumns(void);
+
+/*
+ * Returns the number of text rows on the display.  This is 1 for the
+ * conventional single-line braille display, and greater than 1 for
+ * multi-line displays such as DotPad.
+ */
+int
+brltty_getTextRows(void);
+
 
 /*
  * Returns the total number of dedicated status cells, that is cells that are

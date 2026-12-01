@@ -313,6 +313,17 @@ jint JNIMETHOD(getStatusCellsNative)(JNIEnv* env, jobject thiz) {
   return brltty_getStatusCells();
 }
 
+/* Cells per row.  Needed to tell a 16x2 display (32 cells, 2 rows) apart
+ * from a plain 32-cell single-line display. */
+jint JNIMETHOD(getTextColumnsNative)(JNIEnv* env, jobject thiz) {
+  return brltty_getTextColumns();
+}
+
+/* Number of text rows; 1 for conventional single-line displays. */
+jint JNIMETHOD(getTextRowsNative)(JNIEnv* env, jobject thiz) {
+  return brltty_getTextRows();
+}
+
 jobjectArray JNIMETHOD(getKeyMapNative)(JNIEnv* env, jobject thiz) {
   ListKeyMapData lkd = {
     .env = env,

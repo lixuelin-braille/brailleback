@@ -118,9 +118,18 @@ class BrlttyWrapper(
                     ex)
             emptyArray()
         }
+        val textCells = getTextCellsNative()
+        val statusCells = getStatusCellsNative()
+        val textColumns = getTextColumnsNative()
+        val textRows = getTextRowsNative()
+        // 多行诊断：textCells 是 columns*rows 的乘积，16x2 与 32x1 在这里
+        // 看起来一样，必须看 rows 才能区分。
+        Log.i(LOG_TAG, "Display size: columns=$textColumns rows=$textRows " +
+                "textCells=$textCells statusCells=$statusCells " +
+                "multiRow=${textRows > 1}")
         return BrailleDisplayProperties(
-                getTextCellsNative(),
-                getStatusCellsNative(),
+                textCells,
+                statusCells,
                 keyBindings,
                 getFriendlyKeyNames(keyBindings))
     }
@@ -230,6 +239,10 @@ class BrlttyWrapper(
     private external fun getTextCellsNative(): Int
 
     private external fun getStatusCellsNative(): Int
+
+    private external fun getTextColumnsNative(): Int
+
+    private external fun getTextRowsNative(): Int
 
     // Callbacks used from native code. Names and signatures are asserted by
     // BrlttyWrapper.c's GetMethodID calls.

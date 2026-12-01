@@ -395,6 +395,16 @@ brltty_getTextCells(void) {
 }
 
 int
+brltty_getTextColumns(void) {
+  return brailleDisplay.textColumns;
+}
+
+int
+brltty_getTextRows(void) {
+  return brailleDisplay.textRows;
+}
+
+int
 brltty_getStatusCells(void) {
   return brailleDisplay.statusRows * brailleDisplay.statusColumns;
 }
