@@ -42,6 +42,8 @@ internal object OpenWithFormats {
         "mobi", "azw3", "azw", "prc", "pdb", "umd",
         // CHM：ITSF 容器 + LZX 解压，只取 htm/txt 正文；纯图片的 CHM 会说没有文字。
         "chm",
+        // 幻灯片：.ppt/.pps 走 POI HSLF，.pptx/.ppsx 走 zip+XML，取文字与备注。
+        "ppt", "pptx", "pps", "ppsx",
     )
 
     /**

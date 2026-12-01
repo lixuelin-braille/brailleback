@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="service_description" msgid="3837907778560523486">"打开盲文提示后，用户的设备将会连接到已配对的蓝牙盲文显示屏，并以盲文形式呈现屏幕内容。盲文显示屏上的键可以用来导航屏幕、激活内容及输入文字。有关详情，请在连接后按显示屏上的空格键以及点 1、2、3（盲文中的字母 I）。"</string>
@@ -826,5 +826,6 @@
     <string name="braille_reader_err_umd_comic">"这是漫画版 UMD，里面只有图片没有文字，读不了"</string>
     <string name="braille_reader_err_umd_broken">"这本 UMD 的正文解不开，多半是加密版，请换成 EPUB 或 TXT"</string>
     <string name="braille_reader_err_chm_invalid">"这不是完整的 CHM 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_ppt_broken">"这个幻灯片的文字取不出来，可能加了密码或文件损坏，请另存成 PPTX 或导出成 PDF 再试"</string>
     <string name="braille_reader_err_chm_broken">"这本 CHM 的正文解不开，可能被截断或用了不支持的压缩方式，请换成 HTML 或 TXT 版"</string>
 </resources>

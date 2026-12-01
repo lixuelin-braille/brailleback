@@ -147,6 +147,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                             is PdfTextExtractor.Result.Failure ->
                                 throw IllegalStateException(pdfFailureMessage(extracted))
                         }
+                    // 幻灯片：.ppt/.pps 走 POI HSLF，.pptx/.ppsx 走 zip+XML。
+                    // 取每页文字与备注，页码单独成行，便于按页定位。
+                    SlideTextExtractor.supports(name) ->
+                        when (val extracted = SlideTextExtractor.extract(bytes, name)) {
+                            is SlideTextExtractor.Result.Success -> extracted.text
+                            is SlideTextExtractor.Result.Failure ->
+                                throw IllegalStateException(slideFailureMessage(extracted))
+                        }
                     // 老式办公文档：.doc（POI/HWPF）、.odt/.fodt（zip + XML）、.rtf（控制字剥离）。
                     LegacyTextExtractor.supports(name) ->
                         when (val extracted = LegacyTextExtractor.extract(bytes, name)) {
@@ -326,6 +334,21 @@ internal fun BrailleReaderActivity.umdFailureMessage(
         UmdTextExtractor.Result.Failure.Broken ->
             getString(R.string.braille_reader_err_umd_broken)
         UmdTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
+     * 幻灯片提取失败的原因。纯图片幻灯片与「文件坏了」分开说：前者换资料，
+     * 后者换来源。
+     */
+    internal fun BrailleReaderActivity.slideFailureMessage(
+        failure: SlideTextExtractor.Result.Failure
+    ): String = when (failure) {
+        SlideTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        SlideTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_ppt_broken)
+        SlideTextExtractor.Result.Failure.NoText ->
             getString(R.string.braille_reader_err_no_text)
     }
 
