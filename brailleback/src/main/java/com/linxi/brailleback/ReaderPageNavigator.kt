@@ -413,6 +413,9 @@ internal fun BrailleReaderActivity.showPage(
             val pos = pagePositionSpeech()
             if (pos.isNotEmpty()) announce(pos)
         }
+        // 翻页、逐行、跳章都记一次进度（去抖 900ms）：只靠退到后台时 flush，
+        // 进程被系统回收那一次就白读了。位置精确到方，恢复时点显器从那方起推。
+        saveProgress()
     }
 
 /**

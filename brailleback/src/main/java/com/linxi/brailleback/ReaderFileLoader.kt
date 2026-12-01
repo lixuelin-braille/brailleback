@@ -193,14 +193,9 @@ internal fun BrailleReaderActivity.setBrailleStream(
             mOffset = (mOffset * mStream.length / oldLength).coerceIn(0, maxOffset())
         }
         rebuildPageOffsets()
-        // 续读：这次是从上次停的位置铺起，先把页码记成已播报，翻页播报不会多念一遍，
-        // 收尾统一用一句「已回到上次位置，第 N / M 页」，用户一听就知道记忆生效了。
-        val resumed = targetOffset != null && targetOffset > 0 && mStream.isNotEmpty()
-        if (resumed) mAnnouncedUnit = currentUnit()
+        // 续读就是把 mOffset 落回上次停的那一方：点显器从这一方起推，屏上行滑块
+        // 也停在这一行。不再额外播报「已回到上次位置」，位置本身就在屏上。
         showPage()
-        if (resumed) {
-            announce(getString(R.string.braille_reader_resumed, currentUnit() + 1, totalUnits()))
-        }
         if (notifyLoaded) {
             Toast.makeText(this, getString(R.string.braille_reader_loaded,
                 totalUnits()), Toast.LENGTH_SHORT).show()

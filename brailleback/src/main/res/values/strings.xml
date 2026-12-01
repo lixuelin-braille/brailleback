@@ -187,7 +187,6 @@
     <string name="open_with_failed">Could not hand the file to the reader: %1$s</string>
     <string name="braille_reader_page">Page %1$d / %2$d</string>
     <string name="braille_reader_page_cells">Page %1$d / %2$d · %3$d cells</string>
-    <string name="braille_reader_resumed">Resumed at page %1$d of %2$d</string>
     <string name="braille_reader_loaded">Loaded, %1$d pages</string>
     <string name="braille_reader_toc">Contents</string>
     <string name="braille_reader_bookmark">Bookmark</string>
