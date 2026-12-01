@@ -453,23 +453,43 @@ object BrailleFileDecoder {
         return out.joinToString("\n")
     }
 
+    /** 段落流判定：行宽中位数超过版心的 150%，且段首两方缩进不足 10%。 */
+    private const val FLOW_MEDIAN_PERCENT = 150
+    private const val FLOW_INDENT_RATIO = 0.10
+
+    /** 连续空行最多留两行：有的书用 12 行空隔开封面，翻过去太费事。 */
+    private const val MAX_BLANK_LINES = 2
+
+    /** 段落流补出来的段首缩进。 */
+    private const val PARAGRAPH_INDENT = "\u2800\u2800"
+
+    /** 盲文数字号（U+283C），页码行以它开头。 */
+    private const val PAGE_NUMBER_SIGN = '\u283C'
+
     /**
      * Unicode 盲文（U+2800 系列）按目标方数重排。
      *
      * 用在 `.bdo` / `.bdoc`（Bword，国内盲文图书馆与出版社的主力格式）这类
-     * 「解出来已经是点位」的文档：原书行宽固定（一般 30 方），点显器只有 16 方
-     * 时一行要左右平移两次才读完。这里按点显器实际方数重新装词，一屏就是一行。
+     * 「解出来已经是点位」的文档。库里这批书其实有两种形态，必须分开对待：
+     *
+     * - **已排版**：行宽就在版心以内、段首恰好空两方。这种书行就是成品行，
+     *   只把超过点显器方数的行折开，续行顶格；**不重排段落、不插空行**。
+     *   以前一律当流重排，会把这些书每段之间硬塞一行空行，反而打散原版式。
+     * - **段落流**：一段一行、行宽动辄上百方、零缩进。这种书原文一个换行就是
+     *   一段，折行后段首空两方、回行顶格、段间不插空行。
+     *
+     * 形态靠行宽中位数与段首缩进比例自动判定（见 [FLOW_MEDIAN_PERCENT]、
+     * [FLOW_INDENT_RATIO]），不需要用户选。
+     *
+     * 两种形态共同的处理：
+     * - 保留原文空行，但连续空行最多留 [MAX_BLANK_LINES] 行；
+     * - 清掉行尾补位空方（原书按固定方数补齐留下的，读起来白占一格）；
+     * - 不拆词；一整串超过行宽、中间没有空方可断时按行宽硬切，不吞任何一方。
      *
      * 与 [reflowSunshine] 的关系：装词规则同源（空行分段、按空方分词、不拆词、
-     * 段首两方缩进保留、孤尾并回上一行），但**不共用实现**——阳光那套依赖 PUA
+     * 段首缩进保留、孤尾并回上一行），但**不共用实现**——阳光那套依赖 PUA
      * 专属标记（U+E273 空方、U+E243 导盲点、U+E257 36 点续行），Unicode 盲文里
      * 根本没有这些字符，硬套会把普通点位误判成标记删掉。
-     *
-     * 两条防守：
-     * - 原书若有一整串超过一行宽的点位（中间没有空方可断），按行宽硬切，
-     *   保证行宽不越界，也不吞掉任何一方；
-     * - 页码阈值随行宽收紧（`max(3, width/4)`），窄显器上不会把段尾短行
-     *   整批当成页码。
      */
     fun reflowUnicodeBraille(
         text: String,
@@ -538,61 +558,64 @@ object BrailleFileDecoder {
             return lines
         }
 
+        /** 整段只剩缩进时不要把缩进单独占一行，直接丢掉那一行。 */
+        fun wrapWithIndent(indent: String, body: String): List<String> {
+            val wrapped = ArrayList(reflowParagraph(indent + body))
+            if (wrapped.size > 1 && wrapped.first().all { it == space }) {
+                wrapped.removeAt(0)
+            }
+            return wrapped
+        }
+
+        val rawLines = text.split('\n')
+        val bodyLines = rawLines.filterNot { isBlankLine(it) }
+        val medianCells = if (bodyLines.isEmpty()) {
+            0
+        } else {
+            bodyLines.map { nonBlankCount(it) }.sorted()[bodyLines.size / 2]
+        }
+        val indentedParas = bodyLines.count {
+            it.length > 2 && it[0] == space && it[1] == space && it[2] != space
+        }
+        val indentedRatio = if (bodyLines.isEmpty()) {
+            0.0
+        } else {
+            indentedParas.toDouble() / bodyLines.size
+        }
+        // 行宽中位数远超版心、又没有段首缩进 → 这本书没折过行，原文一个换行就是一段。
+        val flowing = medianCells * 100 > cells * FLOW_MEDIAN_PERCENT &&
+            indentedRatio < FLOW_INDENT_RATIO
+
         val pageNumMax = max(3, cells / 4)
         fun isPageNumLine(line: String): Boolean {
             val s = line.trim(space)
-            return s.isNotEmpty() && s.length <= pageNumMax
+            return s.isNotEmpty() && s.length <= pageNumMax && s[0] == PAGE_NUMBER_SIGN
         }
 
         val out = ArrayList<String>()
-        val stream = StringBuilder()
-        fun flush() {
-            if (stream.isNotEmpty()) {
-                out.addAll(reflowParagraph(stream.toString()))
-                stream.setLength(0)
-            }
-        }
-
-        var prevWasBlank = false
-        for (raw in text.split('\n')) {
+        var blankRun = 0
+        for (raw in rawLines) {
             if (isBlankLine(raw)) {
-                flush(); out.add(raw); prevWasBlank = true
+                if (blankRun < MAX_BLANK_LINES) out.add("")
+                blankRun++
                 continue
             }
-            val leading = raw.indexOfFirst { it != space }
-                .let { if (it < 0) raw.length else it }
-            // 行首恰好两个空方 = 原书新段落缩进；插空行让段落跳转能识别。
-            if (leading == 2) {
-                flush()
-                if (out.isNotEmpty()) out.add("")
-                stream.append(raw)
-                prevWasBlank = false
-                continue
-            }
+            blankRun = 0
+            val body = raw.trim(space)
+            val hasOwnIndent = raw.isNotEmpty() && raw[0] == space
             when {
-                isPageNumLine(raw) -> {
-                    if (prevWasBlank || stream.isEmpty()) {
-                        flush(); out.add(raw)
-                    } else {
-                        val page = raw.trim(space)
-                        val pad = space.toString().repeat(2)
-                        stream.append(pad).append(page).append(pad)
-                    }
-                    prevWasBlank = false
-                }
-                else -> {
-                    if (stream.isNotEmpty() && !raw.startsWith(space) &&
-                        stream[stream.length - 1] != space
-                    ) {
-                        stream.append(space)
-                    }
-                    stream.append(raw)
-                    prevWasBlank = false
-                }
+                flowing && isPageNumLine(raw) -> out.add(body)
+                flowing -> out.addAll(wrapWithIndent(if (hasOwnIndent) "" else PARAGRAPH_INDENT, body))
+                nonBlankCount(raw) <= cells -> out.add(raw)
+                else -> out.addAll(reflowParagraph(raw))
             }
         }
-        flush()
-        return out.joinToString("\n")
+        // 行尾补位空方是原书按固定方数补齐的，白占一格，统一清掉。
+        val trimmed = out.mapTo(ArrayList()) { it.trimEnd(space) }
+        while (trimmed.isNotEmpty() && trimmed.last().isEmpty()) {
+            trimmed.removeAt(trimmed.size - 1)
+        }
+        return trimmed.joinToString("\n")
     }
 
     /**
