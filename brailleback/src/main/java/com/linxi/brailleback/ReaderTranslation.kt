@@ -24,7 +24,7 @@ import com.googlecode.eyesfree.braille.translate.BrailleTranslator
  */
 private const val MAX_BRAILLE_CELLS = 14_000_000
 private const val MIN_BRAILLE_CELLS = 2_000_000
-private const val BYTES_PER_CELL = 12
+private const val BYTES_PER_CELL = 16
 private const val HEAP_RESERVE_BYTES = 96L * 1024 * 1024
 
 /** 当前进程堆能撑多少格。 */

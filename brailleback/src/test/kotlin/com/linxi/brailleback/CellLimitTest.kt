@@ -10,7 +10,7 @@ class CellLimitTest {
     fun `200MB heap gives about 8M cells`() {
         val limit = maxBrailleCells(200L * 1024 * 1024)
         // (200-96)MB / 12 = 9,087,381，夹在 [2M, 14M] 内。
-        assertEquals(9_087_658, limit)
+        assertEquals(6_815_744, limit)
     }
 
     @Test
