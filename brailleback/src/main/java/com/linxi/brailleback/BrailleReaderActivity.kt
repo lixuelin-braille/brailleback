@@ -278,6 +278,33 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         onExcerptUri(uri)
     }
 
+    /**
+     * 授权失效后的「重新选一次这本书」。
+     *
+     * 升级、清理、换机都可能让系统收回 content:// 授权，此时书架里那条地址永久读不了。
+     * 让用户回文件管理器翻一遍太费劲（盲人用户尤其），直接弹系统文件选择器，
+     * 选中即重新拿到授权，并且接着上次的位置读。
+     */
+    internal var pendingRecoverOffset: Int? = null
+    private var recoveringFile = false
+    internal val reopenLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        recoveringFile = false
+        if (uri == null) return@registerForActivityResult
+        takeReadGrant(uri)
+        val offset = pendingRecoverOffset
+        pendingRecoverOffset = null
+        loadFile(uri, offset)
+    }
+
+    /** 读不到文件内容（授权失效）时，请用户重新选一次这本书。 */
+    internal fun askForFileAgain() {
+        if (recoveringFile) return
+        recoveringFile = true
+        announce(getString(R.string.braille_reader_err_pick_again))
+        reopenLauncher.launch(arrayOf("*/*"))
+    }
+
     private fun showExportMenu() {
         if (mStream.isEmpty()) {
             announce(getString(R.string.braille_reader_export_empty))
@@ -405,11 +432,10 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 // 读过 B 书再回 A 书，A 的进度就被覆盖没了。
                 val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 val savedOffset = prefs.getInt(perBookOffsetKey(uriStr), 0)
+                takeReadGrant(uri)
                 loadFile(uri, savedOffset)
             } catch (e: Exception) {
-                Toast.makeText(this,
-                    getString(R.string.braille_reader_load_fail, e.message),
-                    Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
             }
         }
         updateUiState()

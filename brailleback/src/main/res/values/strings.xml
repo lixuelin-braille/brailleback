@@ -1013,10 +1013,6 @@
     <string name="braille_reader_warn_incomplete">"This book is incomplete, only the first part was read. Download it again for the rest"</string>
     <string name="braille_reader_err_mobi_truncated">"This Kindle book is incomplete, probably not fully downloaded. Please download it again or convert it to EPUB in Calibre"</string>
     <string name="braille_reader_err_mobi_compression">"This Kindle book uses an unknown compression method, so it cannot be read. Please convert it to EPUB in Calibre first"</string>
+    <string name="braille_reader_err_permission_lost">This book lost its file permission, often after an app update. Open the file once more from the file manager with "Open with" and pick the reader to restore access.</string>
+    <string name="braille_reader_err_pick_again">The file permission is gone. Pick this book again in the file list that opens next; reading resumes where you left off.</string>
 </resources>
-
-
-
-
-
-

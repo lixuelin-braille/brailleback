@@ -818,10 +818,8 @@
     <string name="braille_reader_warn_incomplete">"这本书文件不完整，只读到前面一部分，重新下载能读全"</string>
     <string name="braille_reader_err_mobi_truncated">"这本 Kindle 书文件不完整，可能没下载完。请重新下载，或用 Calibre 转成 EPUB"</string>
     <string name="braille_reader_err_mobi_compression">"这本 Kindle 书用了无法识别的压缩方式，读不了。请先用 Calibre 转成 EPUB"</string>
+    <!-- 文件授权失效（多为 App 升级后系统收回 content:// 授权）：
+         对盲人用户不能说英文异常，必须一句话说清怎么恢复。 -->
+    <string name="braille_reader_err_permission_lost">"这本书的文件授权已失效，可能是升级后系统收回了。请在文件管理器里找到这个文件，用「用其他应用打开」选一次灵犀读屏，重新打开后就会恢复。"</string>
+    <string name="braille_reader_err_pick_again">"这本书的授权丢了。接下来会弹出文件列表，请在里面重新选中这本书，选完自动接着上次的位置读。"</string>
 </resources>
-
-
-
-
-
-

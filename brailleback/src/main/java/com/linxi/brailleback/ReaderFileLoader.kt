@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -27,13 +28,56 @@ import java.io.ByteArrayOutputStream
 private const val MAX_SOURCE_CHARS = 24_000_000
 
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
+        takeReadGrant(uri)
         try {
             loadBytes(uri, resetPosition = true, targetOffset = targetOffset)
         } catch (e: Exception) {
-            Toast.makeText(this,
-                getString(R.string.braille_reader_load_fail, e.message),
-                Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+            if (e.isPermissionDenial()) {
+                pendingRecoverOffset = targetOffset
+                askForFileAgain()
+            }
         }
+    }
+
+    /**
+     * 补一次持久化授权。
+     *
+     * 从书架「最近」重开时拿到的是当初记下的 content:// 地址，App 升级后
+     * 系统可能已经收回授权；这里再要一次（拿不到不报错，留给 [loadFailureText] 兜）。
+     */
+internal fun BrailleReaderActivity.takeReadGrant(uri: Uri) {
+        if (uri.scheme != "content") return
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            Log.i(BrailleReaderActivity.LOG_TAG, "take grant refused: ${e.message}")
+        }
+    }
+
+    /**
+     * 打开失败的提示语。
+     *
+     * 授权失效是**常事**（升级、清理、换机都会碰上），而它抛出来的是一句英文异常，
+     * 直接念给盲人用户听等于什么都没说；这种情形换成「怎么办」。
+     */
+internal fun BrailleReaderActivity.loadFailureText(e: Throwable): String {
+        val msg = e.message ?: ""
+        return if (e.isPermissionDenial()) {
+            getString(R.string.braille_reader_err_permission_lost)
+        } else {
+            getString(R.string.braille_reader_load_fail, msg)
+        }
+    }
+
+    /** 是不是「没权限读这个 uri」，而不是格式/内容问题。 */
+internal fun Throwable.isPermissionDenial(): Boolean {
+        val msg = message ?: ""
+        return this is SecurityException ||
+            msg.contains("Permission Denial") ||
+            msg.contains("EACCES") ||
+            msg.contains("ACTION_OPEN_DOCUMENT")
     }
 
     /**
@@ -124,9 +168,11 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
                 if (!isFinishing) {
                     runOnUiThread {
-                        Toast.makeText(this,
-                            getString(R.string.braille_reader_load_fail, e.message),
-                            Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                        if (e.isPermissionDenial()) {
+                            pendingRecoverOffset = targetOffset
+                            askForFileAgain()
+                        }
                     }
                 }
                 null
