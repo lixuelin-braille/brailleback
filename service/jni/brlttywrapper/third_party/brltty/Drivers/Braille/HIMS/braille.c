@@ -167,6 +167,13 @@ BEGIN_KEY_NAME_TABLES(emotion)
   KEY_NAME_TABLE(emotion),
 END_KEY_NAME_TABLES
 
+BEGIN_KEY_NAME_TABLES(bs6)
+  KEY_NAME_TABLE(common),
+  KEY_NAME_TABLE(braille),
+  KEY_NAME_TABLE(f14),
+  KEY_NAME_TABLE(BE_scroll),
+END_KEY_NAME_TABLES
+
 DEFINE_KEY_TABLE(pan)
 DEFINE_KEY_TABLE(scroll)
 DEFINE_KEY_TABLE(qwerty)
@@ -174,6 +181,7 @@ DEFINE_KEY_TABLE(edge)
 DEFINE_KEY_TABLE(sync)
 DEFINE_KEY_TABLE(beetle)
 DEFINE_KEY_TABLE(emotion)
+DEFINE_KEY_TABLE(bs6)
 
 BEGIN_KEY_TABLE_LIST
   &KEY_TABLE_DEFINITION(pan),
@@ -182,6 +190,7 @@ BEGIN_KEY_TABLE_LIST
   &KEY_TABLE_DEFINITION(edge),
   &KEY_TABLE_DEFINITION(sync),
   &KEY_TABLE_DEFINITION(beetle),
+  &KEY_TABLE_DEFINITION(bs6),
   &KEY_TABLE_DEFINITION(emotion),
 END_KEY_TABLE_LIST
 
@@ -226,6 +235,14 @@ static const IdentityEntry scrollIdentity = {
   .description = "Braille Sense PLUS & OnHand (scroll)",
   .id1 = 0X4C, .id2 = 0X58,
   .keyTable = &KEY_TABLE_DEFINITION(scroll)
+};
+
+// BrailleSense 6 与 Braille Sense PLUS 的身份字节相同（0x4C/0x58），
+// 必须排在 scrollIdentity 之前才会被选中，否则 BS6 永远退回通用 scroll 表。
+static const IdentityEntry bs6Identity = {
+  .description = "BrailleSense 6",
+  .id1 = 0X4C, .id2 = 0X58,
+  .keyTable = &KEY_TABLE_DEFINITION(bs6)
 };
 
 static const IdentityEntry qwerty2Identity = {
@@ -406,6 +423,7 @@ probeIdentity_BrailleSense (BrailleDisplay *brl) {
 static const KeyTableDefinition *
 probeIdentity_BrailleSense6 (BrailleDisplay *brl) {
   static const IdentityEntry *const identities[] = {
+    &bs6Identity,
     &scrollIdentity,
     &assumePanIdentity,
     NULL
@@ -780,7 +798,7 @@ static const ProtocolEntry protocol_BrailleSense = {
 static const ProtocolEntry protocol_BrailleSense6 = {
   .modelName = "BrailleSense 6",
   .resourceNamePrefix = "BrailleSense6",
-  .keyTable = &KEY_TABLE_DEFINITION(scroll),
+  .keyTable = &KEY_TABLE_DEFINITION(bs6),
   .probeIdentity = probeIdentity_BrailleSense6,
   .getDefaultCellCount = getDefaultCellCount_BrailleSense,
   .io = &serialOperations
