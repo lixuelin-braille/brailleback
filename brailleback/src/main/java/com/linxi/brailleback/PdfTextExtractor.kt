@@ -14,6 +14,7 @@
 package com.linxi.brailleback
 
 import android.content.Context
+import android.util.Log
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
@@ -23,6 +24,7 @@ object PdfTextExtractor {
 
     /** 页面数上限：再长也不是拿来读的书，先挡在门外省得卡半天。 */
     private const val MAX_PAGES = 3000
+
 
     sealed interface Result {
         data class Success(val text: String) : Result
@@ -58,17 +60,28 @@ object PdfTextExtractor {
                 // sortByPosition 按页面坐标重排，中文 PDF 的表格/双栏不至于串行。
                 val stripper = PDFTextStripper().apply {
                     sortByPosition = true
-                    // 页与页之间留一个空行：翻译链路按空行分段，分页不该粘连成一段。
+                    // 页与页之间留一个空行：页边就是版面边界，段落重建到此为止。
                     lineSeparator = "\n"
+                    // 不要 pdfbox 自己判段：它按行距猜出来的段边界和中文排版对不上，
+                    // 还会在段间插空行，把本来接着的正文切成碎片。段落由 PdfParagraphs 重建。
                     paragraphStart = ""
-                    paragraphEnd = "\n"
+                    paragraphEnd = ""
                     pageStart = ""
                     pageEnd = "\n"
                 }
                 val text = stripper.getText(document)
                 val cleaned = clean(text)
-                if (cleaned.isBlank()) Result.Failure.NoTextLayer
-                else Result.Success(cleaned)
+                if (cleaned.isBlank()) {
+                    Result.Failure.NoTextLayer
+                } else {
+                    // 段落数是这条链路的验收指标：硬换行拼回去了，段数应明显少于版面行数。
+                    Log.i(
+                        BrailleReaderActivity.LOG_TAG,
+                        "pdf pages=${document.numberOfPages} chars=${cleaned.length} " +
+                            "paragraphs=${cleaned.lines().count { it.isNotBlank() }}"
+                    )
+                    Result.Success(cleaned)
+                }
             }
         } catch (e: InvalidPasswordException) {
             Result.Failure.Encrypted
@@ -95,6 +108,8 @@ object PdfTextExtractor {
             blankRun = 0
             out.append(line).append('\n')
         }
-        return out.toString().trim()
+        // 版面硬换行拼回段落：一段一行，段间一个空行，翻译链路按行分段就对了。
+        return PdfParagraphs.rebuild(out.toString())
     }
 }
+

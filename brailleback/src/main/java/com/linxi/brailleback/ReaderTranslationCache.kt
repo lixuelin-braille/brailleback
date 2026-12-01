@@ -131,13 +131,19 @@ internal object ReaderTranslationCache {
         File(dir(context), key(uri, table) + ".ok")
 
     /**
-     * 缓存键：书 uri + 盲文表。
+     * 缓存键：书 uri + 盲文表 + 抽取链路版本。
      *
      * 表名必须进来：换表（通用盲文 / 双拼 / 英文）之后点位完全不同，
      * 拿旧表的结果当新表的读，出来的是错的字，而且看不出来错在哪。
+     *
+     * 抽取链路版本也必须进来：正文是怎么从原文件里抽出来的（比如 PDF 的段落重建）
+     * 一变，同一本书的段落边界就变了，老缓存留着只会让人以为新排版没生效。
+     * 改动抽取逻辑时把这个版本号往上加一位。
      */
+    private const val PIPELINE_VERSION = "extract-2"
+
     private fun key(uri: Uri, table: String): String {
-        val raw = uri.toString() + "|" + table
+        val raw = uri.toString() + "|" + table + "|" + PIPELINE_VERSION
         val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(32)
     }
