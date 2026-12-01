@@ -441,6 +441,148 @@ object BrailleFileDecoder {
     }
 
     /**
+     * Unicode 盲文（U+2800 系列）按目标方数重排。
+     *
+     * 用在 `.bdo` / `.bdoc`（Bword，国内盲文图书馆与出版社的主力格式）这类
+     * 「解出来已经是点位」的文档：原书行宽固定（一般 30 方），点显器只有 16 方
+     * 时一行要左右平移两次才读完。这里按点显器实际方数重新装词，一屏就是一行。
+     *
+     * 与 [reflowSunshine] 的关系：装词规则同源（空行分段、按空方分词、不拆词、
+     * 段首两方缩进保留、孤尾并回上一行），但**不共用实现**——阳光那套依赖 PUA
+     * 专属标记（U+E273 空方、U+E243 导盲点、U+E257 36 点续行），Unicode 盲文里
+     * 根本没有这些字符，硬套会把普通点位误判成标记删掉。
+     *
+     * 两条防守：
+     * - 原书若有一整串超过一行宽的点位（中间没有空方可断），按行宽硬切，
+     *   保证行宽不越界，也不吞掉任何一方；
+     * - 页码阈值随行宽收紧（`max(3, width/4)`），窄显器上不会把段尾短行
+     *   整批当成页码。
+     */
+    fun reflowUnicodeBraille(
+        text: String,
+        width: Int = SUNSHINE_DEFAULT_TEXT_CELLS,
+    ): String {
+        val cells = width.coerceAtLeast(1)
+        val space = BLANK
+
+        fun isBlankLine(line: String) = line.isEmpty() || line.all { it == space }
+        fun nonBlankCount(line: String) = line.count { it != space }
+
+        /** 段尾只剩 1～2 方时把上一行最后一个词并回来，避免孤行。 */
+        fun mergeTinyTail(lines: ArrayList<String>, tail: String): String {
+            if (lines.isEmpty()) return tail
+            val tiny = nonBlankCount(tail)
+            if (tiny < 1 || tiny > 2) return tail
+            val prev = lines.last()
+            var cursor = prev.length
+            while (cursor > 0 && prev[cursor - 1] == space) cursor--
+            val wordEnd = cursor
+            while (cursor > 0 && prev[cursor - 1] != space) cursor--
+            val wordStart = cursor
+            if (wordStart <= 0 || wordEnd <= wordStart) return tail
+            val moved = prev.substring(wordStart)
+            val kept = prev.substring(0, wordStart)
+            val merged = moved + tail
+            // 并回来不能撑破一行，否则重排就白做了。
+            if (kept.isEmpty() || nonBlankCount(merged) <= 2 || merged.length > cells) {
+                return tail
+            }
+            lines[lines.size - 1] = kept
+            return merged
+        }
+
+        /** 按空方切成「词 / 空方段」逐 token 装行；不拆词，超宽词按行宽硬切。 */
+        fun reflowParagraph(text: String): List<String> {
+            val lines = ArrayList<String>()
+            val cur = StringBuilder()
+            var i = 0
+            while (i < text.length) {
+                val blankRun = text[i] == space
+                val start = i
+                while (i < text.length && (text[i] == space) == blankRun) i++
+                var token = text.substring(start, i)
+                if (!blankRun && token.length > cells) {
+                    if (cur.isNotEmpty()) {
+                        lines.add(cur.toString())
+                        cur.setLength(0)
+                    }
+                    while (token.length > cells) {
+                        lines.add(token.substring(0, cells))
+                        token = token.substring(cells)
+                    }
+                }
+                if (cur.isNotEmpty() && cur.length + token.length > cells) {
+                    lines.add(cur.toString())
+                    cur.setLength(0)
+                }
+                cur.append(token)
+                if (blankRun && cur.length == cells) {
+                    lines.add(cur.toString())
+                    cur.setLength(0)
+                }
+            }
+            if (cur.isNotEmpty()) lines.add(mergeTinyTail(lines, cur.toString()))
+            return lines
+        }
+
+        val pageNumMax = max(3, cells / 4)
+        fun isPageNumLine(line: String): Boolean {
+            val s = line.trim(space)
+            return s.isNotEmpty() && s.length <= pageNumMax
+        }
+
+        val out = ArrayList<String>()
+        val stream = StringBuilder()
+        fun flush() {
+            if (stream.isNotEmpty()) {
+                out.addAll(reflowParagraph(stream.toString()))
+                stream.setLength(0)
+            }
+        }
+
+        var prevWasBlank = false
+        for (raw in text.split('\n')) {
+            if (isBlankLine(raw)) {
+                flush(); out.add(raw); prevWasBlank = true
+                continue
+            }
+            val leading = raw.indexOfFirst { it != space }
+                .let { if (it < 0) raw.length else it }
+            // 行首恰好两个空方 = 原书新段落缩进；插空行让段落跳转能识别。
+            if (leading == 2) {
+                flush()
+                if (out.isNotEmpty()) out.add("")
+                stream.append(raw)
+                prevWasBlank = false
+                continue
+            }
+            when {
+                isPageNumLine(raw) -> {
+                    if (prevWasBlank || stream.isEmpty()) {
+                        flush(); out.add(raw)
+                    } else {
+                        val page = raw.trim(space)
+                        val pad = space.toString().repeat(2)
+                        stream.append(pad).append(page).append(pad)
+                    }
+                    prevWasBlank = false
+                }
+                else -> {
+                    if (stream.isNotEmpty() && !raw.startsWith(space) &&
+                        stream[stream.length - 1] != space
+                    ) {
+                        stream.append(space)
+                    }
+                    stream.append(raw)
+                    prevWasBlank = false
+                }
+            }
+        }
+        flush()
+        return out.joinToString("\n")
+    }
+
+    /**
      * 解码结果。成功与失败是不同类型，调用方必须 `when` 处理，
      * 不会再有「忘了判 null」的路径。
      */
@@ -471,8 +613,9 @@ object BrailleFileDecoder {
      *   回落到普通文本解码（普通 Word 明眼文字的提取由 EbookTextExtractor 链路处理）。
      * - 其余（`.brf` / `.txt` 等）：按文本解码，后续由 [toUnicodeBraille] 处理。
      *
-     * @param textCells 点显器实际文本列数（驱动上报的 numTextCells），只用于
-     *   阳光 docx 重排；<=0 或越界时由 [sunshineWidth] 回退默认 40。其余格式不用。
+     * @param textCells 点显器实际文本列数（驱动上报的 numTextCells），用于
+     *   阳光 docx 与 bdo/bdoc（Unicode 盲文）的重排；<=0 或越界时由
+     *   [sunshineWidth] 回退默认 40。其余格式不用。
      */
     fun decodeDocument(
         bytes: ByteArray,
@@ -494,7 +637,10 @@ object BrailleFileDecoder {
         }
         return when (val result = BdoCArchiveParser.parse(bytes)) {
             is BdoCArchiveParser.ParseResult.Decoded ->
-                DecodedDocument.Decoded(result.text)
+                // 原书是固定行宽（一般 30 方）。按点显器实际方数重排，
+                // 16 方设备一行就能读完，不必左右平移。
+                DecodedDocument.Decoded(
+                    reflowUnicodeBraille(result.text, sunshineWidth(textCells)))
             BdoCArchiveParser.ParseResult.EmptyInput ->
                 DecodedDocument.Failure.EmptyFile
             BdoCArchiveParser.ParseResult.NoRecords ->

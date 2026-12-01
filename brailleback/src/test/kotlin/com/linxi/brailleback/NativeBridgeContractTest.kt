@@ -63,6 +63,8 @@ class NativeBridgeContractTest {
         "getKeyMapNative",
         "getTextCellsNative",
         "getStatusCellsNative",
+        "getTextColumnsNative",
+        "getTextRowsNative",
         "classInitNative",
         "getUsbDriverTableNative",
         "getBluetoothDriverTableNative",
