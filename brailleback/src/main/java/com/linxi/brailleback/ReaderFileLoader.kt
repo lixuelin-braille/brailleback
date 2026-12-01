@@ -230,6 +230,8 @@ internal fun BrailleReaderActivity.mobiFailureMessage(
             getString(R.string.braille_reader_err_mobi_drm)
         MobiTextExtractor.Result.Failure.CompressionUnsupported ->
             getString(R.string.braille_reader_err_mobi_compression)
+        MobiTextExtractor.Result.Failure.Truncated ->
+            getString(R.string.braille_reader_err_mobi_truncated)
         MobiTextExtractor.Result.Failure.NoText ->
             getString(R.string.braille_reader_err_no_text)
     }

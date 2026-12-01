@@ -49,8 +49,10 @@ object MobiTextExtractor {
             data object NotMobi : Failure
             /** 有 DRM。 */
             data object Encrypted : Failure
-            /** HUFF/CDIC 压缩，暂不支持。 */
+            /** HUFF/CDIC 之外的未知压缩。 */
             data object CompressionUnsupported : Failure
+            /** 记录表里还有数据落在文件之外：文件没下完或已被截断。 */
+            data object Truncated : Failure
             /** 能打开，但没有正文。 */
             data object NoText : Failure
         }
@@ -67,12 +69,14 @@ object MobiTextExtractor {
         var sawText = false
         var sawEncrypted = false
         var sawHuff = false
+        var sawTruncated = false
         for (start in sections) {
             when (val one = extractSection(bytes, start)) {
                 is Result.Success -> return one
                 Result.Failure.Encrypted -> sawEncrypted = true
                 Result.Failure.CompressionUnsupported -> sawHuff = true
                 Result.Failure.NoText -> sawText = true
+                Result.Failure.Truncated -> sawTruncated = true
                 else -> Unit
             }
         }
@@ -80,6 +84,7 @@ object MobiTextExtractor {
             sawEncrypted -> Result.Failure.Encrypted
             sawHuff -> Result.Failure.CompressionUnsupported
             sawText -> Result.Failure.NoText
+            sawTruncated -> Result.Failure.Truncated
             else -> Result.Failure.NotMobi
         }
     }
@@ -119,7 +124,7 @@ object MobiTextExtractor {
         val offsets = IntArray(recordCount) { i ->
             readU32(bytes, start + PALM_HEADER_SIZE + i * RECORD_ENTRY_SIZE) ?: -1
         }
-        if (offsets.any { it < 0 || it >= bytes.size }) return Result.Failure.NotMobi
+        if (offsets.any { it < 0 || it > bytes.size }) return Result.Failure.Truncated
 
         val compression = readU16(bytes, offsets[0]) ?: return Result.Failure.NotMobi
         val textLength = readU32(bytes, offsets[0] + 4) ?: return Result.Failure.NotMobi
@@ -213,13 +218,18 @@ object MobiTextExtractor {
     }
 
     /**
-     * EXTH 里的「额外数据标记」（类型 121）。
+     * 记录尾部的「额外数据标记」。
      *
-     * 只有 bit0（多字节字符重叠）与其余各位（每位置一条尾记录）有用；
-     * 取不到就是 0，表示记录是干净的、不用剪。
+     * 正规位置是 MOBI 头 0xE2 的无符号短整数（头长 ≥ 0xE4 且版本 ≥ 5 才有效）。
+     * 老格式没有这个字段，才退回去读 EXTH 的类型 121——注意不少自转书的 121
+     * 是垃圾值（甚至全 F），照它剪会把正文剪坏。
      */
     private fun extraDataFlags(bytes: ByteArray, mobiHeaderOffset: Int): Int {
-        val headerLength = readU32(bytes, mobiHeaderOffset + 4) ?: return 0
+        val headerLength = readU32(bytes, mobiHeaderOffset + 4) ?: 0
+        val version = readU32(bytes, mobiHeaderOffset + 0x14) ?: 0
+        if (headerLength >= 0xE4 && version >= 5) {
+            readU16(bytes, mobiHeaderOffset + 0xE2)?.let { return it }
+        }
         val exth = mobiHeaderOffset + headerLength
         if (readAscii(bytes, exth, 4) != "EXTH") return 0
         val count = readU32(bytes, exth + 8) ?: return 0
@@ -237,34 +247,34 @@ object MobiTextExtractor {
     /**
      * 一条记录尾部额外数据的字节数。
      *
-     * bit0 是多字节字符重叠（末字节低 2 位 + 1 字节），其余每位各表示一条尾记录，
-     * 尾记录是「7 位一组、从末尾往前读」的可变长整数。
+     * bit0 是多字节字符重叠（末字节低 2 位 + 1 字节）；其余每一位各对应一条尾记录：
+     * 从末尾取最多 4 个字节正着算，遇到带高位的字节就把计数清零，只留低 7 位继续累加。
      */
     internal fun trailingBytes(record: ByteArray, flags: Int): Int {
-        if (flags == 0) return 0
-        var total = 0
+        if (flags == 0 || record.isEmpty()) return 0
+        var trailers = 0
         var bits = flags ushr 1
         while (bits != 0) {
-            if (bits and 1 != 0) {
-                var bitPos = 0
-                var value = 0
-                var cursor = record.size - total
-                while (cursor > 0) {
-                    val v = record[cursor - 1].toInt() and 0xFF
-                    value = value or ((v and 0x7F) shl bitPos)
-                    bitPos += 7
-                    cursor--
-                    if (v and 0x80 != 0 || bitPos >= 28 || cursor == 0) break
-                }
-                total += value
-            }
+            if (bits and 1 != 0) trailers++
             bits = bits ushr 1
         }
-        if (flags and 1 != 0) {
-            val last = record.size - total - 1
-            if (last in record.indices) total += (record[last].toInt() and 0x03) + 1
+        var end = record.size
+        repeat(trailers) {
+            if (end < 4) return 0
+            var size = 0
+            for (i in end - 4 until end) {
+                val v = record[i].toInt() and 0xFF
+                if (v and 0x80 != 0) size = 0
+                size = (size shl 7) or (v and 0x7F)
+            }
+            if (size <= 0 || size >= end) return 0
+            end -= size
         }
-        return total.coerceIn(0, maxOf(0, record.size - 1))
+        if (flags and 1 != 0) {
+            if (end < 1) return 0
+            end -= (record[end - 1].toInt() and 0x03) + 1
+        }
+        return (record.size - end).coerceIn(0, record.size - 1)
     }
 
     /**
@@ -357,5 +367,6 @@ object MobiTextExtractor {
         return String(bytes, offset, length, Charsets.US_ASCII)
     }
 }
+
 
 

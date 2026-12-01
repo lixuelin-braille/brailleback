@@ -62,6 +62,15 @@ class MobiTextExtractorTest {
     }
 
     @Test
+    fun `truncated file is reported as incomplete`() {
+        // 记录表里后面的偏移落在文件之外：典型的没下载完。
+        val text = "正".repeat(9000)
+        val full = mobi(text, compression = 1)
+        val cut = full.copyOf(full.size / 2)
+        assertEquals(MobiTextExtractor.Result.Failure.Truncated, MobiTextExtractor.extract(cut))
+    }
+
+    @Test
     fun `kf8 file falls back to the second section`() {
         // 双格式 azw3：第一段是 HUFF（读不了），第二段是 PalmDOC 正文。
         val text = "第二代正文：这本是 KF8 版本。"
