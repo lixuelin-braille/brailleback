@@ -132,6 +132,13 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                             is MobiTextExtractor.Result.Failure ->
                                 throw IllegalStateException(mobiFailureMessage(extracted))
                         }
+                    // CHM：ITSF 容器 + LZX 块解压，取 htm/txt 正文。
+                    ChmTextExtractor.supports(name) ->
+                        when (val extracted = ChmTextExtractor.extract(bytes)) {
+                            is ChmTextExtractor.Result.Success -> extracted.text
+                            is ChmTextExtractor.Result.Failure ->
+                                throw IllegalStateException(chmFailureMessage(extracted))
+                        }
                     // PDF 先走文字层：它自己也带 zip 结构（有些 PDF 是），
                     // 不能落到下面的容器分派里。
                     PdfTextExtractor.supports(name) ->
@@ -320,6 +327,23 @@ internal fun BrailleReaderActivity.umdFailureMessage(
             getString(R.string.braille_reader_err_umd_broken)
         UmdTextExtractor.Result.Failure.NoText ->
             getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
+     * CHM 提取失败的原因：结构读不懂（老版本/加密/被截断）与「里面只有图」
+     * 分开说——后者换个文字版本的书就行。
+     */
+    internal fun BrailleReaderActivity.chmFailureMessage(
+        failure: ChmTextExtractor.Result.Failure
+    ): String = when (failure) {
+        ChmTextExtractor.Result.Failure.NotChm ->
+            getString(R.string.braille_reader_err_chm_invalid)
+        ChmTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_chm_broken)
+        ChmTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+        ChmTextExtractor.Result.Failure.TooLarge ->
+            getString(R.string.braille_reader_err_source_too_large, 9600)
     }
 
     /**

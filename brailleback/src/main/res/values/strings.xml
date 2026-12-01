@@ -1018,4 +1018,6 @@
     <string name="braille_reader_err_umd_invalid">This is not a complete UMD file, or its structure is damaged</string>
     <string name="braille_reader_err_umd_comic">This is a comic UMD with pictures only and no text, so it cannot be read</string>
     <string name="braille_reader_err_umd_broken">The text of this UMD cannot be unpacked, most likely an encrypted edition. Please convert it to EPUB or TXT</string>
+    <string name="braille_reader_err_chm_invalid">This is not a complete CHM file, or its structure is damaged</string>
+    <string name="braille_reader_err_chm_broken">The text of this CHM cannot be unpacked; it may be truncated or use an unsupported compression. Please use an HTML or TXT edition</string>
 </resources>

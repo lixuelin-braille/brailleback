@@ -40,6 +40,8 @@ internal object OpenWithFormats {
         // Kindle：.mobi/.azw3/.prc 是 PalmDB + PalmDOC，取正文，不做 DRM 解密。
         // .pdb 是老 Palm 电子书（TEXtREAd），同一套记录表；.umd 是掌上书苑格式。
         "mobi", "azw3", "azw", "prc", "pdb", "umd",
+        // CHM：ITSF 容器 + LZX 解压，只取 htm/txt 正文；纯图片的 CHM 会说没有文字。
+        "chm",
     )
 
     /**

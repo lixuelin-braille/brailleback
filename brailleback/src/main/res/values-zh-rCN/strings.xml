@@ -825,4 +825,6 @@
     <string name="braille_reader_err_umd_invalid">"这不是完整的 UMD 文件，或结构已损坏"</string>
     <string name="braille_reader_err_umd_comic">"这是漫画版 UMD，里面只有图片没有文字，读不了"</string>
     <string name="braille_reader_err_umd_broken">"这本 UMD 的正文解不开，多半是加密版，请换成 EPUB 或 TXT"</string>
+    <string name="braille_reader_err_chm_invalid">"这不是完整的 CHM 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_chm_broken">"这本 CHM 的正文解不开，可能被截断或用了不支持的压缩方式，请换成 HTML 或 TXT 版"</string>
 </resources>
