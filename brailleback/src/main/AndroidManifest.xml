@@ -101,6 +101,7 @@
         android:icon="@drawable/ic_brailleback"
         android:theme="@style/BraillebackTheme"
         tools:replace="android:icon, android:label"
+        android:largeHeap="true"
         android:supportsRtl="true">
 
         <service android:name=".BrailleBackService"

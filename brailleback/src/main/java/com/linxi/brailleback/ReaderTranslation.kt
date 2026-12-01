@@ -13,13 +13,27 @@ import android.widget.Toast
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 
 /**
- * 单本最多翻多少格。
+ * 单本最多翻多少格的上限，按当前堆实际有多大算。
  *
- * 点位流一格一个 UTF-16 字符，另有同样长度的逐格源下标（4 字节/格），
- * 8M 格合计约 48MB。这一档是按真书实测定的：《鬼吹灯》合集整本约 656 万格，
- * 6.5M 的老上限会砍掉末尾几十页，抬到 8M 后整本翻完、200MB 堆上仍不 OOM。
+ * 一格现在有两份开销：点位流里一个 UTF-16 字符（2 字节）+ 逐格源下标（4 字节），
+ * 加上建页表、切窗口时的整串拷贝，实测约 12 字节/格。所以按
+ * 「(堆上限 - 96MB 余量) / 12」推，再夹在 [MIN_CELLS, MAX_CELLS] 之间：
+ * 200MB 堆算出来 8M 左右（正好是实测不 OOM 的那一档），
+ * 开了 largeHeap 的 512MB 堆能到 3500 万，夹到 1400 万——
+ * 够《鬼吹灯》这种 210 万字合集整本翻完（约 1050 万格）。
  */
-private const val MAX_BRAILLE_CELLS = 8_000_000
+private const val MAX_BRAILLE_CELLS = 14_000_000
+private const val MIN_BRAILLE_CELLS = 2_000_000
+private const val BYTES_PER_CELL = 12
+private const val HEAP_RESERVE_BYTES = 96L * 1024 * 1024
+
+/** 当前进程堆能撑多少格。 */
+internal fun maxBrailleCells(
+    maxMemory: Long = Runtime.getRuntime().maxMemory(),
+): Int {
+    val byHeap = ((maxMemory - HEAP_RESERVE_BYTES) / BYTES_PER_CELL).toInt()
+    return byHeap.coerceIn(MIN_BRAILLE_CELLS, MAX_BRAILLE_CELLS)
+}
 
     /**
      * 只往末尾追加一块翻译流。
@@ -119,6 +133,10 @@ internal fun BrailleReaderActivity.translateParagraphs(
         val startedAt = System.currentTimeMillis()
         val sb = StringBuilder(text.length)
         val positions = IntPositionBuffer(text.length + 16)
+        val cellLimit = maxBrailleCells()
+        Log.i(BrailleReaderActivity.LOG_TAG,
+            "translate start: chars=${text.length} cellLimit=$cellLimit " +
+                "maxHeap=${Runtime.getRuntime().maxMemory() / 1024 / 1024}MB")
         var index = 0
         var paragraphStart = 0
         var invalidCells = 0
@@ -186,7 +204,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
                 paragraphStart += paragraph.length + 1
                 // 单本格数上限：整部合集（几百万字）翻出来的点位流能到上千万格，
                 // 流 + 逐格源下标会把 200MB 堆吃穿。到线就停，已翻的照样能读。
-                if (sb.length >= MAX_BRAILLE_CELLS) {
+                if (sb.length >= cellLimit) {
                     overflowed = true
                     if (failedAt == 0) failedAt = index
                     Log.w(BrailleReaderActivity.LOG_TAG,
