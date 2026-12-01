@@ -48,6 +48,9 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
         // 避免阻塞主线程导致打开大书时卡顿/ANR；UI 更新（startTranslation /
         // setBrailleStream）回到主线程执行。失败时在主线程 Toast 提示。
         Thread {
+            // 文件没下完时 mobi 只解出前半本：文本照常显示，但要当场说清楚，
+            // 否则用户读到结尾会以为书就到这儿。
+            var incomplete = false
             val decoded: Pair<String, String?>? = try {
                 val name = displayNameOf(uri)
                 checkSupportedFormat(name)
@@ -67,7 +70,10 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     // 放在 PDF 之前：它自己不可能是 ZIP，但签名判定最保险。
                     MobiTextExtractor.supports(name) ->
                         when (val extracted = MobiTextExtractor.extract(bytes)) {
-                            is MobiTextExtractor.Result.Success -> extracted.text
+                            is MobiTextExtractor.Result.Success -> {
+                                incomplete = extracted.truncated
+                                extracted.text
+                            }
                             is MobiTextExtractor.Result.Failure ->
                                 throw IllegalStateException(mobiFailureMessage(extracted))
                         }
@@ -131,6 +137,12 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 // 记住这本书的 uri 与文件名：书签、翻译缓存、重新翻译都按它们定位。
                 mFileUri = uri
                 mFileName = name
+                // 缺页的提醒要抢在「翻译完成」之前说，否则会被后一句播报盖掉。
+                if (incomplete) {
+                    val warn = getString(R.string.braille_reader_warn_incomplete)
+                    announce(warn)
+                    Toast.makeText(this, warn, Toast.LENGTH_LONG).show()
+                }
                 // 后缀本身是电子盲文（.brf/.brl/.bdo/.bdoc）就直接读点位，不送翻译：
                 // 内容启发式只在后缀不表态时才用，因为部分 BRF 的 ASCII 组成
                 // 跟普通英文正文分不开，会被判成明眼文字白翻一遍。

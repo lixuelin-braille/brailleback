@@ -1,6 +1,7 @@
 package com.linxi.brailleback
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -62,11 +63,27 @@ class MobiTextExtractorTest {
     }
 
     @Test
-    fun `truncated file is reported as incomplete`() {
-        // 记录表里后面的偏移落在文件之外：典型的没下载完。
+    fun `truncated file keeps the readable head and is marked incomplete`() {
+        // 记录表里后面的偏移落在文件之外：典型的没下载完。前半本照读，
+        // 但要标成 truncated 让 UI 提醒「不完整」。
         val text = "正".repeat(9000)
         val full = mobi(text, compression = 1)
         val cut = full.copyOf(full.size / 2)
+        val result = MobiTextExtractor.extract(cut)
+        assertTrue(result is MobiTextExtractor.Result.Success)
+        result as MobiTextExtractor.Result.Success
+        assertTrue(result.truncated)
+        assertTrue(result.text.startsWith("正"))
+        assertTrue(result.text.length in 1 until 9000)
+        assertFalse(result.text.contains('\uFFFD'))
+    }
+
+    @Test
+    fun `truncated file with no usable record fails as incomplete`() {
+        // 从头就断：连第一条记录都取不到，只能报不完整。
+        val text = "正".repeat(9000)
+        val full = mobi(text, compression = 1)
+        val cut = full.copyOf(200)
         assertEquals(MobiTextExtractor.Result.Failure.Truncated, MobiTextExtractor.extract(cut))
     }
 

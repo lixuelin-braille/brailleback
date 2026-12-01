@@ -41,7 +41,8 @@ object MobiTextExtractor {
     private val SUPPORTED_EXT = setOf("mobi", "azw3", "prc")
 
     sealed interface Result {
-        data class Success(val text: String) : Result
+        /** [truncated] 为真表示文件后半截缺失，[text] 只是能找到的那部分。 */
+        data class Success(val text: String, val truncated: Boolean = false) : Result
 
         sealed interface Failure : Result {
             data object EmptyFile : Failure
@@ -51,9 +52,8 @@ object MobiTextExtractor {
             data object Encrypted : Failure
             /** HUFF/CDIC 之外的未知压缩。 */
             data object CompressionUnsupported : Failure
-            /** 记录表里还有数据落在文件之外：文件没下完或已被截断。 */
-            data object Truncated : Failure
-            /** 能打开，但没有正文。 */
+            /** 记录表里还有数据落在文件之外，且连第一条正文都取不到：文件没下完。 */
+            data object Truncated : Failure            /** 能打开，但没有正文。 */
             data object NoText : Failure
         }
     }
@@ -70,9 +70,12 @@ object MobiTextExtractor {
         var sawEncrypted = false
         var sawHuff = false
         var sawTruncated = false
+        var partial: Result.Success? = null
         for (start in sections) {
             when (val one = extractSection(bytes, start)) {
-                is Result.Success -> return one
+                // 有完整段就用完整段；残缺段先记下，实在没有完整的再拿它兜底：
+                // 半本书也比一句「打不开」有用。
+                is Result.Success -> if (!one.truncated) return one else partial = partial ?: one
                 Result.Failure.Encrypted -> sawEncrypted = true
                 Result.Failure.CompressionUnsupported -> sawHuff = true
                 Result.Failure.NoText -> sawText = true
@@ -80,6 +83,7 @@ object MobiTextExtractor {
                 else -> Unit
             }
         }
+        partial?.let { return it }
         return when {
             sawEncrypted -> Result.Failure.Encrypted
             sawHuff -> Result.Failure.CompressionUnsupported
@@ -124,7 +128,12 @@ object MobiTextExtractor {
         val offsets = IntArray(recordCount) { i ->
             readU32(bytes, start + PALM_HEADER_SIZE + i * RECORD_ENTRY_SIZE) ?: -1
         }
-        if (offsets.any { it < 0 || it > bytes.size }) return Result.Failure.Truncated
+        // 记录表里越界的项说明文件没下完。第一条就取不到才算彻底没救；否则
+        // 把能取到的记录读完，标成 truncated 交给 UI 提示，别把半本书扔掉。
+        val usable = offsets.indexOfFirst { it < 0 || it > bytes.size }
+        if (usable == 0) return Result.Failure.Truncated
+        val available = if (usable < 0) recordCount else usable
+        val truncated = usable >= 0
 
         val compression = readU16(bytes, offsets[0]) ?: return Result.Failure.NotMobi
         val textLength = readU32(bytes, offsets[0] + 4) ?: return Result.Failure.NotMobi
@@ -139,7 +148,7 @@ object MobiTextExtractor {
 
         when (compression) {
             COMPRESSION_HUFF_CDIC -> return extractHuff(
-                bytes, offsets, recordCount, textLength, textRecords, encoding)
+                bytes, offsets, available, textLength, textRecords, encoding, truncated)
             COMPRESSION_NONE, COMPRESSION_PALMDOC -> Unit
             else -> return Result.Failure.CompressionUnsupported
         }
@@ -150,10 +159,12 @@ object MobiTextExtractor {
         // 正文从每 4096 字节处错位，表现是乱码和标签残片。
         val recordSize = (readU16(bytes, offsets[0] + 10) ?: 4096).takeIf { it > 0 } ?: 4096
         val out = java.io.ByteArrayOutputStream(textLength.coerceAtLeast(4096))
-        val last = minOf(textRecords, recordCount - 1)
+        val last = minOf(textRecords, available - 1)
+        // 一条正文记录都不在文件里：这半本书等于什么都没有。
+        if (last < 1) return if (truncated) Result.Failure.Truncated else Result.Failure.NoText
         for (index in 1..last) {
             val begin = offsets[index]
-            val end = if (index + 1 < recordCount) offsets[index + 1] else bytes.size
+            val end = if (index + 1 < available) offsets[index + 1] else bytes.size
             if (end <= begin) continue
             val record = bytes.copyOfRange(begin, end)
             val plain = if (compression == COMPRESSION_NONE) record else decompressPalmDoc(record)
@@ -161,7 +172,7 @@ object MobiTextExtractor {
         }
         val plain = out.toByteArray()
         val raw = if (textLength in 1..plain.size) plain.copyOf(textLength) else plain
-        return succeeded(decode(raw, encoding))
+        return succeeded(decode(raw, encoding), truncated)
     }
 
     /**
@@ -178,11 +189,16 @@ object MobiTextExtractor {
         textLength: Int,
         textRecords: Int,
         encoding: Int,
+        truncated: Boolean = false,
     ): Result {
         val mo = offsets[0] + MOBI_HEADER_OFFSET
         val huffIndex = readU32(bytes, mo + 0x60) ?: return Result.Failure.NotMobi
         val huffCount = readU32(bytes, mo + 0x64) ?: 0
-        if (huffIndex <= 0 || huffIndex >= recordCount) return Result.Failure.NotMobi
+        if (huffIndex <= 0) return Result.Failure.NotMobi
+        if (huffIndex >= recordCount) {
+            // 字典本身就在缺失的那半截里：一条也解不出来。
+            return if (truncated) Result.Failure.Truncated else Result.Failure.NotMobi
+        }
         val cdicEnd = minOf(huffIndex + huffCount, recordCount)
         if (cdicEnd - huffIndex < 2) return Result.Failure.CompressionUnsupported
 
@@ -197,7 +213,10 @@ object MobiTextExtractor {
 
         val flags = extraDataFlags(bytes, mo)
         val out = java.io.ByteArrayOutputStream(textLength.coerceAtLeast(4096))
-        for (index in 1..textRecords) {
+        if (minOf(textRecords, recordCount - 1) < 1) {
+            return if (truncated) Result.Failure.Truncated else Result.Failure.NoText
+        }
+        for (index in 1..minOf(textRecords, recordCount - 1)) {
             val record = recordSlice(bytes, offsets, recordCount, index)
             if (record.isEmpty()) continue
             val trim = trailingBytes(record, flags)
@@ -205,7 +224,7 @@ object MobiTextExtractor {
         }
         val plain = out.toByteArray()
         val raw = if (textLength in 1..plain.size) plain.copyOf(textLength) else plain
-        return succeeded(decode(raw, encoding))
+        return succeeded(decode(raw, encoding), truncated)
     }
 
     /** 取第 [index] 条记录的字节（末条记录到文件末尾为止）。 */
@@ -347,8 +366,8 @@ object MobiTextExtractor {
     private val MARKUP = Regex("<[a-zA-Z/!][^>]{0,200}>")
     private val MULTI_NEWLINE = Regex("\\n{2,}")
 
-    private fun succeeded(text: String): Result =
-        if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
+    private fun succeeded(text: String, truncated: Boolean = false): Result =
+        if (text.isBlank()) Result.Failure.NoText else Result.Success(text, truncated)
 
     private fun readU16(bytes: ByteArray, offset: Int): Int? {
         if (offset < 0 || offset + 2 > bytes.size) return null
