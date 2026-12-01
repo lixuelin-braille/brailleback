@@ -34,17 +34,28 @@ data class CellSource(
  * 远超 256MB 堆上限，翻译到一半就 java.lang.OutOfMemoryError（真机已复现）。
  * 这里 200 万格只占 8MB，且对外仍是 List<CellSource>，调用方不用改。
  */
+/**
+ * 逐格源下标表的最小接口：[CellSourceTable]（一格 4 字节，小书用）与
+ * [CompactCellSourceTable]（一格 2 位，大书用）都实现它，取屏回显只认这一个口径。
+ */
+interface CellPositionSource {
+    val size: Int
+    val sourceText: String
+    /** 第 [cell] 格对应的源字符下标；-1 或越界表示无映射。 */
+    fun charPosAt(cell: Int): Int
+}
+
 class CellSourceTable(
-    val sourceText: String,
+    override val sourceText: String,
     charPositions: IntArray,
-) : AbstractList<CellSource>() {
+) : AbstractList<CellSource>(), CellPositionSource {
 
     private var positions: IntArray = charPositions
 
     override val size: Int get() = positions.size
 
     /** 第 [cell] 格对应的源字符下标；-1 或越界都表示无映射。 */
-    fun charPosAt(cell: Int): Int = positions[cell]
+    override fun charPosAt(cell: Int): Int = positions[cell]
 
     /**
      * 后台翻译续块时往表尾追加一段位置（只在 UI 线程调用，与阅读流追加同序）。

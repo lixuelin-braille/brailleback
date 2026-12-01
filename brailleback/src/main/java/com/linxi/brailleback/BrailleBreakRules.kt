@@ -55,7 +55,7 @@ class BrailleBreakRules internal constructor(
             val noEnd = BooleanArray(n)
             // CellSourceTable 走逐格源下标，避免为上百万格逐个 get() 造 CellSource
             // 对象（那会重演 docs 里记过的 190MB 临时对象问题）。
-            if (cellSources is CellSourceTable) {
+            if (cellSources is CellPositionSource) {
                 for (i in 0 until n) {
                     val pos = cellSources.charPosAt(i)
                     if (pos !in sourceText.indices) continue

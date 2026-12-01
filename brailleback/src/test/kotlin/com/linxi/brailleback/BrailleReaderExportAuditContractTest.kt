@@ -105,7 +105,10 @@ class BrailleReaderExportAuditContractTest {
         val source = text(exportSource)
         // 导出期间换书会改写 mStream / mCellSpans / mSourceText：
         // 体检必须用进线程前拍好的局部快照，否则检的是新书、写的是旧书。
-        assertTrue("进线程前必须拍流快照", source.contains("val stream = mStream"))
+        assertTrue("进线程前必须拍流快照", source.contains("val streamSnapshot = mStream"))
+        // 流已放宽成 CharSequence：紧凑流必须在后台线程展开成文本，
+        // 快照仍要在进线程前拍，否则检的是新书、写的是旧书。
+        assertTrue("进线程后按快照展开", source.contains("val stream = streamSnapshot.sliceOf(0)"))
         assertTrue("进线程前必须拍源区间快照", source.contains("val cellSources = mCellSpans"))
         assertTrue("进线程前必须拍原文快照", source.contains("val sourceText = mSourceText"))
         assertTrue("体检必须用快照", source.contains("stream = stream"))

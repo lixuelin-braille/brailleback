@@ -27,7 +27,7 @@ internal fun BrailleReaderActivity.showToc() {
             toastNoContent()
             return
         }
-        val table = mCellSpans as? CellSourceTable
+        val table = mCellSpans as? CellPositionSource
         if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
             val chapters = ReaderChapters.detect(mSourceText)
             if (chapters.size >= 2) {
@@ -111,7 +111,7 @@ internal fun BrailleReaderActivity.backToVolumeList(volumeIndex: Int) {
      */
 internal fun BrailleReaderActivity.mapChaptersToStream(
         chapters: List<ReaderChapters.Chapter>,
-        table: CellSourceTable,
+        table: CellPositionSource,
     ): List<Int> {
         val targets = ArrayList<Int>(chapters.size)
         var chapter = 0
@@ -133,7 +133,7 @@ internal fun BrailleReaderActivity.mapChaptersToStream(
     }
 
     /** 兜底目录：按页分组，条目数控制在 [BrailleReaderActivity.TOC_MAX_ENTRIES] 以内，尽量带上首行预览。 */
-internal fun BrailleReaderActivity.showPageGroupedToc(table: CellSourceTable?) {
+internal fun BrailleReaderActivity.showPageGroupedToc(table: CellPositionSource?) {
         mTocChapters = emptyList()
         mTocGroups = emptyList()
         mTocTargets = emptyList()
@@ -162,7 +162,7 @@ internal fun BrailleReaderActivity.showPageGroupedToc(table: CellSourceTable?) {
      * 某组页的首行预览（原文）。只有翻译流（有逐格源表）才给得出汉字；
      * 纯盲文文件没有原文，预览留空，让标签只显示页范围，免得念一串点位。
      */
-internal fun BrailleReaderActivity.pagePreview(unit: Int, table: CellSourceTable?): String {
+internal fun BrailleReaderActivity.pagePreview(unit: Int, table: CellPositionSource?): String {
         if (table == null || mSourceKind != ReaderSourceKind.TEXT) return ""
         val startOffset = mPageOffsets.getOrElse(unit) { 0 }
         var cells = 0

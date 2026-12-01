@@ -19,9 +19,9 @@
 
 package com.linxi.brailleback.search
 
-import com.linxi.brailleback.CellSourceTable
+import com.linxi.brailleback.CellPositionSource
 
-class SourceCellIndex(private val table: CellSourceTable) {
+class SourceCellIndex(private val table: CellPositionSource) {
 
     /** 建索引时的格数；与表当前格数不一致说明流又长了，需要重建。 */
     private var builtCells = -1
@@ -87,10 +87,10 @@ class SourceCellIndex(private val table: CellSourceTable) {
  */
 class FindIndexCache {
 
-    private var table: CellSourceTable? = null
+    private var table: CellPositionSource? = null
     private var index: SourceCellIndex? = null
 
-    fun of(table: CellSourceTable): SourceCellIndex {
+    fun of(table: CellPositionSource): SourceCellIndex {
         val current = index
         if (current != null && this.table === table) return current
         return SourceCellIndex(table).also {

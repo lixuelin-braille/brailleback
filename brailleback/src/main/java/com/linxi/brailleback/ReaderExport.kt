@@ -170,20 +170,42 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         mExporting = true
         pendingFormat = format
         val geometry = resolvedGeometry()
-        val pages = BrailleExporter.pageCount(mStream, geometry)
-        announce(getString(R.string.braille_reader_export_geometry_preview,
-            geometry.columns, geometry.linesPerPage, pages))
-        Toast.makeText(this, R.string.braille_reader_export_preparing,
-            Toast.LENGTH_SHORT).show()
-
         val base = BrailleExporter.sanitizeFileName(currentBookName())
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
             .format(Date())
         val initialName = "$base$stamp.${format.extension}"
-        when (format) {
-            BrailleExportFormat.BRF -> brfExportLauncher.launch(initialName)
-            BrailleExportFormat.BRL,
-            BrailleExportFormat.UNICODE_TXT -> textExportLauncher.launch(initialName)
+
+        // 播报要报「按这个版面共多少页」，得先把流铺成文本。
+        // 小书本来就是 String，直接算；千万格级的紧凑流在后台展开，别在主线程摊 100MB。
+        val streamSnapshot = mStream
+        fun proceed(pages: Int) {
+            announce(getString(R.string.braille_reader_export_geometry_preview,
+                geometry.columns, geometry.linesPerPage, pages))
+            Toast.makeText(this, R.string.braille_reader_export_preparing,
+                Toast.LENGTH_SHORT).show()
+            if (isFinishing) {
+                mExporting = false
+                return
+            }
+            when (format) {
+                BrailleExportFormat.BRF -> brfExportLauncher.launch(initialName)
+                BrailleExportFormat.BRL,
+                BrailleExportFormat.UNICODE_TXT -> textExportLauncher.launch(initialName)
+            }
+        }
+        if (streamSnapshot is String) {
+            proceed(BrailleExporter.pageCount(streamSnapshot, geometry))
+        } else {
+            Thread {
+                val text = streamSnapshot.sliceOf(0)
+                val pages = try {
+                    BrailleExporter.pageCount(text, geometry)
+                } catch (e: Exception) {
+                    Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
+                    0
+                }
+                runOnUiThread { proceed(pages) }
+            }.start()
         }
     }
 
@@ -207,7 +229,7 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val wrapMode = if (wordWrapEnabled()) BrailleWrapMode.WORD else BrailleWrapMode.CELL
         // 体检与写盘必须看同一份流：导出期间在别处换书会改写这三个字段，
         // 那样体检的是新书、写盘的是旧书。和 geometry/wrapMode 一样进线程前拍快照。
-        val stream = mStream
+        val streamSnapshot = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
         // 避头尾规则表也在这里拍快照：它和 cellSources 必须对应同一份阅读流，
@@ -216,6 +238,8 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
             BrailleBreakRules.fromCellSources(it.size, sourceText, it)
         }
         Thread {
+            // 紧凑流在这里展开成文本：导出与体检都按 String 走，形状不变。
+            val stream = streamSnapshot.sliceOf(0)
             val result = try {
                 BrailleExporter.export(stream, format, geometry, wrapMode, breakRules)
             } catch (e: Exception) {

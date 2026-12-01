@@ -44,11 +44,11 @@ object FindHits {
      * @param contextChars 每处前后各截多少字作为听读上下文；负数按 0 处理。
      */
     fun find(
-        sourceText: String,
+        sourceText: CharSequence,
         query: String,
         contextChars: Int = DEFAULT_CONTEXT_CHARS,
     ): FindResult {
-        if (query.isEmpty() || sourceText.isEmpty() || query.length > sourceText.length) {
+        if (query.isEmpty() || sourceText.length == 0 || query.length > sourceText.length) {
             return FindResult(emptyList(), false)
         }
         val ctx = contextChars.coerceAtLeast(0)
@@ -82,13 +82,13 @@ object FindHits {
 
     /** 只要命中列表的便捷入口；截断标志请用 [find]。 */
     fun hits(
-        sourceText: String,
+        sourceText: CharSequence,
         query: String,
         contextChars: Int = DEFAULT_CONTEXT_CHARS,
     ): List<FindHit> = find(sourceText, query, contextChars).hits
 
     /** 逐字符比较，ASCII 字母两侧都折成小写；其余字符原样比较。 */
-    private fun matchesAt(text: String, start: Int, query: String): Boolean {
+    private fun matchesAt(text: CharSequence, start: Int, query: String): Boolean {
         for (j in query.indices) {
             if (foldAscii(text[start + j]) != foldAscii(query[j])) return false
         }
@@ -102,7 +102,7 @@ object FindHits {
      * 取一段上下文：换行/制表符折成空格（读屏念出来是停顿而不是「换行」），
      * 首尾空白去掉；范围越界自动钳住。
      */
-    private fun context(text: String, from: Int, to: Int): String {
+    private fun context(text: CharSequence, from: Int, to: Int): String {
         val start = from.coerceAtLeast(0)
         val end = to.coerceAtMost(text.length)
         if (start >= end) return ""

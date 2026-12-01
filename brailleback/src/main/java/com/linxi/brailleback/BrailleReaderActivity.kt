@@ -88,8 +88,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         }
     }
 
-    /** 阅读流：段落以 '\n' 分隔，空行已折叠。 */
-    internal var mStream = ""
+    /** 阅读流：段落以 '\n' 分隔，空行已折叠。小书是 String，千万格级切到 [BrailleCellStream]。 */
+    internal var mStream: CharSequence = ""
     /** 当前阅读位置（字符偏移）。 */
     internal var mOffset = 0
     internal var mConnected = false

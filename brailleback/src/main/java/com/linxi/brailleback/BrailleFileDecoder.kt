@@ -1035,7 +1035,7 @@ object BrailleFileDecoder {
      * 取从 [offset] 开始、发给点显器的一屏内容（最多 [count] 个方）。
      * 段落换行按盲文空格 U+2800 展平：点显器是单行的，没有换行概念。
      */
-    fun cellsAt(stream: String, offset: Int, count: Int): String {
+    fun cellsAt(stream: CharSequence, offset: Int, count: Int): String {
         if (offset < 0 || count <= 0 || offset >= stream.length) return ""
         val end = min(offset + count, stream.length)
         val sb = StringBuilder(end - offset)
@@ -1053,25 +1053,25 @@ object BrailleFileDecoder {
      * 屏幕只是上下文预览，其起点与点显器一致（同为 [offset]），
      * 这样点显器读到哪里，屏幕上就能看到对应的位置及后续内容。
      */
-    fun screenAt(stream: String, offset: Int, cellsPerLine: Int, lines: Int): String {
+    fun screenAt(stream: CharSequence, offset: Int, cellsPerLine: Int, lines: Int): String {
         if (offset < 0 || offset >= stream.length || cellsPerLine <= 0 || lines <= 0) return ""
         val out = ArrayList<String>()
         var pos = offset
         var remaining = lines
         while (remaining > 0 && pos < stream.length) {
-            var newLine = stream.indexOf('\n', pos)
+            var newLine = stream.indexOfChar('\n', pos)
             if (newLine < 0) newLine = stream.length
             // 定位本段起点（可能早于 offset，此处仅为读取段首缩进，不做切片）
-            val paraStart = if (pos == 0) 0 else stream.lastIndexOf('\n', pos - 1) + 1
+            val paraStart = if (pos == 0) 0 else stream.lastIndexOfChar('\n', pos - 1) + 1
             // 首行：段首缩进已包含在内容里，原样输出；
             // 回行：按标准补回行缩进，并把这部分宽度从本行扣除。
             val hang = if (pos == paraStart) 0
-            else hangingIndent(leadingBlanks(stream.substring(paraStart, newLine)))
+            else hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine)))
             val width = max(1, cellsPerLine - hang)
             val limit = min(pos + width, newLine)
             // 行尾不劈字：回退到最近的词边界；整行都是同一个长词才硬切。
             val end = wrapEnd(stream, pos, limit)
-            out.add(indentOf(hang) + stream.substring(pos, end))
+            out.add(indentOf(hang) + stream.sliceOf(pos, end))
             // 到达段落边界就跳过分隔符；连续的空段落会在下一轮输出空行
             pos = if (end >= newLine) newLine + 1 else end
             remaining--
@@ -1084,7 +1084,7 @@ object BrailleFileDecoder {
      * 从 [limit] 往回找词边界（词首，其前一格是空方或换行）；找不到
      * （整行只有一个超长词/长数字串）就按 [limit] 硬切。
      */
-    private fun wrapEnd(stream: String, start: Int, limit: Int): Int {
+    private fun wrapEnd(stream: CharSequence, start: Int, limit: Int): Int {
         if (limit >= stream.length) return limit
         var k = limit
         while (k > start && !isBoundary(stream[k - 1])) k--
@@ -1095,10 +1095,10 @@ object BrailleFileDecoder {
      * 把一段盲文串截到不超过 [limit] 方，且不在词中间断开。
      * 用于目录、书签这类「取一截做预览」的地方。
      */
-    fun cutAtBoundary(s: String, limit: Int): String {
-        if (limit <= 0 || s.isEmpty()) return ""
-        if (s.length <= limit) return s
-        return s.substring(0, wrapEnd(s, 0, limit))
+    fun cutAtBoundary(s: CharSequence, limit: Int): String {
+        if (limit <= 0 || s.length == 0) return ""
+        if (s.length <= limit) return s.sliceOf(0)
+        return s.sliceOf(0, wrapEnd(s, 0, limit))
     }
 
     /**
@@ -1109,7 +1109,7 @@ object BrailleFileDecoder {
      * 供页内行导航（进度条 / 跳到第 N 行）使用。
      */
     fun lineStarts(
-        stream: String,
+        stream: CharSequence,
         offset: Int,
         cellsPerLine: Int,
         maxLines: Int,
@@ -1124,11 +1124,11 @@ object BrailleFileDecoder {
         val limitEnd = min(endLimit, stream.length)
         while (remaining > 0 && pos < limitEnd) {
             out.add(pos)
-            var newLine = stream.indexOf('\n', pos)
+            var newLine = stream.indexOfChar('\n', pos)
             if (newLine < 0 || newLine > limitEnd) newLine = limitEnd
-            val paraStart = if (pos == 0) 0 else stream.lastIndexOf('\n', pos - 1) + 1
+            val paraStart = if (pos == 0) 0 else stream.lastIndexOfChar('\n', pos - 1) + 1
             val hang = if (pos == paraStart) 0
-            else hangingIndent(leadingBlanks(stream.substring(paraStart, newLine)))
+            else hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine)))
             val width = max(1, cellsPerLine - hang)
             val limit = min(pos + width, newLine)
             val end = wrapEnd(stream, pos, limit)
@@ -1166,7 +1166,7 @@ object BrailleFileDecoder {
      *   代价是缩进较深时下一屏开头有几个空方，但这正是原书排版。
      * - 连续盲文串本身长于 [unit]（乐谱长音型等）→ 切不断，只能照常前进
      */
-    fun nextOffset(stream: String, offset: Int, unit: Int): Int {
+    fun nextOffset(stream: CharSequence, offset: Int, unit: Int): Int {
         if (unit <= 0 || offset < 0 || offset >= stream.length) return stream.length
         var end = min(offset + unit, stream.length)
         if (end >= stream.length) return stream.length
@@ -1188,7 +1188,7 @@ object BrailleFileDecoder {
      * 「偏移 / 单元」换算，故打开文件时一次性算出全部页起点，
      * 供翻页、跳页、页码显示与目录使用。
      */
-    fun pageOffsets(stream: String, unit: Int): IntArray {
+    fun pageOffsets(stream: CharSequence, unit: Int): IntArray {
         if (stream.isEmpty()) return intArrayOf(0)
         val out = ArrayList<Int>()
         var off = 0
@@ -1211,7 +1211,7 @@ object BrailleFileDecoder {
      * - 旧表末位已不小于新流长度（流被截短/换书），无法在旧表上续；
      * - 调用方发现建表时的 unit 与当前 unit 不一致（转屏、换字号、点显器方数变化）。
      */
-    fun appendPageOffsets(stream: String, unit: Int, existing: IntArray): IntArray {
+    fun appendPageOffsets(stream: CharSequence, unit: Int, existing: IntArray): IntArray {
         if (stream.isEmpty()) return intArrayOf(0)
         if (existing.isEmpty()) return pageOffsets(stream, unit)
         val last = existing[existing.size - 1]
@@ -1237,7 +1237,7 @@ object BrailleFileDecoder {
      *
      * [offset] 本身已是边界或落在词首时原样返回。
      */
-    fun wordStartAtOrBefore(stream: String, offset: Int): Int {
+    fun wordStartAtOrBefore(stream: CharSequence, offset: Int): Int {
         if (offset <= 0) return 0
         var k = min(offset, stream.length)
         if (k > 0 && isBoundary(stream[k - 1])) return k
@@ -1250,7 +1250,7 @@ object BrailleFileDecoder {
      *
      * 后退时只能「取整到词首」：宁可少退几方，也不能让屏首落在词中间。
      */
-    fun prevOffset(stream: String, offset: Int, unit: Int): Int {
+    fun prevOffset(stream: CharSequence, offset: Int, unit: Int): Int {
         if (unit <= 0 || offset <= 0) return 0
         val target = (offset - unit).coerceAtLeast(0)
         return wordStartAtOrBefore(stream, target)

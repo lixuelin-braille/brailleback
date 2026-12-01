@@ -45,7 +45,7 @@ internal fun BrailleReaderActivity.onFindConfirmed(query: String) {
         announce(getString(R.string.braille_reader_find_not_found))
         return
     }
-    val table = (mCellSpans as? CellSourceTable)?.takeIf { it.sourceText == mSourceText }
+    val table = (mCellSpans as? CellPositionSource)?.takeIf { it.sourceText == mSourceText }
     val offsets = findStreamOffsets(result.hits, q, table)
     val chapters = ReaderChapters.detect(mSourceText)
     val labels = result.hits.mapIndexed { ordinal, hit ->
@@ -133,7 +133,7 @@ private fun BrailleReaderActivity.goToFindHit(
 private fun BrailleReaderActivity.findStreamOffsets(
     hits: List<FindHit>,
     query: String,
-    table: CellSourceTable?,
+    table: CellPositionSource?,
 ): List<Int> {
     if (table != null) {
         val index = findIndexCache.of(table)

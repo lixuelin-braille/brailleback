@@ -16,11 +16,15 @@ import java.io.ByteArrayOutputStream
 /**
  * 单次能装下的源文字上限（字符）。
  *
- * 一本中文书翻译成盲文后约占源文的 2.5 倍格数，源文 300 万字就是 750 万格；
- * 再大（整部合集、几百章的全集）在 200MB 堆上会在建页表时 OOM。
- * 与其崩掉，不如提前说清楚「拆开再读」。
+ * 翻译后的点位流不再按 2 字节/格存 String，长过 [COMPACT_STREAM_THRESHOLD] 就切到
+ * 一格一字节的紧凑流 + 两位一格的源下标（见 [BrailleCellStream]），所以真正的
+ * 限制变成了源文本身：2000 万字源文约 40MB，加盲文流 52MB、源下标 13MB，
+ * 合计 105MB 左右，256MB 堆的手机也装得下。
+ *
+ * 这里放到 2400 万字：再往上单本书的目录、搜索、导出都已经没有实际阅读价值，
+ * 提前说清楚「拆成几册」比装到一半崩掉好。
  */
-private const val MAX_SOURCE_CHARS = 3_000_000
+private const val MAX_SOURCE_CHARS = 24_000_000
 
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
         try {
@@ -283,6 +287,9 @@ internal fun BrailleReaderActivity.setBrailleStream(
         mStream = BrailleFileDecoder.toReadingStream(brailleText)
         mIsTranslated = isTranslated
         mCellSpans = cellSpans
+        // 超大盲文文件（几十兆的 brf/bdo）也走紧凑流，String 版会直接吃掉几百兆。
+        // 必须等 mCellSpans 落位后再切：切档要连逐格源下标一起换。
+        compactStreamIfHuge()
         // 换一本新内容：上一本的到头播报标记复位，别压住新书真正的文末播报。
         mAnnouncedEnd = false
         // 每进一次流记一条：同一本书若出现两条以上，说明真的重复解码/翻译了。

@@ -60,7 +60,7 @@ object ReaderSourceModel {
         count: Int,
         currentUnit: Int,
         totalUnits: Int,
-        stream: String? = null,
+        stream: CharSequence? = null,
     ): ReaderPageView {
         val displayText = when (kind) {
             ReaderSourceKind.TEXT -> reconstructSource(spans, offset, count, stream)
@@ -101,10 +101,10 @@ object ReaderSourceModel {
         spans: List<CellSource>?,
         offset: Int,
         count: Int,
-        stream: String?,
+        stream: CharSequence?,
     ): String? {
         if (spans == null) return null
-        if (spans is CellSourceTable) {
+        if (spans is CellPositionSource) {
             // 紧凑表：直接按源字符下标走，跳过的相邻字按原文补齐（见 reconstructFromTable）。
             return reconstructFromTable(
                 spans, offset, count,
@@ -128,19 +128,18 @@ object ReaderSourceModel {
      * 位置前进超过 1 就把中间被跳过的原字按原文补齐，位置不前进则同一字的多格只出一次。
      */
     private fun reconstructFromTable(
-        table: CellSourceTable,
+        table: CellPositionSource,
         offset: Int,
         count: Int,
-        stream: String?,
+        stream: CharSequence?,
     ): String? {
         val sourceText = table.sourceText
         var index = 0
         var streamPos = 0
         if (stream != null) {
             val start = offset.coerceIn(0, stream.length)
-            for (i in 0 until start) {
-                if (isBrailleCell(stream[i])) index++
-            }
+            // 紧凑流二分换行表即得，大书不再每翻一页都从 0 数一遍
+            index = stream.cellsBefore(start)
             streamPos = start
         } else {
             index = offset.coerceIn(0, table.size)
@@ -193,12 +192,9 @@ object ReaderSourceModel {
         spans: List<CellSource>,
         offset: Int,
         count: Int,
-        stream: String,
+        stream: CharSequence,
     ): String? {
-        var index = 0
-        for (i in 0 until offset.coerceIn(0, stream.length)) {
-            if (isBrailleCell(stream[i])) index++
-        }
+        var index = stream.cellsBefore(offset.coerceIn(0, stream.length))
         if (index >= spans.size) return null
         val sb = StringBuilder()
         var remaining = count
@@ -247,11 +243,7 @@ object ReaderSourceModel {
 
     private fun isBrailleCell(c: Char): Boolean = c.code in 0x2800..0x28FF
 
-    private fun countBrailleCells(stream: String): Int {
-        var n = 0
-        for (c in stream) if (isBrailleCell(c)) n++
-        return n
-    }
+    private fun countBrailleCells(stream: CharSequence): Int = stream.countBrailleCells()
 
     /** 跨度不可用时按偏移比例从原文取一段兜底。 */
     private fun proportionalSlice(text: String, offset: Int, count: Int): String {

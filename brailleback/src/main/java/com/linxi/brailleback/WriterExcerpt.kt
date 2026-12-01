@@ -105,7 +105,7 @@ internal fun BrailleReaderActivity.onExcerptUri(uri: Uri?) {
 
 /** 书签偏移 → 原文下标；一次扫流把所有偏移的格序号都算出来，不逐个从头数。 */
 internal fun BrailleReaderActivity.excerptTargets(offsets: List<Int>): List<ExcerptTarget> {
-    val table = (mCellSpans as? CellSourceTable)?.takeIf { it.sourceText == mSourceText }
+    val table = (mCellSpans as? CellPositionSource)?.takeIf { it.sourceText == mSourceText }
     val stream = mStream
     val sourceText = mSourceText
     val cells = cellsForOffsets(stream, offsets)
@@ -128,9 +128,9 @@ internal fun BrailleReaderActivity.excerptTargets(offsets: List<Int>): List<Exce
 private val BRAILLE_CELL_RANGE = 0x2800..0x28FF
 
 /** 每个偏移处的盲文格序号；该位置不是盲文格（段间换行、越界）时为 -1。 */
-private fun cellsForOffsets(stream: String, offsets: List<Int>): IntArray {
+private fun cellsForOffsets(stream: CharSequence, offsets: List<Int>): IntArray {
     val result = IntArray(offsets.size) { -1 }
-    if (stream.isEmpty() || offsets.isEmpty()) return result
+    if (stream.length == 0 || offsets.isEmpty()) return result
     val order = offsets.indices.sortedBy { offsets[it] }
     var next = 0
     var cell = 0

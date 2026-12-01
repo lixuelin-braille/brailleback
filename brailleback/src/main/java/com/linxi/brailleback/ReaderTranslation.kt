@@ -15,17 +15,24 @@ import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 /**
  * 单本最多翻多少格的上限，按当前堆实际有多大算。
  *
- * 一格现在有两份开销：点位流里一个 UTF-16 字符（2 字节）+ 逐格源下标（4 字节），
- * 加上建页表、切窗口时的整串拷贝，实测约 12 字节/格。所以按
- * 「(堆上限 - 96MB 余量) / 12」推，再夹在 [MIN_CELLS, MAX_CELLS] 之间：
- * 200MB 堆算出来 8M 左右（正好是实测不 OOM 的那一档），
- * 开了 largeHeap 的 512MB 堆能到 3500 万，夹到 1400 万——
- * 够《鬼吹灯》这种 210 万字合集整本翻完（约 1050 万格）。
+ * 一格的开销分两段：前 200 万格还是「UTF-16 字符（2 字节）+ 源下标 4 字节」，
+ * 过了 [COMPACT_STREAM_THRESHOLD] 就换成「点位 1 字节 + 源下标 2 位 + 换行表」，
+ * 实测约 1.3 字节/格。上限按 2 字节一格算，留一倍余量：
+ * 512MB 堆（largeHeap）能算到 2 亿格，2000 万字合集（约 1.04 亿格）整本装得下；
+ * 256MB 堆算到 8000 万格（约 1540 万字），再长按内存截断而不是 OOM。
  */
-private const val MAX_BRAILLE_CELLS = 14_000_000
+private const val MAX_BRAILLE_CELLS = 200_000_000
 private const val MIN_BRAILLE_CELLS = 2_000_000
-private const val BYTES_PER_CELL = 16
+private const val BYTES_PER_CELL = 2
 private const val HEAP_RESERVE_BYTES = 96L * 1024 * 1024
+
+/**
+ * 交块缓冲的初始容量（字符）。
+ *
+ * 块是按时间交的（2 秒一块），单块通常几千到几万字；这里给 8 万字起步，
+ * 扩容一两次就够，且**交完就换新的**，不会随全书增长。
+ */
+private const val BATCH_START_CAPACITY = 80_000
 
 /** 当前进程堆能撑多少格。 */
 internal fun maxBrailleCells(
@@ -43,14 +50,25 @@ internal fun maxBrailleCells(
      */
 internal fun BrailleReaderActivity.appendBrailleStream(deltaText: String, deltaCells: IntArray) {
         val before = mStream.length
-        val table = mCellSpans as? CellSourceTable
+        val table = mCellSpans as? CellPositionSource
         if (table != null && table.sourceText == mSourceText) {
             // 表对象不换，只往尾部追加位置：屏显按格取字依赖的正是这一个表。
-            table.appendAll(deltaCells)
+            when (table) {
+                is CellSourceTable -> table.appendAll(deltaCells)
+                is CompactCellSourceTable -> table.appendAll(deltaCells)
+            }
         } else {
             mCellSpans = CellSourceTable(mSourceText, deltaCells)
         }
-        mStream += deltaText
+        // 大书的流是紧凑流：接着往尾巴追加，不重新拼串（拼一次就是几百兆）。
+        val stream = mStream
+        mStream = if (stream is BrailleCellStream) {
+            stream.appendCells(deltaText)
+        } else {
+            stream.sliceOf(0) + deltaText
+        }
+        // 长过阀值就切紧凑结构：后面的块直接往一字节/格的流里追，不再拼 String。
+        compactStreamIfHuge()
         rebuildPageOffsetsIncremental(keepPosition = true)
         showPage(resetScroll = false)
         Log.d(BrailleReaderActivity.LOG_TAG, "append: +${deltaText.length} stream=$before->${mStream.length} " +
@@ -123,6 +141,10 @@ internal data class TranslatedChunk(
      * 段落起点记在全书坐标系里，跨段不串位；逐格源下标进 int 缓冲，
      * 不用 List<CellSource>（378 万格逐格建对象会把 256MB 堆吃穿）。
      * 某段翻译失败时不再整本回退，而是把已经翻好的部分交出去并说明停在哪。
+     *
+     * 缓冲区**交完就清**：以前把整本攒在一个 StringBuilder + 一个大 int 缓冲里，
+     * 交块只是「换了个下标」，2000 万字的合集光这两块就要 300MB，翻到一半必 OOM。
+     * 现在每交一块就换新的缓冲，工作内存只跟「一块有多长」有关（2 秒量级），与全书多长无关。
      */
 internal fun BrailleReaderActivity.translateParagraphs(
         text: String,
@@ -131,28 +153,31 @@ internal fun BrailleReaderActivity.translateParagraphs(
         onChunk: (TranslatedChunk) -> Unit,
     ) {
         val startedAt = System.currentTimeMillis()
-        val sb = StringBuilder(text.length)
-        val positions = IntPositionBuffer(text.length + 16)
         val cellLimit = maxBrailleCells()
         Log.i(BrailleReaderActivity.LOG_TAG,
             "translate start: chars=${text.length} cellLimit=$cellLimit " +
                 "maxHeap=${Runtime.getRuntime().maxMemory() / 1024 / 1024}MB")
         var index = 0
+        /** 当前段首在**全书**坐标系里的字符下标：段落位置要跨段累加，不能只看段内。 */
         var paragraphStart = 0
         var invalidCells = 0
         var failedAt = 0
         var overflowed = false
-        var publishedChars = 0
+        // 已交出去的总格数（上限判断看它 + 当前块），以及当前这一块的缓冲。
         var publishedCells = 0
+        var batch = StringBuilder(BATCH_START_CAPACITY)
+        var batchPositions = IntPositionBuffer(BATCH_START_CAPACITY)
         var lastPublishAt = SystemClock.uptimeMillis()
 
         fun publish(done: Boolean) {
-            if (sb.length == publishedChars && !done) return
+            if (batch.isEmpty() && !done) return
             // 交出去的必须是**增量**：UI 侧只往流末尾追，整段重复交会翻倍铺流。
-            val delta = sb.substring(publishedChars)
-            val deltaCells = positions.copyFrom(publishedCells)
-            publishedChars = sb.length
-            publishedCells += deltaCells.size
+            val delta = batch.toString()
+            val deltaCells = batchPositions.toIntArray()
+            // 交完立刻换缓冲：旧的那块由 GC 收走，工作内存不随全书增长。
+            batch = StringBuilder(BATCH_START_CAPACITY)
+            batchPositions = IntPositionBuffer(BATCH_START_CAPACITY)
+            publishedCells += delta.length
             lastPublishAt = SystemClock.uptimeMillis()
             // 先落盘再上屏：写盘顺序与 append 顺序一致，中途被杀也只丢最后一块。
             onPersist(delta, deltaCells)
@@ -167,11 +192,17 @@ internal fun BrailleReaderActivity.translateParagraphs(
         }
 
         try {
-            for (paragraph in text.split('\n')) {
+            // 逐行扫描，不做 split：2000 万字的合集有二十万段，split 一次要建
+            // 二十万个 String + 一个大数组，白白多出几十兆峰值。
+            var lineStart = 0
+            while (lineStart <= text.length) {
                 // 用户点了「停止翻译」：保留已经翻好并落盘的部分，直接结束。
                 if (mCancelTranslate) break
+                val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+                val paragraph = text.substring(lineStart, lineEnd)
+                lineStart = lineEnd + 1
                 if (paragraph.isBlank()) {
-                    sb.append('\n')
+                    batch.append('\n')
                     paragraphStart += paragraph.length + 1
                     continue
                 }
@@ -191,7 +222,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
                     failedAt = index
                     break
                 }
-                sb.append(BrailleFileDecoder.cellsToUnicodeText(res.cells)).append('\n')
+                batch.append(BrailleFileDecoder.cellsToUnicodeText(res.cells)).append('\n')
                 // 每格回挂到源字符：位置数组比格数短时缺的格按无映射补 -1，宁缺不串。
                 val cellCount = res.cells.size
                 val toText = res.brailleToTextPositions
@@ -199,23 +230,23 @@ internal fun BrailleReaderActivity.translateParagraphs(
                     val pos = if (cell < toText.size) toText[cell] else -1
                     val mapped = if (pos in paragraph.indices) paragraphStart + pos else -1
                     if (mapped < 0) invalidCells++
-                    positions.add(mapped)
+                    batchPositions.add(mapped)
                 }
                 paragraphStart += paragraph.length + 1
                 // 单本格数上限：整部合集（几百万字）翻出来的点位流能到上千万格，
                 // 流 + 逐格源下标会把 200MB 堆吃穿。到线就停，已翻的照样能读。
-                if (sb.length >= cellLimit) {
+                if (publishedCells + batch.length >= cellLimit) {
                     overflowed = true
                     if (failedAt == 0) failedAt = index
                     Log.w(BrailleReaderActivity.LOG_TAG,
-                        "translate overflow: cells=${sb.length} atParagraph=$index")
+                        "translate overflow: cells=${publishedCells + batch.length} atParagraph=$index")
                     break
                 }
                 val sincePublish = SystemClock.uptimeMillis() - lastPublishAt
                 // 一次至少交够 BrailleReaderActivity.MIN_PUBLISH_CHARS，别把一段话当一页先推上去：
                 // 冷启动等分词器的那几秒会把「2 秒交一块」的时钟提前打满。
-                if (sb.length >= BrailleReaderActivity.MIN_PUBLISH_CHARS &&
-                    ((publishedChars == 0 && sb.length >= BrailleReaderActivity.FIRST_PUBLISH_CHARS) ||
+                if (batch.length >= BrailleReaderActivity.MIN_PUBLISH_CHARS &&
+                    ((publishedCells == 0 && batch.length >= BrailleReaderActivity.FIRST_PUBLISH_CHARS) ||
                         sincePublish >= BrailleReaderActivity.PUBLISH_INTERVAL_MS)) {
                     publish(false)
                 }
@@ -226,7 +257,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
             if (failedAt == 0) failedAt = index + 1
         }
 
-        Log.d(BrailleReaderActivity.LOG_TAG, "translate end: paragraphs=$index chars=${sb.length} " +
+        Log.d(BrailleReaderActivity.LOG_TAG, "translate end: paragraphs=$index cells=${publishedCells + batch.length} " +
             "invalidCells=$invalidCells failedAt=$failedAt " +
             "elapsed=${System.currentTimeMillis() - startedAt}ms")
         publish(true)
