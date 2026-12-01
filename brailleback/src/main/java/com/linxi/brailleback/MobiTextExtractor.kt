@@ -139,6 +139,10 @@ object MobiTextExtractor {
         }
         if (textRecords <= 0) return Result.Failure.NoText
 
+        // 逐条解压，每条只取前 recordSize 字节（默认 4096）：
+        // 记录尾部的字节能多解出几个字符，但那是压缩流的填充，硬拼进去会让
+        // 正文从每 4096 字节处错位，表现是乱码和标签残片。
+        val recordSize = (readU16(bytes, offsets[0] + 10) ?: 4096).takeIf { it > 0 } ?: 4096
         val out = java.io.ByteArrayOutputStream(textLength.coerceAtLeast(4096))
         val last = minOf(textRecords, recordCount - 1)
         for (index in 1..last) {
@@ -147,12 +151,10 @@ object MobiTextExtractor {
             if (end <= begin) continue
             val record = bytes.copyOfRange(begin, end)
             val plain = if (compression == COMPRESSION_NONE) record else decompressPalmDoc(record)
-            out.write(plain)
-            if (out.size() >= textLength) break
+            out.write(plain, 0, minOf(recordSize, plain.size))
         }
-        val raw = out.toByteArray().let {
-            if (textLength in 1..it.size) it.copyOf(textLength) else it
-        }
+        val plain = out.toByteArray()
+        val raw = if (textLength in 1..plain.size) plain.copyOf(textLength) else plain
         return succeeded(decode(raw, encoding))
     }
 
@@ -211,12 +213,20 @@ object MobiTextExtractor {
     private fun decode(raw: ByteArray, encoding: Int): String {
         val clean = raw.filterNot { it == 0.toByte() }
         val charset = if (encoding == 65001) Charsets.UTF_8 else charset("windows-1252")
-        return String(clean.toByteArray(), charset)
+        val text = String(clean.toByteArray(), charset)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
-            .replace(Regex("\\n{3,}"), "\n\n")
+        // 真实 MOBI 的正文记录里装的是 HTML（<html><body><p ...>…</p>），
+        // 直接交给翻译链路会把标签一起念出来，所以先按 EPUB 那套规则剥一遍。
+        val plain = if (MARKUP.containsMatchIn(text)) EbookTextExtractor.htmlToText(text) else text
+        return plain
+            .replace(MULTI_NEWLINE, "\n")
             .trim()
     }
+
+    /** 粗判：正文里是否带 HTML 标签。 */
+    private val MARKUP = Regex("<[a-zA-Z/!][^>]{0,200}>")
+    private val MULTI_NEWLINE = Regex("\\n{2,}")
 
     private fun succeeded(text: String): Result =
         if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
@@ -238,4 +248,5 @@ object MobiTextExtractor {
         return String(bytes, offset, length, Charsets.US_ASCII)
     }
 }
+
 

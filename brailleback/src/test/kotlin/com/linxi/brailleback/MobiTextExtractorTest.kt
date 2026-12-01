@@ -94,6 +94,35 @@ class MobiTextExtractorTest {
     }
 
     @Test
+    fun `html markup in text records is stripped`() {
+        // 真实 Kindle 书的正文记录里装的是 HTML，标签不能进翻译链路。
+        val html = "<html><head></head><body><div><p height=\"1em\" width=\"0pt\">第01章</p>" +
+            "<p height=\"1em\" width=\"0pt\">她惊叫了一声。</p><br></br></div></body></html>"
+        val result = MobiTextExtractor.extract(mobi(html, compression = 2))
+        assertTrue(result is MobiTextExtractor.Result.Success)
+        val text = (result as MobiTextExtractor.Result.Success).text
+        assertEquals("第01章\n她惊叫了一声。", text)
+    }
+
+    @Test
+    fun `record tail junk beyond recordSize is dropped`() {
+        // 真实书里每条记录解压后会多出几个字节的填充垃圾；不按 4096 截断，
+        // 每 4096 字节就会错位一次，表现为乱码和标签残片。
+        val text = "A".repeat(4096)
+        val bytes = mobi(
+            text,
+            compression = 2,
+            padTail = byteArrayOf(0x05, 'X'.code.toByte(), 'X'.code.toByte(),
+                'X'.code.toByte(), 'X'.code.toByte(), 'X'.code.toByte()),
+        )
+        val result = MobiTextExtractor.extract(bytes)
+        assertTrue("应当读出正文，实际是 $result", result is MobiTextExtractor.Result.Success)
+        val out = (result as MobiTextExtractor.Result.Success).text
+        assertEquals(4096, out.length)
+        assertTrue(out.all { it == 'A' })
+    }
+
+    @Test
     fun `supports kindle suffixes only`() {
         assertTrue(MobiTextExtractor.supports("book.MOBI"))
         assertTrue(MobiTextExtractor.supports("book.azw3"))
@@ -110,12 +139,13 @@ class MobiTextExtractorTest {
         compression: Int,
         encryption: Int = 0,
         baseOffset: Int = 0,
+        padTail: ByteArray = ByteArray(0),
     ): ByteArray {
         val raw = text.toByteArray(Charsets.UTF_8)
         val chunks = raw.toList().chunked(4096).map { it.toByteArray() }
         val records = ArrayList<ByteArray>()
         records.add(palmDocHeader(compression, raw.size, chunks.size, encryption))
-        chunks.forEach { records.add(if (compression == 2) lz77Literal(it) else it) }
+        chunks.forEach { records.add((if (compression == 2) lz77Literal(it) else it) + padTail) }
 
         val header = ByteArray(78)
         val name = "MOBI 测试书".toByteArray(Charsets.UTF_8)
@@ -181,6 +211,7 @@ class MobiTextExtractorTest {
         target[offset + 3] = (value and 0xFF).toByte()
     }
 }
+
 
 
 
