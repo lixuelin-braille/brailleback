@@ -100,6 +100,20 @@ class EbookTextExtractorTest {
     }
 
     @Test
+    fun `shtml 与 html 同一条路`() {
+        assertTrue(EbookTextExtractor.supports("章节1.SHTML"))
+        val html = "<html><body><p>第一章</p><p>正文</p></body></html>"
+
+        val result = EbookTextExtractor.extract(
+            html.toByteArray(StandardCharsets.UTF_8), "章节1.shtml")
+
+        assertTrue(result is EbookTextExtractor.Result.Success)
+        val text = (result as EbookTextExtractor.Result.Success).text
+        assertTrue("标签未剥: $text", !text.contains("<p>"))
+        assertTrue("正文缺失: $text", text.contains("第一章") && text.contains("正文"))
+    }
+
+    @Test
     fun `缺少 container 的 zip 判定为无效 epub`() {
         val notEpub = zip("OEBPS/content.opf" to opf("c1" to "ch1.xhtml"))
 

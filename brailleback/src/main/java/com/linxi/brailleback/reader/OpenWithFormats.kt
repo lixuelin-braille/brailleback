@@ -30,7 +30,7 @@ internal object OpenWithFormats {
         "brf", "brl", "bdo", "bdoc",
         // xht 与 EbookTextExtractor 的 SUPPORTED_EXT 保持一致：那份认它，
         // 这份漏了会让「外部打开 .xht」被判未知格式挡在门外面。
-        "epub", "html", "htm", "xhtml", "xht",
+        "epub", "html", "htm", "xhtml", "xht", "shtml", "shtm",
         // PDF 只取文字层，扫描件取不出字，会在阅读器里报「没有文字层」。
         "pdf",
         "md", "markdown",
@@ -38,7 +38,7 @@ internal object OpenWithFormats {
         // 老式办公文档：.doc 走 POI/HWPF，.odt/.fodt 走 zip+XML，.rtf 走控制字剥离。
         "doc", "odt", "fodt", "rtf",
         // Kindle：.mobi/.azw3/.prc 是 PalmDB + PalmDOC，取正文，不做 DRM 解密。
-        "mobi", "azw3", "prc",
+        "mobi", "azw3", "azw", "prc",
     )
 
     /**

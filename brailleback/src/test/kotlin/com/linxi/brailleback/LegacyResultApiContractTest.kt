@@ -94,8 +94,13 @@ class LegacyResultApiContractTest {
                 text.contains("takePersistableUriPermission"))
         }
         val reader = source("BrailleReaderActivity.kt")
-        assertTrue("阅读器不该再自带文件选择器",
-            !reader.contains("ActivityResultContracts.OpenDocument()"))
+        // 阅读器不许再当「打开书籍」的第二个入口；唯一允许的选择器是
+        // 授权失效后的「重新选这本书」（reopenLauncher + askForFileAgain），
+        // 它只在读文件被系统拒绝时被调用。
+        val hasPicker = reader.contains("ActivityResultContracts.OpenDocument()")
+        assertTrue("阅读器自带的选择器只应为授权恢复服务",
+            !hasPicker || (reader.contains("internal val reopenLauncher") &&
+                reader.contains("fun askForFileAgain()")))
         val readerScreen = source("compose/BrailleReaderScreen.kt")
         assertTrue("阅读界面不该再有「打开」按钮",
             !readerScreen.contains("labels.open"))

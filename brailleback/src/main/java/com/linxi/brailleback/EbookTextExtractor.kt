@@ -33,7 +33,7 @@ object EbookTextExtractor {
 
     /** 走本提取器而不是直接文本解码的后缀。 */
     private val SUPPORTED_EXT = setOf(
-        "epub", "html", "htm", "xhtml", "xht", "md", "markdown",
+        "epub", "html", "htm", "xhtml", "xht", "shtml", "shtm", "md", "markdown",
         "docx", "docm")
 
     sealed interface Result {
@@ -67,7 +67,7 @@ object EbookTextExtractor {
         return when (extensionOf(fileName)) {
             "epub" -> extractEpub(bytes)
             "docx", "docm" -> extractWord(bytes)
-            "html", "htm", "xhtml", "xht" -> {
+            "html", "htm", "xhtml", "xht", "shtml", "shtm" -> {
                 val text = htmlToText(BrailleFileDecoder.decode(bytes))
                 if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
             }

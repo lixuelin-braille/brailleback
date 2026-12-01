@@ -38,7 +38,7 @@ object MobiTextExtractor {
     private const val COMPRESSION_PALMDOC = 2
     private const val COMPRESSION_HUFF_CDIC = 17480
 
-    private val SUPPORTED_EXT = setOf("mobi", "azw3", "prc")
+    private val SUPPORTED_EXT = setOf("mobi", "azw3", "azw", "prc")
 
     sealed interface Result {
         /** [truncated] 为真表示文件后半截缺失，[text] 只是能找到的那部分。 */
