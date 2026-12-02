@@ -51,7 +51,7 @@ class DisplayClient(context: Context) : Display {
     /** Holder for the three parallel arrays delivered in one list message. */
     private class DeviceListPayload(
         val addresses: Array<out String>?,
-        val names: Array<out String>?,
+        val names: Array<out String?>?,
         val states: IntArray?
     )
 
@@ -182,6 +182,12 @@ class DisplayClient(context: Context) : Display {
         override fun onServiceConnected(className: ComponentName, binder: IBinder) {
             Log.i(LOG_TAG, "Connected to braille service")
             val localService = IBrailleService.Stub.asInterface(binder)
+            if (localService == null) {
+                // binder 非空时 asInterface 只可能返回代理或本地实例；走到这里说明线格式对不上，
+                // 记一条日志，交给断连处理器重绑，不要在下面直接解引用。
+                Log.e(LOG_TAG, "Braille service binder resolved to null")
+                return
+            }
             try {
                 localService.registerCallback(mServiceCallback)
                 mService = localService
@@ -228,7 +234,7 @@ class DisplayClient(context: Context) : Display {
 
         override fun onDeviceListChanged(
             addresses: Array<out String>?,
-            names: Array<out String>?,
+            names: Array<out String?>?,
             states: IntArray?
         ) {
             mHandler.reportDeviceList(addresses, names, states)
@@ -302,7 +308,7 @@ class DisplayClient(context: Context) : Display {
 
         fun reportDeviceList(
             addresses: Array<out String>?,
-            names: Array<out String>?,
+            names: Array<out String?>?,
             states: IntArray?
         ) {
             obtainMessage(MSG_REPORT_DEVICE_LIST,

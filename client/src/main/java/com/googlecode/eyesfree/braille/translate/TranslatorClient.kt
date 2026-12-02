@@ -189,6 +189,12 @@ class TranslatorClient(context: Context, onInitListener: OnInitListener?) {
         override fun onServiceConnected(className: ComponentName, binder: IBinder) {
             Log.i(LOG_TAG, "Connected to translation service")
             val localService = ITranslatorService.Stub.asInterface(binder)
+            if (localService == null) {
+                // binder 非空时 asInterface 只可能返回代理或本地实例；走到这里说明线格式对不上，
+                // 记一条日志后交给断连处理器重绑，不要在下面直接解引用。
+                Log.e(LOG_TAG, "Translation service binder resolved to null")
+                return
+            }
             try {
                 localService.setCallback(mServiceCallback)
                 mService = localService

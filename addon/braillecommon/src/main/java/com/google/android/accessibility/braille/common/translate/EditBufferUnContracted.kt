@@ -146,7 +146,7 @@ open class EditBufferUnContracted(
                     "]",
             )
             if (emitDots) {
-                talkBack.speak(textToSpeak, TalkBackSpeaker.AnnounceType.INTERRUPT)
+                talkBack.speak(textToSpeak ?: "", TalkBackSpeaker.AnnounceType.INTERRUPT)
             }
             result = textToSpeak!!
         } else if (shouldSpeakResolvedTranslation()) {

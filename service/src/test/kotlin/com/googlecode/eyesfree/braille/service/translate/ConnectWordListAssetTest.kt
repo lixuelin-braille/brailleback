@@ -123,12 +123,12 @@ class ConnectWordListAssetTest {
     fun serviceLoadsConnectAssetAtStartup() {
         // 契约：词表不加载就等于没实现，所以钉住调用点。
         val candidates = listOf(
-            File("src/com/googlecode/eyesfree/braille/service/translate/TranslatorService.java"),
-            File("../service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.java"),
-            File("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.java")
+            File("src/com/googlecode/eyesfree/braille/service/translate/TranslatorService.kt"),
+            File("../service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.kt"),
+            File("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.kt")
         )
         val file = candidates.firstOrNull { it.isFile }
-        assertTrue("TranslatorService.java 应可定位", file != null)
+        assertTrue("TranslatorService.kt 应可定位", file != null)
         val text = file!!.readText(Charsets.UTF_8)
         assertTrue("启动时必须打开 segment_connect.txt", text.contains("segment_connect.txt"))
         assertTrue("必须调用 loadConnectExtra", text.contains("loadConnectExtra"))

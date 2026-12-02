@@ -472,8 +472,13 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
      * whoever starts first owns the single RollingFileLog.
      */
     private fun configureProcessLogging() {
-        LogUtils.setLogLevel(computeLogLevel())
+        val level = computeLogLevel()
+        LogUtils.setLogLevel(level)
         LogFileWriter.init(this)
+        // brltty 有自己的一套级别（默认 notice），和上面的 LogUtils 互不影响。
+        // 不把这里的设置推下去，驱动探测、包级收发这类日志永远不会出现，
+        // 现场只能看到连接生命周期那几行。
+        BrlttyLogLevels.setPending(level)
     }
 
     /**

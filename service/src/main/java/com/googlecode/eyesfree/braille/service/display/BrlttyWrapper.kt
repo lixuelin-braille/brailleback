@@ -53,9 +53,9 @@ import java.io.IOException
  *   real static methods on `BrlttyWrapper`;
  * - instance natives `initNative`, `startNative`, `stopNative`,
  *   `writeWindowNative`, `readCommandNative`, `addBytesFromDeviceNative`,
- *   `getKeyMapNative`, `getTextCellsNative`, `getStatusCellsNative` — these
- *   must stay instance members; moving them to the companion would change the
- *   JNI receiver from `jobject` to `jclass`.
+ *   `getKeyMapNative`, `getTextCellsNative`, `getStatusCellsNative`,
+ *   `setLogLevelNative` — these must stay instance members; moving them to the
+ *   companion would change the JNI receiver from `jobject` to `jclass`.
  *
  * `tablesDirPath` is a plain Kotlin property only because Kotlin emits a
  * backing field of that exact name for it. Converting it to a computed
@@ -78,12 +78,16 @@ class BrlttyWrapper(
 
     init {
         initNative(context)
+        applyPendingLogLevel()
     }
 
     /**
      * Initializes the driver, making sure there is a device connected.
      */
     fun start(): Boolean {
+        // 先放开级别再建驱动，否则驱动 enable 阶段的日志（探测结果、
+        // 包级收发）会在默认 information 下被丢掉。
+        applyPendingLogLevel()
         var brailleDevice: String? = mDeviceInfo.getBrailleDevice()
         if (brailleDevice == null) {
             try {
@@ -108,6 +112,34 @@ class BrlttyWrapper(
      */
     fun stop() {
         stopNative()
+    }
+
+    /**
+     * 运行时设置 brltty 自身的日志级别（C 侧那套 0..7，默认 information）。
+     *
+     * 与 [LogUtils] 的进程日志级别是两套东西：这里影响的是驱动是否输出探针、
+     * 包级收发这类细节。参数按 brltty 的规则解析，可写 `"debug"`，也可带类别
+     * （如 `"debug,brldrv"`）。返回 false 表示 brltty 不认识该级别/类别。
+     */
+    fun setLogLevel(level: String): Boolean = try {
+        setLogLevelNative(level).also { ok ->
+            if (!ok) Log.w(LOG_TAG, "brltty rejected log level: $level")
+        }
+    } catch (t: Throwable) {
+        Log.w(LOG_TAG, "Could not set the brltty log level", t)
+        false
+    }
+
+    /** 每次构造/启动前把当前选定的级别推给 brltty。 */
+    private fun applyPendingLogLevel() {
+        val level = BrlttyLogLevels.pendingName()
+        try {
+            if (!setLogLevelNative(level)) {
+                Log.w(LOG_TAG, "brltty rejected log level: $level")
+            }
+        } catch (t: Throwable) {
+            Log.w(LOG_TAG, "Could not set the brltty log level", t)
+        }
     }
 
     fun getDisplayProperties(): BrailleDisplayProperties {
@@ -248,6 +280,8 @@ class BrlttyWrapper(
 
     @Throws(IOException::class)
     private external fun addBytesFromDeviceNative(bytes: ByteArray, size: Int)
+
+    private external fun setLogLevelNative(level: String): Boolean
 
     private external fun getKeyMapNative(): Array<BrailleKeyBinding>?
 

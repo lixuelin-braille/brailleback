@@ -56,7 +56,9 @@ class EditBufferKorean(
       BrailleCommonLog.d(TAG, "numericMode = true by getNumeric().equals(brailleCharacter)")
     }
     val speak = getSpeakableAnnouncement(brailleCharacter)
-    talkBack.speak(speak, TalkBackSpeaker.AnnounceType.INTERRUPT_AND_UNINTERRUPTIBLE_BY_NEW_SPEECH)
+    // 原 Java 接口参数是平台类型，允许传 null；Kotlin 接口签名非空，这里显式兜底成空串，
+    // 语义等同“没有可播报内容”，且不会把 null 传给播报实现。
+    talkBack.speak(speak ?: "", TalkBackSpeaker.AnnounceType.INTERRUPT_AND_UNINTERRUPTIBLE_BY_NEW_SPEECH)
     val result = getAppendResult(brailleCharacter)
     var input = ""
     if (!TextUtils.isEmpty(result)) {

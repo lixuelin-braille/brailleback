@@ -38,7 +38,7 @@ class SettingsStoreContractTest {
     private val storeSource get() = text("libraries/utils/src/main/java/com/googlecode/eyesfree/utils/SettingsStore.kt")
 
     private val translatorSource
-        get() = text("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.java")
+        get() = text("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.kt")
 
     @Test
     fun crossProcessKeyAllowListIsExactlyChineseSegmentation() {
@@ -120,7 +120,7 @@ class SettingsStoreContractTest {
             it.isFile && (it.extension == "kt" || it.extension == "java")
         }.forEach { file ->
             // 唯一允许的是 :service 进程的 TranslatorService。
-            if (file.name != "TranslatorService.java" &&
+            if (file.name != "TranslatorService.kt" &&
                 file.readText().contains("getDefaultSharedPreferences(")
             ) {
                 offenders.add(file.name)
