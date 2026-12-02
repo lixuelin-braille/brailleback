@@ -43,6 +43,14 @@
 
 #define LOG_TAG "BrlttyEncoder_native"
 
+/*
+ * brltty 的运行时日志级别切换。声明在 third_party/brltty/Headers/embed.h:42，
+ * 这里单独再声明一次，避免为一个函数把 embedded program 的整套头文件拉进来。
+ * 参数接受级别（"0".."7" 或 "emergency".."debug"）以及逗号分隔的日志类别，
+ * 例如 "debug" 或 "debug,brldrv"；类别用于单独放开某个模块的日志。
+ */
+extern int changeLogLevel(const char *operand);
+
 #define DISPLAY_PLATFORM_PACKAGE \
   "com/googlecode/eyesfree/braille/display/"
 #define JNIMETHOD(fn) \
@@ -286,6 +294,22 @@ releaseDriverCodeChars:
   (*env)->ReleaseStringUTFChars(env, driverCode, driverCodeChars);
 out:
   return result;
+}
+
+jboolean JNIMETHOD(setLogLevelNative)(JNIEnv* env, jobject thiz, jstring level) {
+  if (!level) {
+    return JNI_FALSE;
+  }
+  const char *chars = (*env)->GetStringUTFChars(env, level, NULL);
+  if (!chars) {
+    // OutOfMemoryError already thrown.
+    return JNI_FALSE;
+  }
+  int ok = changeLogLevel(chars);
+  // 必须在 ReleaseStringUTFChars 之前打日志：chars 的所有权属于 JVM。
+  LOGI("brltty log level: %s (ok=%d)", chars, ok);
+  (*env)->ReleaseStringUTFChars(env, level, chars);
+  return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 void JNIMETHOD(stopNative)(JNIEnv* env, jobject thiz) {

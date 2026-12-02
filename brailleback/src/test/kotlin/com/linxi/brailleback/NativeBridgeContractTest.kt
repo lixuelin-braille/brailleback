@@ -39,8 +39,8 @@ class NativeBridgeContractTest {
 
     // ---------------------------------------------------------------- 服务侧
 
-    private val libLouisJava =
-        "service/src/main/java/com/googlecode/eyesfree/braille/service/translate/LibLouisWrapper.java"
+    private val libLouisSource =
+        "service/src/main/java/com/googlecode/eyesfree/braille/service/translate/LibLouisWrapper.kt"
     private val libLouisC = "service/jni/liblouiswrapper/LibLouisWrapper.c"
     private val brlttyKt = "service/src/main/java/com/googlecode/eyesfree/braille/service/display/BrlttyWrapper.kt"
     private val brlttyC = "service/jni/brlttywrapper/BrlttyWrapper.c"
@@ -65,6 +65,7 @@ class NativeBridgeContractTest {
         "getStatusCellsNative",
         "getTextColumnsNative",
         "getTextRowsNative",
+        "setLogLevelNative",
         "classInitNative",
         "getUsbDriverTableNative",
         "getBluetoothDriverTableNative",
@@ -72,18 +73,18 @@ class NativeBridgeContractTest {
 
     @Test
     fun liblouisWrapperKeepsItsPackageAndNativeMethods() {
-        val src = text(libLouisJava)
+        val src = text(libLouisSource)
 
         assertTrue(
             "LibLouisWrapper 的包名就是 JNI 符号的一部分，不能改",
-            src.contains("package com.googlecode.eyesfree.braille.service.translate;")
+            src.contains("package com.googlecode.eyesfree.braille.service.translate")
         )
         assertTrue(
             "库名必须与 service/jniLibs 里的 liblouiswrap.so 对应",
             src.contains("""System.loadLibrary("louiswrap")""")
         )
 
-        val declared = named(src, Regex("""native\s+[A-Za-z0-9_\[\]<>., ]+?\s+(\w+)\s*\("""))
+        val declared = named(src, Regex("""external fun (\w+)\s*\("""))
         assertEquals(
             "native 方法集合变了就必须同步改 C 侧符号与本测试",
             libLouisMethods,
@@ -149,19 +150,19 @@ class NativeBridgeContractTest {
 
     // ---------------------------------------------------------------- 插件侧
 
-    private val addonLouisJava =
-        "addon/brailletranslate/src/main/java/com/google/android/accessibility/braille/translate/liblouis/LouisTranslation.java"
+    private val addonLouisSource =
+        "addon/brailletranslate/src/main/java/com/google/android/accessibility/braille/translate/liblouis/LouisTranslation.kt"
     private val addonLouisHeader =
         "addon/brailletranslate/jni/liblouiswrapper/louis_translation.h"
 
     @Test
     fun addonLouisTranslationKeepsItsOwnPrefixAndLibrary() {
-        val src = text(addonLouisJava)
+        val src = text(addonLouisSource)
 
         assertTrue(
             "插件侧包名与主应用侧故意不同，统一它等于两处同时失效",
             src.contains(
-                "package com.google.android.accessibility.braille.translate.liblouis;"
+                "package com.google.android.accessibility.braille.translate.liblouis"
             )
         )
         assertTrue(
@@ -169,7 +170,7 @@ class NativeBridgeContractTest {
             src.contains("""System.loadLibrary("louiswrap_tb")""")
         )
 
-        val declared = named(src, Regex("""native\s+[A-Za-z0-9_\[\]<>., ]+?\s+(\w+)\s*\("""))
+        val declared = named(src, Regex("""external fun (\w+)\s*\("""))
         assertEquals(
             "插件侧 native 方法集合变了就要同步改 louis_translation.cc 与本测试",
             libLouisMethods,
@@ -204,7 +205,7 @@ class NativeBridgeContractTest {
 
     @Test
     fun tableDirectoryAndRawResourceNamesAreStable() {
-        val translator = text("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.java")
+        val translator = text("service/src/main/java/com/googlecode/eyesfree/braille/service/translate/TranslatorService.kt")
 
         // 表目录名写在内核态无关的 Java 侧，但 .so 里的查表逻辑依赖「调用方把目录传对」。
         assertTrue(

@@ -12,6 +12,7 @@ import com.linxi.brailleback.BuildConfig
 import com.linxi.brailleback.R
 import com.googlecode.eyesfree.utils.LogUtils
 import com.googlecode.eyesfree.utils.TestBuild
+import com.googlecode.eyesfree.braille.service.display.BrlttyLogLevels
 
 /**
  * brailleback盲文-specific preference utilities (Kotlin 版).
@@ -48,6 +49,7 @@ object PreferenceUtils {
     fun initLogLevel(context: Context) {
         if (BuildConfig.DIAG_LOG_LEVEL > 0) {
             LogUtils.setLogLevel(BuildConfig.DIAG_LOG_LEVEL)
+            BrlttyLogLevels.setPending(BuildConfig.DIAG_LOG_LEVEL)
             return
         }
         if (BuildConfig.DEBUG) {
@@ -60,6 +62,7 @@ object PreferenceUtils {
         }
         val logLevel = getLogLevel(context)
         LogUtils.setLogLevel(logLevel)
+        BrlttyLogLevels.setPending(logLevel)
     }
 
     /**
@@ -72,12 +75,16 @@ object PreferenceUtils {
         // 诊断包里级别是硬编码的，设置页改不动它。
         if (BuildConfig.DIAG_LOG_LEVEL > 0) {
             LogUtils.setLogLevel(BuildConfig.DIAG_LOG_LEVEL)
+            BrlttyLogLevels.setPending(BuildConfig.DIAG_LOG_LEVEL)
             return false
         }
         // Keep the live level consistent with getLogLevel(): in debug builds a
         // tester may raise verbosity above the floor, but never drop below it.
-        LogUtils.setLogLevel(
-            if (BuildConfig.DEBUG) minOf(logLevel, debugFloor) else logLevel)
+        val level = if (BuildConfig.DEBUG) minOf(logLevel, debugFloor) else logLevel
+        LogUtils.setLogLevel(level)
+        // brltty 的 C 侧是另一套级别：native 只能在驱动线程里改，所以这里
+        // 只记「待应用」，下一次建立驱动连接时由 BrlttyWrapper 推下去。
+        BrlttyLogLevels.setPending(level)
         return true
     }
 
