@@ -57,6 +57,14 @@ enum class BrailleExportFormat(val extension: String, val mime: String) {
     BRF("brf", "application/octet-stream"),
     BRL("brl", "text/plain"),
     UNICODE_TXT("txt", "text/plain"),
+
+    /**
+     * 原文件另存：不解码、不折行、不转码，逐字节复制当前书的源文件。
+     *
+     * [extension] 留空——原文件的扩展名跟着源文件名走（可能是 .brf、.bdo、.docx），
+     * 不在枚举里写死；文件名由 `originalExportName` 按源文件名拼。
+     */
+    ORIGINAL("", "application/octet-stream"),
 }
 
 /**
@@ -65,10 +73,14 @@ enum class BrailleExportFormat(val extension: String, val mime: String) {
  * - [WORD]（默认）：只在空方处断行，行尾保留该空方；整行没有空方才按方数硬切。
  *   中文经分词后每两个词之间有一个空方，因此不会把词或音节劈开。
  * - [CELL]：改造前的纯方数硬切，每满列数一刀；保留它只为与旧基线逐字节对照。
+ * - [NONE]：完全不折行，一段就是一行。阅读流里的换行是装载时按点显器方数
+ *   重排的结果，选它等于「行宽跟着点显器走」，适合原书本来就是固定行宽、
+ *   或要拿去给同宽设备/刻印机继续排的场景。
  */
 enum class BrailleWrapMode {
     WORD,
     CELL,
+    NONE,
 }
 
 /**
@@ -89,6 +101,9 @@ internal object BrailleLineWrap {
         cellOffset: Int = 0,
     ): List<String> {
         require(columns > 0) { "columns must be > 0" }
+        // 不折行：整段原样一行交出去。段落里本来就没有换行符，所以这里
+        // 返回的单行等于「保留阅读流里原有的段落换行」。
+        if (mode == BrailleWrapMode.NONE) return listOf(raw)
         val out = ArrayList<String>()
         var start = 0
         while (start < raw.length) {
@@ -216,6 +231,9 @@ object BrailleExporter {
             BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules)
             BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules)
             BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
+            // 原文件另存不走编码层：字节原样复制在 ReaderExport.onOriginalExportUri。
+            BrailleExportFormat.ORIGINAL ->
+                error("原文件另存不经过编码层，不应调用 BrailleExporter.export")
         }
     }
 
@@ -362,11 +380,20 @@ object BrailleExporter {
      * 预估导出版面总页数：按几何折行后统计物理行数，再按 [PageGeometry.linesPerPage]
      * 切页。供导出前预览播报「每行 N 方、每页 M 行、共 K 页」，不写盘、不改流。
      */
-    fun pageCount(stream: String, geometry: PageGeometry): Int {
+    fun pageCount(
+        stream: String,
+        geometry: PageGeometry,
+        wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
+    ): Int {
         var lines = 0
         for (raw in stream.split('\n')) {
             val len = raw.trimEnd('\r').length
-            lines += if (len == 0) 1 else (len + geometry.columns - 1) / geometry.columns
+            lines += when {
+                len == 0 -> 1
+                // 不折行时一段只占一行，多长的段都只算一行。
+                wrapMode == BrailleWrapMode.NONE -> 1
+                else -> (len + geometry.columns - 1) / geometry.columns
+            }
         }
         if (lines == 0) lines = 1
         return (lines + geometry.linesPerPage - 1) / geometry.linesPerPage

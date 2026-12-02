@@ -268,6 +268,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         onExportUri(uri)
     }
 
+    /** 原文件另存：字节不动，扩展名由源文件名带出，MIME 统一按 octet-stream。 */
+    internal val originalExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        onOriginalExportUri(uri)
+    }
+
     /**
      * 摘录导出（书签处原文成 md）：与盲文导出共用同一套 SAF + 后台写盘流程，
      * 但取书签、算原文坐标要回主线程，所以发起时先把偏移存在这里。
@@ -895,6 +901,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         internal const val KEY_EXPORT_FOLLOW_DISPLAY = "export_follow_display"
         /** 导出折行是否按词断（空方处断行）；默认开启。 */
         internal const val KEY_EXPORT_WORD_WRAP = "export_word_wrap"
+
+        /** 三档折行方式存这里（WORD / CELL / NONE）；旧版本只有上面那个布尔开关。 */
+        internal const val KEY_EXPORT_WRAP_MODE = "export_wrap_mode"
         internal const val EXPORT_MIN_COLUMNS = 20
         /** 导出自定义方数上限，与规范上限同源（每行不超过 40 方）。 */
         internal const val EXPORT_MAX_COLUMNS = PageGeometry.MAX_COLUMNS

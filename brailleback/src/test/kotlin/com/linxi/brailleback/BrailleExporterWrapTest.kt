@@ -111,16 +111,44 @@ class BrailleExporterWrapTest {
     }
 
     @Test
-    fun longRunWithoutBlankStillFillsFullLines() {
-        // 整段没有空方（超长词/英文串）：两种模式都按显式 40 方填满。
-        val stream = (1..90).joinToString("") { cell(3).toString() }
-        val geometry = PageGeometry(40, 25)
-        val word = BrailleExporter.export(stream, BrailleExportFormat.BRF, geometry)
-            .content.split("\r\n").map { it.length }
-        val cellMode = BrailleExporter.export(
-            stream, BrailleExportFormat.BRF, geometry, wrapMode = BrailleWrapMode.CELL)
-            .content.split("\r\n").map { it.length }
-        assertEquals(listOf(40, 40, 10), word)
-        assertEquals(listOf(40, 40, 10), cellMode)
+    fun noneModeKeepsOneParagraphPerLine() {
+        // 不折行：一段一条长行，行宽不再受版面列数约束；段落换行照旧。
+        val stream = spacedStream() + "\n" + (1..20).joinToString("") { cell(4).toString() }
+        val geometry = PageGeometry(20, 25)
+        val lines = BrailleExporter.export(
+            stream, BrailleExportFormat.BRL, geometry, wrapMode = BrailleWrapMode.NONE)
+            .content.split("\r\n")
+        assertEquals(2, lines.size)
+        assertEquals("第一段 61 方原样一行", 61, lines[0].length)
+        assertEquals(20, lines[1].length)
+    }
+
+    @Test
+    fun noneModeStillPagesByParagraphCount() {
+        // 不折行时每段只占一行；按列宽折行时同样三段会被折成六行。页数必须跟着折行档走。
+        val paragraph = (1..25).joinToString("") { cell(1).toString() }
+        val stream = (1..3).joinToString("\n") { paragraph }
+        val geometry = PageGeometry(20, 2)
+        val text = BrailleExporter.export(
+            stream, BrailleExportFormat.BRL, geometry, wrapMode = BrailleWrapMode.NONE)
+        assertEquals(3, text.content.split("\r\n").size)
+        assertEquals(
+            "不折行：3 段 / 每页 2 行 = 2 页",
+            2,
+            BrailleExporter.pageCount(stream, geometry, BrailleWrapMode.NONE))
+        assertEquals(
+            "按列宽折行：3 段 × 2 行 = 6 行 / 每页 2 行 = 3 页",
+            3,
+            BrailleExporter.pageCount(stream, geometry, BrailleWrapMode.WORD))
+    }
+
+    @Test
+    fun noneModeKeepsBrfPageBreaks() {
+        // 不折行不影响分页符：BRF 每满每页行数仍插 FF。
+        val stream = (1..5).joinToString("\n") { cell(1).toString() }
+        val content = BrailleExporter.export(
+            stream, BrailleExportFormat.BRF, PageGeometry(40, 2),
+            wrapMode = BrailleWrapMode.NONE).content
+        assertEquals(2, content.count { it == '\u000C' })
     }
 }

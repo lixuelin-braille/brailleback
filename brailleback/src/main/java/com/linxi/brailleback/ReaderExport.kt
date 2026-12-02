@@ -29,17 +29,24 @@ internal fun BrailleReaderActivity.exportFormatLabelRes(format: BrailleExportFor
         BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf
         BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl
         BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf
+        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig
     }
 
 internal fun BrailleReaderActivity.exportFormatDescRes(format: BrailleExportFormat): Int = when (format) {
         BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf_desc
         BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl_desc
         BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf_desc
+        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig_desc
     }
 
 internal fun BrailleReaderActivity.onExportPicked(index: Int) {
         val format = ExportFormatCatalog.formatAt(index)
         pendingFormat = format
+        // 原文件另存不看版面：字节原样复制，没有折行也没有分页，直接起 SAF。
+        if (format == BrailleExportFormat.ORIGINAL) {
+            startOriginalExport()
+            return
+        }
         showGeometryDialog()
     }
 
@@ -49,7 +56,7 @@ internal fun BrailleReaderActivity.geometryChoices(): List<GeometryChoice> = Exp
         fixedColumns = PageGeometry.PRESET_COLUMNS,
         fixedLines = PageGeometry.PRESET_LINES,
         linesForFollow = loadGeometry().linesPerPage,
-        wordWrap = wordWrapEnabled(),
+        wrapMode = exportWrapMode(),
     )
 
 internal fun BrailleReaderActivity.showGeometryDialog() {
@@ -65,8 +72,11 @@ internal fun BrailleReaderActivity.showGeometryDialog() {
                 GeometryChoice.Custom ->
                     getString(R.string.braille_reader_export_geometry_custom)
                 is GeometryChoice.WrapToggle -> getString(
-                    if (choice.wordWrap) R.string.braille_reader_export_wrap_word
-                    else R.string.braille_reader_export_wrap_cell)
+                    when (choice.mode) {
+                        BrailleWrapMode.WORD -> R.string.braille_reader_export_wrap_word
+                        BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell
+                        BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none
+                    })
             }
         }
         val reported = ExportGeometryCatalog.followCells(mReportedCells)
@@ -98,13 +108,16 @@ internal fun BrailleReaderActivity.onGeometryPicked(which: Int) {
                     getString(R.string.braille_reader_export_geometry_title))
             }
             is GeometryChoice.WrapToggle -> {
-                // 折行开关不导出、不关弹窗：切完立刻把弹窗按新状态重建，
-                // 让用户马上听到「现在是按词断/按方数」，再决定选哪一档版面。
-                val next = !choice.wordWrap
-                saveWordWrap(next)
+                // 折行开关不导出、不关弹窗：换完一档立刻把弹窗按新状态重建，
+                // 让用户马上听到「现在是哪一档」，再决定选哪个版面。
+                val next = ExportGeometryCatalog.nextWrapMode(choice.mode)
+                saveWrapMode(next)
                 announce(getString(
-                    if (next) R.string.braille_reader_export_wrap_word_announce
-                    else R.string.braille_reader_export_wrap_cell_announce))
+                    when (next) {
+                        BrailleWrapMode.WORD -> R.string.braille_reader_export_wrap_word_announce
+                        BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell_announce
+                        BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none_announce
+                    }))
                 showGeometryDialog()
             }
         }
@@ -148,13 +161,28 @@ internal fun BrailleReaderActivity.saveFollowDisplay(enabled: Boolean) {
             .apply()
     }
 
-    /** 导出折行是否按词断；默认开启，关掉就是改造前的纯方数硬切。 */
-internal fun BrailleReaderActivity.wordWrapEnabled(): Boolean =
-        SettingsStore.get(this).getBoolean(BrailleReaderActivity.KEY_EXPORT_WORD_WRAP, true)
+    /**
+     * 导出折行方式：按词 / 按方数 / 不折行，默认按词。
+     *
+     * 旧版本只存了一个布尔开关（`KEY_EXPORT_WORD_WRAP`），
+     * 升级用户第一次进来时按它折算成两档，之后一律读新键。
+     */
+internal fun BrailleReaderActivity.exportWrapMode(): BrailleWrapMode {
+        val prefs = SettingsStore.get(this)
+        val saved = prefs.getString(BrailleReaderActivity.KEY_EXPORT_WRAP_MODE, null)
+        if (saved != null) {
+            return BrailleWrapMode.entries.firstOrNull { it.name == saved } ?: BrailleWrapMode.WORD
+        }
+        return if (prefs.getBoolean(BrailleReaderActivity.KEY_EXPORT_WORD_WRAP, true)) {
+            BrailleWrapMode.WORD
+        } else {
+            BrailleWrapMode.CELL
+        }
+    }
 
-internal fun BrailleReaderActivity.saveWordWrap(enabled: Boolean) {
+internal fun BrailleReaderActivity.saveWrapMode(mode: BrailleWrapMode) {
         SettingsStore.get(this).edit()
-            .putBoolean(BrailleReaderActivity.KEY_EXPORT_WORD_WRAP, enabled)
+            .putString(BrailleReaderActivity.KEY_EXPORT_WRAP_MODE, mode.name)
             .apply()
     }
 
@@ -166,10 +194,18 @@ internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = ExportGeom
     )
 
 internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
+        // 原文件另存不排版、不分页，版面弹窗与页数播报对它都没有意义。
+        if (format == BrailleExportFormat.ORIGINAL) {
+            startOriginalExport()
+            return
+        }
         if (mExporting || isFinishing) return
         mExporting = true
         pendingFormat = format
         val geometry = resolvedGeometry()
+        // 折行方式同样在进线程前定死：页数播报和实际写盘必须按同一档折行，
+        // 「不折行」时一段只算一行，页数和折行档对不上就会播报一个假页数。
+        val wrapMode = exportWrapMode()
         val base = BrailleExporter.sanitizeFileName(currentBookName())
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
             .format(Date())
@@ -191,15 +227,17 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                 BrailleExportFormat.BRF -> brfExportLauncher.launch(initialName)
                 BrailleExportFormat.BRL,
                 BrailleExportFormat.UNICODE_TXT -> textExportLauncher.launch(initialName)
+                // 已在函数开头分派给 startOriginalExport，走不到这里。
+                BrailleExportFormat.ORIGINAL -> Unit
             }
         }
         if (streamSnapshot is String) {
-            proceed(BrailleExporter.pageCount(streamSnapshot, geometry))
+            proceed(BrailleExporter.pageCount(streamSnapshot, geometry, wrapMode))
         } else {
             Thread {
                 val text = streamSnapshot.sliceOf(0)
                 val pages = try {
-                    BrailleExporter.pageCount(text, geometry)
+                    BrailleExporter.pageCount(text, geometry, wrapMode)
                 } catch (e: Exception) {
                     Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
                     0
@@ -207,6 +245,91 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                 runOnUiThread { proceed(pages) }
             }.start()
         }
+    }
+
+/**
+ * 原文件另存的文件名：书名（复用编码层同一套清洗）+ 时间戳 + 源文件扩展名。
+ *
+ * 扩展名只接受字母数字、长度 1..8：源文件名不带扩展名时宁可不带点，
+ * 也不把 `book` 或 `content` 这种路径片段当后缀拼进去。
+ */
+internal fun originalExportName(bookName: String, sourceName: String?, stamp: String): String {
+    val base = BrailleExporter.sanitizeFileName(bookName)
+    val ext = sourceName
+        ?.substringAfterLast('.', "")
+        ?.lowercase(Locale.ROOT)
+        ?.takeIf { it.length in 1..8 && it.all { c -> c.isLetterOrDigit() } }
+    return if (ext != null) "$base$stamp.$ext" else base + stamp
+}
+
+/**
+ * 原文件另存：把当前书的源文件逐字节复制出去，不解码、不折行、不转码。
+ *
+ * 这是唯一能拿到「原版」的导出路径。阅读流在装载时已按点显器方数重排，
+ * 编码层再按导出版面折一次行——原书的换行与行宽在那两步里就没了，
+ * 只有直接复制源文件字节才叫原版。
+ *
+ * 从翻译缓存恢复的书没有源文件（[mFileUri] 为空），这里不做假：明确播报没有原文件。
+ */
+internal fun BrailleReaderActivity.startOriginalExport() {
+        if (mExporting || isFinishing) return
+        val source = mFileUri
+        if (source == null) {
+            announce(getString(R.string.braille_reader_export_orig_no_source))
+            Toast.makeText(this, R.string.braille_reader_export_orig_no_source,
+                Toast.LENGTH_LONG).show()
+            return
+        }
+        mExporting = true
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+        originalExportLauncher.launch(originalExportName(
+            bookName = currentBookName(),
+            sourceName = mFileName ?: source.lastPathSegment,
+            stamp = stamp,
+        ))
+    }
+
+/** 原文件字节原样复制到 SAF 目标；不跑体检（体检按阅读流建行，和原文件无关）。 */
+internal fun BrailleReaderActivity.onOriginalExportUri(uri: Uri?) {
+        val source = mFileUri
+        if (isFinishing || source == null) {
+            mExporting = false
+            announce(getString(R.string.braille_reader_export_orig_no_source))
+            return
+        }
+        if (uri == null) {
+            mExporting = false
+            announce(getString(R.string.braille_reader_export_cancelled))
+            Toast.makeText(this, R.string.braille_reader_export_cancelled,
+                Toast.LENGTH_SHORT).show()
+            return
+        }
+        val resolver = contentResolver
+        Thread {
+            val bytes = try {
+                var copied = 0L
+                resolver.openInputStream(source)?.use { input ->
+                    resolver.openOutputStream(uri)?.use { output ->
+                        copied = input.copyTo(output)
+                    } ?: throw IOException("openOutputStream returned null")
+                } ?: throw IOException("openInputStream returned null")
+                copied
+            } catch (e: Exception) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "原文件另存失败: ${e.message}")
+                null
+            }
+            runOnUiThread {
+                mExporting = false
+                if (bytes == null) {
+                    exportFail()
+                } else {
+                    val message = getString(R.string.braille_reader_export_orig_done,
+                        uri.lastPathSegment ?: "")
+                    announce(message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
 internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
@@ -226,7 +349,7 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         // 保证「播报的页数」和「写进文件的行列」是同一个版面。
         val geometry = resolvedGeometry()
         // 折行方式同样在主线程定死，后台线程只按参数编码。
-        val wrapMode = if (wordWrapEnabled()) BrailleWrapMode.WORD else BrailleWrapMode.CELL
+        val wrapMode = exportWrapMode()
         // 体检与写盘必须看同一份流：导出期间在别处换书会改写这三个字段，
         // 那样体检的是新书、写盘的是旧书。和 geometry/wrapMode 一样进线程前拍快照。
         val streamSnapshot = mStream

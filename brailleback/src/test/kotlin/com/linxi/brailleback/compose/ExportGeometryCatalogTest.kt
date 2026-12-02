@@ -4,6 +4,7 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.PageGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,7 +23,7 @@ class ExportGeometryCatalogTest {
         assertEquals(GeometryChoice.Custom, choices[choices.lastIndex - 1])
         // 4 档方数 × 3 档行数 + 自定义 + 折行开关
         assertEquals(14, choices.size)
-        assertEquals(GeometryChoice.WrapToggle(true), choices.last())
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), choices.last())
     }
 
     @Test
@@ -31,15 +32,25 @@ class ExportGeometryCatalogTest {
         assertEquals(GeometryChoice.FollowDisplay(32, 25), choices[0])
         assertEquals(GeometryChoice.Fixed(20, 20), choices[1])
         assertEquals(15, choices.size)
-        assertEquals(GeometryChoice.WrapToggle(true), choices.last())
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), choices.last())
     }
 
     @Test
     fun wrapToggleReflectsCurrentMode() {
-        val wordOn = ExportGeometryCatalog.choices(null, columns, lines, 25, wordWrap = true)
-        assertEquals(GeometryChoice.WrapToggle(true), wordOn.last())
-        val wordOff = ExportGeometryCatalog.choices(null, columns, lines, 25, wordWrap = false)
-        assertEquals(GeometryChoice.WrapToggle(false), wordOff.last())
+        val word = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.WORD)
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), word.last())
+        val cell = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.CELL)
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.CELL), cell.last())
+        val none = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.NONE)
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.NONE), none.last())
+    }
+
+    @Test
+    fun wrapToggleCyclesThroughAllThreeModes() {
+        // 三档是一个环，点一下前进一档，点三次回到原处。
+        assertEquals(BrailleWrapMode.CELL, ExportGeometryCatalog.nextWrapMode(BrailleWrapMode.WORD))
+        assertEquals(BrailleWrapMode.NONE, ExportGeometryCatalog.nextWrapMode(BrailleWrapMode.CELL))
+        assertEquals(BrailleWrapMode.WORD, ExportGeometryCatalog.nextWrapMode(BrailleWrapMode.NONE))
     }
 
     @Test

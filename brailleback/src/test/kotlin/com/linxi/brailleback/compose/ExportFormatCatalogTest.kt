@@ -21,19 +21,21 @@ class ExportFormatCatalogTest {
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(0))
         assertEquals(BrailleExportFormat.BRL, ExportFormatCatalog.formatAt(1))
         assertEquals(BrailleExportFormat.UNICODE_TXT, ExportFormatCatalog.formatAt(2))
+        assertEquals(BrailleExportFormat.ORIGINAL, ExportFormatCatalog.formatAt(3))
     }
 
     @Test
     fun outOfRangeIndexFallsBackToBrf() {
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(-1))
-        assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(4))
+        assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(5))
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(99))
     }
 
     @Test
     fun everyFormatAppearsExactlyOnce() {
         val labels = ExportFormatCatalog.formats
-        assertEquals(3, labels.size)
+        // 三种盲文编码 + 原文件另存
+        assertEquals(4, labels.size)
         assertEquals(labels.toSet().size, labels.size)
         BrailleExportFormat.entries.forEach { format ->
             val picks = BrailleExportFormat.entries.indices.count {

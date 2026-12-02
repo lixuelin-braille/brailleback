@@ -239,8 +239,12 @@
     <string name="braille_reader_export_fmt_brl_desc">Real braille characters (U+2800), for devices and editors that accept Unicode braille. Keeps dots 7 and 8. No page breaks.</string>
     <string name="braille_reader_export_fmt_utf">Text (Unicode braille)</string>
     <string name="braille_reader_export_fmt_utf_desc">Unicode braille as plain text, one paragraph per line, never wrapped. For reading or editing on a phone or PC, not for embossing.</string>
+    <string name="braille_reader_export_fmt_orig">Original file (no conversion)</string>
+    <string name="braille_reader_export_fmt_orig_desc">Copies the file you opened byte for byte: original line breaks, original line width, nothing recoded, nothing dropped. Available only when the book was opened from a real file.</string>
     <string name="braille_reader_export_preparing">Preparing to export…</string>
     <string name="braille_reader_export_done">Exported: %1$s</string>
+    <string name="braille_reader_export_orig_done">Original file saved unchanged: %1$s</string>
+    <string name="braille_reader_export_orig_no_source">This book has no original file to copy: it was restored from the translation cache</string>
     <string name="braille_reader_export_fail">Export failed: cannot write to the selected location, try another folder</string>
     <string name="braille_reader_export_cancelled">Export cancelled</string>
     <string name="braille_reader_export_empty">Nothing to export</string>
@@ -259,10 +263,12 @@
     <string name="braille_reader_export_geometry_follow">Use the braille display: %1$d cells × %2$d lines (follows the device)</string>
     <string name="braille_reader_export_geometry_hint_connected">Braille display connected: the device reports %1$d cells, so layouts can follow it.</string>
     <string name="braille_reader_export_geometry_hint_offline">No braille display connected: only fixed layouts are offered. Connect the display to lay out by its cell count.</string>
-    <string name="braille_reader_export_wrap_word">Line breaks: at word gaps (current). Tap to break by cell count</string>
-    <string name="braille_reader_export_wrap_cell">Line breaks: by cell count (current). Tap to break at word gaps</string>
+    <string name="braille_reader_export_wrap_word">Line breaks: at word gaps (current). Tap to switch to cell count</string>
+    <string name="braille_reader_export_wrap_cell">Line breaks: by cell count (current). Tap to keep the book\'s own lines</string>
+    <string name="braille_reader_export_wrap_none">Line breaks: keep the book\'s own lines (current). Tap to switch to word gaps</string>
     <string name="braille_reader_export_wrap_word_announce">Lines now break at word gaps, so words are not split</string>
     <string name="braille_reader_export_wrap_cell_announce">Lines now break by cell count, filling every line completely</string>
+    <string name="braille_reader_export_wrap_none_announce">No wrapping now: one line per paragraph, line width follows the book as it is laid out</string>
     <string name="braille_reader_export_geometry_item">%1$d cells × %2$d lines</string>
     <string name="braille_reader_export_geometry_custom">Custom…</string>
     <string name="braille_reader_export_geometry_preview">%1$d cells per line, %2$d lines per page, %3$d pages</string>

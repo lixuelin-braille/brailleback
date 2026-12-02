@@ -4,6 +4,7 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.PageGeometry
 
 /**
@@ -26,8 +27,8 @@ internal sealed interface GeometryChoice {
     /** 自定义方数 × 行数。 */
     data object Custom : GeometryChoice
 
-    /** 折行方式开关：点一下切到另一种折行，不立即导出。 */
-    data class WrapToggle(val wordWrap: Boolean) : GeometryChoice
+    /** 折行方式开关：点一下换到下一档，不立即导出。 */
+    data class WrapToggle(val mode: BrailleWrapMode) : GeometryChoice
 }
 
 internal object ExportGeometryCatalog {
@@ -57,7 +58,7 @@ internal object ExportGeometryCatalog {
         fixedColumns: List<Int>,
         fixedLines: List<Int>,
         linesForFollow: Int,
-        wordWrap: Boolean = true,
+        wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
     ): List<GeometryChoice> {
         val cells = followCells(reportedCells)
         return buildList {
@@ -68,8 +69,20 @@ internal object ExportGeometryCatalog {
                 }
             }
             add(GeometryChoice.Custom)
-            add(GeometryChoice.WrapToggle(wordWrap))
+            add(GeometryChoice.WrapToggle(wrapMode))
         }
+    }
+
+    /**
+     * 折行开关的下一档：按词 → 按方数 → 不折行 → 按词。
+     *
+     * 三档是一个环，不另设「上一档」：菜单项只有一行，点按循环最省动作，
+     * 每一档的标签都写明「当前」和「点按会变成什么」，不用记顺序。
+     */
+    fun nextWrapMode(mode: BrailleWrapMode): BrailleWrapMode = when (mode) {
+        BrailleWrapMode.WORD -> BrailleWrapMode.CELL
+        BrailleWrapMode.CELL -> BrailleWrapMode.NONE
+        BrailleWrapMode.NONE -> BrailleWrapMode.WORD
     }
 
     /**
