@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -139,11 +139,12 @@ internal fun ScrubberBar(
     // 手势里要读的值都用 rememberUpdatedState 拿「最新的那一份」：
     // 翻译还在跑时 totalUnits/行数会跳变，一旦把这些当 pointerInput 的 key，
     // 手势会被中途重建，拖动只认按下那一刻的坐标（表现为「拖不到末尾」）。
-    val currentMaxIndex by rememberUpdatedState(maxIndex)
-    val currentCount by rememberUpdatedState(count)
-    val currentOnSeek by rememberUpdatedState(onSeek)
-    val currentOnOverflow by rememberUpdatedState(onOverflow)
-    val currentOverflowEnabled by rememberUpdatedState(overflowEnabled)
+    val currentMaxIndex = rememberUpdatedState(maxIndex)
+    val currentCount = rememberUpdatedState(count)
+    val currentOnSeek = rememberUpdatedState(onSeek)
+    val currentOnEdit = rememberUpdatedState(onEdit)
+    val currentOnOverflow = rememberUpdatedState(onOverflow)
+    val currentOverflowEnabled = rememberUpdatedState(overflowEnabled)
 
     Box(
         modifier = Modifier
@@ -152,47 +153,16 @@ internal fun ScrubberBar(
             // 触摸：按下即跳到该格，拖动时一格一格跟手。
             // 拖出滑轨两端时（行滑块）继续往前推进到上/下一页，滚动才不会在页末卡住。
             // 只有一格时不必响应（拖不出任何东西）。
-            .pointerInput(trackStartPx) {
-                if (currentCount < 2) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    // 与 Canvas 画出来的那段轨对齐：轨终点在 size.width - radiusPx。
-                    val trackEnd = size.width - radiusPx
-                    var over = 0
-                    // 顺手把 ACTION_UP 也算进去：快速拖动时中间事件会被合并/丢失，
-                    // 抬起那一刻的位置才是用户真正推到的位置。
-                    fun seekAt(x: Float) {
-                        val hit = scrubberHitAt(
-                            x = x,
-                            trackStartPx = trackStartPx,
-                            trackEndPx = trackEnd,
-                            maxIndex = currentMaxIndex,
-                            overflowEnabled = currentOverflowEnabled,
-                        )
-                        if (hit.overflow != 0) {
-                            if (over != hit.overflow) {
-                                over = hit.overflow
-                                currentOnOverflow(hit.overflow)
-                            }
-                            return
-                        }
-                        over = 0
-                        if (hit.index >= 0) currentOnSeek(hit.index)
-                    }
-                    seekAt(down.position.x)
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
-                            seekAt(change.position.x)
-                            break
-                        }
-                        seekAt(change.position.x)
-                        change.consume()
-                    }
-                }
-            }
+            .scrubberTouchInput(
+                trackStartPx = trackStartPx,
+                radiusPx = radiusPx,
+                count = currentCount,
+                maxIndex = currentMaxIndex,
+                overflowEnabled = currentOverflowEnabled,
+                onSeek = currentOnSeek,
+                onEdit = currentOnEdit,
+                onOverflow = currentOnOverflow,
+            )
             .semantics {
                 contentDescription = description
                 // 滑块语义（用户要求保留「滑块」这个词，像桌面那排翻页提示）：
@@ -247,5 +217,123 @@ internal fun ScrubberBar(
                 )
             }
         }
+    }
+}
+
+/**
+ * 一条滑块在一次手势里的落点状态：记住上次是否已越过端点，避免拖动时
+ * 同一侧溢出被反复触发。命中计算与回调都收在这里，手势主循环只负责取坐标。
+ */
+private class ScrubberSeeker(
+    private val trackStartPx: Float,
+    private val trackEndPx: Float,
+    private val maxIndex: Int,
+    private val overflowEnabled: Boolean,
+    private val onSeek: (Int) -> Unit,
+    private val onOverflow: (Int) -> Unit,
+) {
+    private var over = 0
+
+    fun seekAt(x: Float) {
+        val hit = scrubberHitAt(
+            x = x,
+            trackStartPx = trackStartPx,
+            trackEndPx = trackEndPx,
+            maxIndex = maxIndex,
+            overflowEnabled = overflowEnabled,
+        )
+        if (hit.overflow != 0) {
+            if (over != hit.overflow) {
+                over = hit.overflow
+                onOverflow(hit.overflow)
+            }
+            return
+        }
+        over = 0
+        if (hit.index >= 0) onSeek(hit.index)
+    }
+}
+
+/**
+ * 滑块裸触摸手势：按下/拖动跳格；原地快速双击打开数字输入。
+ *
+ * 状态用 [State] 传入而不是当 pointerInput 的 key：翻译过程中总数会跳变，
+ * 一旦重建手势，拖动只认按下那一刻的坐标（表现为拖不到末尾）。
+ */
+private fun Modifier.scrubberTouchInput(
+    trackStartPx: Float,
+    radiusPx: Float,
+    count: State<Int>,
+    maxIndex: State<Int>,
+    overflowEnabled: State<Boolean>,
+    onSeek: State<(Int) -> Unit>,
+    onEdit: State<() -> Unit>,
+    onOverflow: State<(Int) -> Unit>,
+): Modifier = pointerInput(trackStartPx) {
+    if (count.value < 2) return@pointerInput
+    // 裸触摸双击：记下上一次「单击抬起」的时刻与位置，下一次按下若落在
+    // 系统双击时限内、位置没跑远，就当作双击打开数字输入，不再按坐标跳格。
+    var lastTapUp = 0L
+    var lastTapX = 0f
+    var lastTapY = 0f
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        // 与 Canvas 画出来的那段轨对齐：轨终点在 size.width - radiusPx。
+        val trackEnd = size.width - radiusPx
+        val doubleTapTimeout =
+            android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+        val isDoubleTap = lastTapUp > 0 &&
+            down.uptimeMillis - lastTapUp <= doubleTapTimeout &&
+            (down.position - Offset(lastTapX, lastTapY)).getDistance() <=
+            viewConfiguration.touchSlop * 2
+        if (isDoubleTap) {
+            lastTapUp = 0
+            down.consume()
+            onEdit.value()
+            // 把第二次点击的抬起也吃掉：否则它还会按坐标再跳一格。
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.changes.none { it.pressed }) break
+                event.changes.forEach { it.consume() }
+            }
+            return@awaitEachGesture
+        }
+        // 顺手把 ACTION_UP 也算进去：快速拖动时中间事件会被合并/丢失，
+        // 抬起那一刻的位置才是用户真正推到的位置。
+        val seeker = ScrubberSeeker(
+            trackStartPx = trackStartPx,
+            trackEndPx = trackEnd,
+            maxIndex = maxIndex.value,
+            overflowEnabled = overflowEnabled.value,
+            onSeek = onSeek.value,
+            onOverflow = onOverflow.value,
+        )
+        var moved = false
+        seeker.seekAt(down.position.x)
+        down.consume()
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull() ?: break
+            if ((change.position - down.position).getDistance() >
+                viewConfiguration.touchSlop
+            ) {
+                moved = true
+            }
+            if (!change.pressed) {
+                seeker.seekAt(change.position.x)
+                // 只有原地短按才算「单击」，拖动不记双击的前半拍。
+                if (!moved && change.uptimeMillis - down.uptimeMillis <=
+                    doubleTapTimeout
+                ) {
+                    lastTapUp = change.uptimeMillis
+                    lastTapX = change.position.x
+                    lastTapY = change.position.y
+                }
+                break
+            }
+            seeker.seekAt(change.position.x)
+            change.consume()
+        }
+        if (moved) lastTapUp = 0
     }
 }

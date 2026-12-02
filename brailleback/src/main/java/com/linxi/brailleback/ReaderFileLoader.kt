@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.linxi.brailleback.reader.OpenWithFormats
 import java.io.ByteArrayOutputStream
 
 /**
@@ -209,6 +210,9 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 // 记住这本书的 uri 与文件名：书签、翻译缓存、重新翻译都按它们定位。
                 mFileUri = uri
                 mFileName = name
+                // 顶部标题跟着书走；保留扩展名会挤占本来就窄的标题栏。
+                // 平台 ActionBar 不一定跟随 Activity.setTitle 刷新，显式改一次 title。
+                readerBookTitle(name).takeIf { it.isNotEmpty() }?.let { setReaderTitle(it) }
                 // 缺页的提醒要抢在「翻译完成」之前说，否则会被后一句播报盖掉。
                 if (incomplete) {
                     val warn = getString(R.string.braille_reader_warn_incomplete)
@@ -444,9 +448,30 @@ internal fun BrailleReaderActivity.checkSupportedFormat(name: String?) {
         }
     }
 
-    /** 取文件显示名（用于按后缀判断格式）；查询失败时回落到 URI 末段。 */
+    /**
+     * 顶部标题用的书名：去掉已知电子书后缀，其余原样保留。
+     *
+     * 只认 [OpenWithFormats.SUPPORTED_EXT] 里的后缀，避免把「第 1.2 章」这种
+     * 文件名里的点误当成扩展名。无后缀、未知后缀都不动。
+     */
+internal fun readerBookTitle(name: String?): String {
+        val full = name?.trim().orEmpty()
+        if (full.isEmpty()) return full
+        val ext = full.substringAfterLast('.', "").lowercase()
+        if (ext !in OpenWithFormats.SUPPORTED_EXT) return full
+        val stem = full.dropLast(ext.length + 1).trim()
+        return stem.ifEmpty { full }
+    }
+
+    /** 把书名同时写到任务标题与平台 ActionBar：后者不保证跟随 setTitle 刷新。 */
+internal fun BrailleReaderActivity.setReaderTitle(title: String) {
+    setTitle(title)
+    actionBar?.title = title
+}
+
+/** 取文件显示名（用于按后缀判断格式）；查询失败时回落到 URI 末段。 */
 internal fun BrailleReaderActivity.displayNameOf(uri: Uri): String? {
-        try {
+    try {
             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (idx >= 0 && cursor.moveToFirst()) {

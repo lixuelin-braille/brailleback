@@ -37,7 +37,7 @@ class ExportGeometryDialogTest {
     private val readerLabels = ReaderLabels(
         prev = "上一页", next = "下一页",
         toc = "目录", bookmark = "书签", goto = "跳页", export = "导出为盲文", translate = "翻译", more = "更多",
-        fontSize = "字号", navHint = "长按逐行微调", ok = "确定", cancel = "取消",
+        fontSize = "字号", ok = "确定", cancel = "取消",
         delete = "删除", clearAll = "清空",
         pageLine = { _, _ -> "行" },
         pageScrubber = { _, _ -> "页" },

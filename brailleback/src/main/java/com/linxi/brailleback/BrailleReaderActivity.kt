@@ -369,7 +369,6 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     translate = getString(R.string.braille_reader_translate_menu),
                     more = getString(R.string.braille_reader_more),
                     fontSize = getString(R.string.braille_reader_font_size),
-                    navHint = getString(R.string.braille_reader_nav_hint),
                     ok = getString(android.R.string.ok),
                     cancel = getString(android.R.string.cancel),
                     delete = getString(R.string.braille_reader_bm_delete),

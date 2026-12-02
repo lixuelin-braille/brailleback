@@ -19,13 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.invisibleToUser
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** 阅读器界面静态文案（取自资源，Screen 不碰 Context）。 */
@@ -41,7 +38,6 @@ internal data class ReaderLabels(
     /** 「更多」菜单入口：翻译、字号、导出都收在里面。 */
     val more: String,
     val fontSize: String,
-    val navHint: String,
     val ok: String,
     val cancel: String,
     val delete: String,
@@ -284,17 +280,8 @@ internal fun BrailleReaderScreen(
         // 每一块都是自绘的部件、各占一个无障碍节点。为什么不用 M3 Slider：
         // 它自带 RangeInfo 语义，与外面声明的描述会各自变成一个节点，读屏念两遍。
         // 所以自己画滑轨，语义各声明一次，子节点为零。
-        // 段号小字只给眼睛看，不进朗读内容。
+        // 段号小字已去掉：正文区已经够高，底部不再摆只给眼睛看的提示。
         if (uiState.hasContent) {
-            // 段号小字：只给眼睛看，不进朗读（invisibleToUser 让它不产生可聚焦节点）。
-            if (scrollState.pageInfo.isNotEmpty()) {
-                Text(
-                    text = scrollState.pageInfo,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { invisibleToUser() },
-                )
-            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,11 +307,6 @@ internal fun BrailleReaderScreen(
                     onOverflow = onLineOverflow,
                 )
             }
-        } else if (scrollState.pageInfo.isNotEmpty()) {
-            Text(
-                text = scrollState.pageInfo,
-                style = MaterialTheme.typography.bodyMedium,
-            )
         }
 
         // 第一行：目录 / 书签。
@@ -361,12 +343,8 @@ internal fun BrailleReaderScreen(
             }
         }
 
-        // 底部提示行（最后焦点）。加了第二条滑块之后纵向吃紧，这里用最小字号，
-        // 免得被系统导航栏压住。
-        Text(
-            text = labels.navHint,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        // 翻页与逐行的手势已经在滑块和硬件键上，底部不再摆一行说明文字，
+        // 把纵向空间留给正文。
     }
 
     dialog?.let { current ->

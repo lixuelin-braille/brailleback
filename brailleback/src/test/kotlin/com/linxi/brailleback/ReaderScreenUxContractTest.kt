@@ -76,6 +76,23 @@ class ReaderScreenUxContractTest {
     }
 
     @Test
+    fun `阅读器底部不再显示导航提示`() {
+        val screen = source("compose/BrailleReaderScreen.kt")
+        assertTrue("提示字段还在", !screen.contains("navHint"))
+        assertTrue("提示文案还在", !screen.contains("braille_reader_nav_hint"))
+        assertTrue("段号小字还在", !screen.contains("scrollState.pageInfo"))
+    }
+
+    @Test
+    fun `打开书籍后标题改为书名`() {
+        val loader = source("ReaderFileLoader.kt")
+        assertTrue("打开成功后没有设置标题", loader.contains("setTitle("))
+        assertTrue("ActionBar 标题没有显式刷新", loader.contains("actionBar?.title"))
+        assertTrue("标题没有走书名清洗", loader.contains("readerBookTitle(name)"))
+        assertTrue("书名清洗没有剥扩展名", loader.contains("OpenWithFormats.SUPPORTED_EXT"))
+    }
+
+    @Test
     fun `翻译没完成时导出被拦下并说明原因`() {
         val activity = source("BrailleReaderActivity.kt")
         val exportBlock = activity.substringAfter("private fun showExportMenu() {")
