@@ -34,7 +34,7 @@
 | 338 | `BrailleView.java` | 模拟点显器视图（软件点显） |
 | 300 | `TranslatorManager.kt` | 翻译服务客户端管理（绑定/表管理） |
 | 293 | `SelfBrailleService.java` | 自建盲文内容服务（外部 App 写点显器） |
-| 242 | `IMESetupWizardActivity` | 输入法设置向导 |
+| 218 | `IMESetupWizardActivity` | 输入法设置向导（Compose，见 165） |
 | 241 | `DraggableOverlay.java` | 可拖拽浮层 |
 | 229 | `NodeBrailler.kt` | **节点→盲文文本**（遍历+规则） |
 | 198 | `SearchTutorialActivity` | 搜索教程 |
@@ -348,7 +348,7 @@ WebView 把 `h1`~`h6` 映射为 heading，原生控件可设置
 
 `BrailleIME.java`（838 行）是 `InputMethodService`，让用户用点显器的
 6 键（盲文点位）+ 导航键输入文字（中文/英文）。
-- `IMESetupWizardActivity`（242 行）首次启用引导
+- `IMESetupWizardActivity`（218 行，Compose）首次启用引导
 - `IMEHelper.kt`（80 行）辅助（启用检测/切换）
 
 ---

@@ -91,9 +91,12 @@ class CoroutineScopeContractTest {
         assertTrue("延迟必须走协程",
             text.contains("delay(INPUT_METHOD_PICKER_DELAY_MS)"))
         assertTrue(
-            "嵌套 Fragment 拿不到外部 this，必须挂宿主 Activity 的作用域",
-            text.contains("activity as? ComponentActivity") &&
-                text.contains("host.lifecycleScope.launch"),
+            "向导已 Compose 化（框架 Fragment 已删），延迟必须挂宿主 Activity 的 lifecycleScope",
+            text.contains("lifecycleScope.launch"),
+        )
+        assertTrue(
+            "重复进入该步骤时要先取消上一支延迟，否则选择器会连弹两次",
+            text.contains("imePickerJob?.cancel()"),
         )
     }
 

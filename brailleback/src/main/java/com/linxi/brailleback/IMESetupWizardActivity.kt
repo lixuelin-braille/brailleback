@@ -16,37 +16,54 @@
 
 package com.linxi.brailleback
 
-import android.app.Activity
-import android.app.Fragment
-import android.app.FragmentManager
-import android.app.FragmentTransaction
-import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.provider.Settings
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Setup wizard that helps the user to enable the braille IME and make
  * it the default input method.
+ *
+ * 2026-12-02 UI 现代化：原先是一个空 [android.widget.LinearLayout] 里塞
+ * `android.app.Fragment`（框架 Fragment 自 API 28 起已废弃），现改为单页 Compose。
+ * 行为保持一致：
+ * 1. IME 未启用 → 提示 + 「去启用」按钮（打开系统输入法设置页）；
+ * 2. IME 已启用但不是默认 → 提示 + 「去选择」按钮（弹系统输入法选择器，进页 300ms 后自动弹一次）；
+ * 3. 两项都满足 → 直接 finish()；
+ * 4. 期间监听 `DEFAULT_INPUT_METHOD`，一旦选中盲文输入法立即 finish()。
  */
 class IMESetupWizardActivity : ComponentActivity() {
 
     private var inputMethodManager: InputMethodManager? = null
+    private var imePickerJob: Job? = null
+    private var step by mutableStateOf(ImeSetupStep.NeedEnable)
 
     /**
      * 系统输入法设置页返回后统一重查一次状态。
@@ -54,177 +71,72 @@ class IMESetupWizardActivity : ComponentActivity() {
      */
     private val imeSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()) {
-        checkStatus()
+        refreshStep()
     }
-
-    /**
-     * Screens to prompt for enabling and activating braille IME. Use screen directly in this
-     * activity, not using dialog, because Android O does not allow dialog to call
-     * showInputMethodPicker().
-     */
-    private var enableBrailleImeFrag: EnableBrailleImeFragment? = null
-
-    private var defaultBrailleImeFrag: DefaultBrailleImeFragment? = null
-    private val FRAGMENTS_LAYOUT_ID = View.generateViewId()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         inputMethodManager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
 
-        contentResolver
-                .registerContentObserver(
-                        Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD),
-                        false,
-                        contentObserver)
+        contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD),
+                false,
+                contentObserver)
 
-        // Create view-group containing fragments.
-        val layout = LinearLayout(this)
-        layout.id = FRAGMENTS_LAYOUT_ID
-        enableBrailleImeFrag = EnableBrailleImeFragment()
-        // 取一次局部再设置：可空属性不参与智能转换，也避免两次读之间被清空。
-        val defaultFrag = DefaultBrailleImeFragment()
-        defaultBrailleImeFrag = defaultFrag
-        val imm = inputMethodManager
-        if (imm != null) {
-            defaultFrag.setInputMethodManager(imm)
-        }
-        setContentView(layout)
-
-        checkStatus()
-    }
-
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Screens
-
-    /** Screen fragment that shows button to launch IME-enabling activity. */
-    class EnableBrailleImeFragment : Fragment() {
-
-        override fun onCreateView(
-                inflater: LayoutInflater?, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-
-            // Create "enable braille IME" screen.
-            // Fragment 还没挂到 Activity 时 activity 为空，此时没有可用的 Context，直接不动。
-            val context = activity ?: return null
-            val enableBrailleImeLayout = LinearLayout(context)
-            enableBrailleImeLayout.orientation = LinearLayout.VERTICAL
-            enableBrailleImeLayout.addView(
-                    IMESetupWizardActivity.createMessageText(context, R.string.ime_setup_need_enable_message))
-
-            // Create "enable braille IME" button.
-            val button = Button(context)
-            button.setText(R.string.ime_setup_need_enable_positive)
-            button.setOnClickListener {
-                // 结果回到宿主的 launcher，回来后就重查一次状态。
-                (activity as? IMESetupWizardActivity)?.launchImeSettings()
-            }
-            enableBrailleImeLayout.addView(button)
-
-            enableBrailleImeLayout.addView(IMESetupWizardActivity.createCancelButton(context))
-            return enableBrailleImeLayout
-        }
-    }
-
-    /** Screen fragment that shows button to launch IME-choosing activity. */
-    class DefaultBrailleImeFragment : Fragment() {
-
-        private var inputMethodManager: InputMethodManager? = null
-
-        fun setInputMethodManager(inputMethodManagerArg: InputMethodManager) {
-            inputMethodManager = inputMethodManagerArg
-        }
-
-        override fun onCreateView(
-                inflater: LayoutInflater?, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-
-            // Create "set default IME" screen.
-            val context = activity ?: return null
-            val defaultBrailleImeLayout = LinearLayout(context)
-            defaultBrailleImeLayout.orientation = LinearLayout.VERTICAL
-            defaultBrailleImeLayout.addView(
-                    IMESetupWizardActivity.createMessageText(context, R.string.ime_setup_need_default_message))
-
-            // Create "set default IME" button -- in case immediate call to showInputMethodPicker() fails,
-            // or in case user exits IME-picker without selecting braille IME.
-            val button = Button(context)
-            button.setText(R.string.ime_setup_need_default_positive)
-            button.setOnClickListener {
-                inputMethodManager?.showInputMethodPicker()
-            }
-            defaultBrailleImeLayout.addView(button)
-
-            defaultBrailleImeLayout.addView(IMESetupWizardActivity.createCancelButton(context))
-            return defaultBrailleImeLayout
-        }
-
-        override fun onResume() {
-            super.onResume()
-            // Try to call showInputMethodPicker() without button click.
-            // Need delay to ensure showInputMethodPicker() receives correct UID, else it fails.
-            //
-            // 原来这里 new 一个 Handler 只用来排一次 300ms；换成生命周期作用域的协程后，
-            // 页面在 300ms 内被销毁（用户按返回、切走）会自动取消，不再有
-            // 「往一个已 dead 的 Activity 弹选择器」的窗口。
-            // 这个 Fragment 是嵌套类（拿不到外部 Activity 的 this），也不是 LifecycleOwner，
-            // 所以取宿主 Activity 的作用域：Activity 销毁时这次延迟自动取消。
-            val host = activity as? ComponentActivity ?: return
-            host.lifecycleScope.launch {
-                delay(INPUT_METHOD_PICKER_DELAY_MS)
-                // 取一次局部，避免延迟执行时属性已被清空。
-                inputMethodManager?.showInputMethodPicker()
+        setContent {
+            MaterialTheme {
+                Surface {
+                    ImeSetupScreen(
+                            step = step,
+                            onAction = ::onActionPressed,
+                            onCancel = { finish() })
+                }
             }
         }
+
+        refreshStep()
     }
 
-    /** Creates a text-view with a little bit of formatting. */
-    companion object {
+    /** 按钮点击：按当前步骤决定是「去系统设置启用」还是「弹输入法选择器」。 */
+    private fun onActionPressed() {
+        when (step) {
+            ImeSetupStep.NeedEnable ->
+                imeSettingsLauncher.launch(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
 
-        /** showInputMethodPicker() 前必须等的这一小段，等系统把 UID 认对。 */
-        private const val INPUT_METHOD_PICKER_DELAY_MS = 300L
-
-        internal fun createMessageText(context: Context, textResourceId: Int): TextView {
-            val message = TextView(context)
-            message.setText(textResourceId)
-            val params = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-            val margin = 20
-            params.setMargins(margin, margin, margin, margin)
-            message.layoutParams = params
-            message.setLineSpacing(0.0f, 1.25f)
-            return message
-        }
-
-        /** Creates a cancel button that ends enclosing activity. */
-        internal fun createCancelButton(activity: Activity): Button {
-            val button = Button(activity)
-            button.setText(android.R.string.cancel)
-            button.setOnClickListener { activity.finish() }
-            return button
+            ImeSetupStep.NeedDefault -> inputMethodManager?.showInputMethodPicker()
         }
     }
 
-    /** 由向导页按钮调用：打开系统输入法设置页。 */
-    internal fun launchImeSettings() {
-        imeSettingsLauncher.launch(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-    }
-
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Methods to handle completion of spawned IME setup sub-activities.
-
-    private fun checkStatus() {
-        if (!IMEHelper.isInputMethodEnabled(this, BrailleIME::class.java)) {
-            showFragment(enableBrailleImeFrag)
-        } else if (!IMEHelper.isInputMethodDefault(this, BrailleIME::class.java)) {
-            showFragment(defaultBrailleImeFrag)
-        } else {
+    /**
+     * 重算当前该显示哪一步。两项都满足时说明向导已完成，直接关页。
+     * 进入「设默认」这一步时排一次自动弹出的选择器（原 Fragment.onResume 的行为）。
+     */
+    private fun refreshStep() {
+        val next = stepFor(
+                imeEnabled = IMEHelper.isInputMethodEnabled(this, BrailleIME::class.java),
+                imeDefault = IMEHelper.isInputMethodDefault(this, BrailleIME::class.java))
+        if (next == null) {
             finish()
+            return
+        }
+        step = next
+        if (next == ImeSetupStep.NeedDefault) {
+            scheduleImePicker()
         }
     }
 
-    private fun showFragment(newFragment: Fragment?) {
-        val fragmentManager = fragmentManager
-        val fragmentTransaction = fragmentManager.beginTransaction()
-        fragmentTransaction.replace(FRAGMENTS_LAYOUT_ID, newFragment)
-        fragmentTransaction.commit()
+    /**
+     * 先弹一次系统输入法选择器，省得用户自己找。
+     * 必须延迟 300ms：系统要先把本次调用的 UID 认对，否则 showInputMethodPicker() 会被拒。
+     * 用 lifecycleScope 而不是自建 Handler：页面在 300ms 内被销毁时这次延迟自动取消。
+     */
+    private fun scheduleImePicker() {
+        imePickerJob?.cancel()
+        imePickerJob = lifecycleScope.launch {
+            delay(INPUT_METHOD_PICKER_DELAY_MS)
+            inputMethodManager?.showInputMethodPicker()
+        }
     }
 
     /**
@@ -242,7 +154,65 @@ class IMESetupWizardActivity : ComponentActivity() {
     }
 
     override fun finish() {
+        imePickerJob?.cancel()
         contentResolver.unregisterContentObserver(contentObserver)
         super.finish()
+    }
+
+    companion object {
+
+        /** showInputMethodPicker() 前必须等的这一小段，等系统把 UID 认对。 */
+        private const val INPUT_METHOD_PICKER_DELAY_MS = 300L
+
+        /**
+         * 纯逻辑：由两项系统状态推出应显示的步骤，null 表示向导已完成。
+         * 抽出来是为了能在 JVM 单测里覆盖，不用起 Android 环境。
+         */
+        internal fun stepFor(imeEnabled: Boolean, imeDefault: Boolean): ImeSetupStep? = when {
+            !imeEnabled -> ImeSetupStep.NeedEnable
+            !imeDefault -> ImeSetupStep.NeedDefault
+            else -> null
+        }
+    }
+}
+
+/** 向导的两个步骤，各自带一句提示文案和一个按钮文案。 */
+internal enum class ImeSetupStep(
+    @StringRes val messageRes: Int,
+    @StringRes val actionRes: Int,
+) {
+    NeedEnable(R.string.ime_setup_need_enable_message, R.string.ime_setup_need_enable_positive),
+    NeedDefault(R.string.ime_setup_need_default_message, R.string.ime_setup_need_default_positive),
+}
+
+/** 向导页本身：一段说明 + 一个主按钮 + 一个取消，全部走 Compose 语义。 */
+@Composable
+private fun ImeSetupScreen(
+    step: ImeSetupStep,
+    onAction: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(step.messageRes),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Button(
+            onClick = onAction,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(step.actionRes))
+        }
+        TextButton(
+            onClick = onCancel,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(android.R.string.cancel))
+        }
     }
 }
