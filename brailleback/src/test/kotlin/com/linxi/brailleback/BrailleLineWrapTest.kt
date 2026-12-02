@@ -154,6 +154,33 @@ class BrailleLineWrapTest {
     }
 
     @Test
+    fun overlongWordWrapsAtSyllableBoundary() {
+        // 每字两格（声母+韵母），20 格无空方：7 方一行必然切进音节中间。
+        val chars = "一二三四五六七八九十"
+        val stream = buildString { for (c in chars) append(c).append(c) }
+        val sources = ArrayList<CellSource>(stream.length)
+        for (i in stream.indices) {
+            val pos = i / 2
+            val ch = chars[pos].toString()
+            sources.add(CellSource(SourceSpan(pos, pos + 1, ch), ch))
+        }
+        val rules = BrailleBreakRules.fromCellSources(stream.length, stream, sources)
+
+        val plain = BrailleLineWrap.wrap(stream, 7, BrailleWrapMode.WORD, blank)
+        assertEquals("对照组：无音节约束时硬切进音节中间", 7, plain[0].length)
+
+        val lines = BrailleLineWrap.wrap(stream, 7, BrailleWrapMode.WORD, blank, rules)
+        assertTrue("每行不超列宽", lines.all { it.length <= 7 })
+        assertEquals("内容一格不丢", stream, lines.joinToString(""))
+        var offset = 0
+        for (l in lines) {
+            offset += l.length
+            assertEquals("断点必须落在音节起点", 0, offset % 2)
+        }
+        assertTrue("各行长度应是偶数（整音节）", lines.all { it.length % 2 == 0 })
+    }
+
+    @Test
     fun noEarlierBreakKeepsOriginalCut() {
         // 整段没有任何空方：退无可退，必须保持原断点（否则死循环或吞内容）。
         val stream = "一二三四五六，七"

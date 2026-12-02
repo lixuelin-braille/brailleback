@@ -8,10 +8,10 @@ import java.io.File
 import java.io.FileInputStream
 
 /**
- * 四字成语表（assets/idioms.txt）接入后的实际效果。
+ * 成语表（assets/idioms.txt，4~9 字）接入后的实际效果。
  *
  * 两类断言缺一不可：
- * - 成语必须整体连写（含被阳光分写库拆开、被四字 2+2 规则拆开的）；
+ * - 成语必须整体连写（含被阳光分写库拆开、被四字 2+2 规则拆开的、5~9 字长成语）；
  * - 「长得像四字词但其实是短语」的必须仍按 2+2 分写——否则这张表就是用一个
  *   新错误换掉旧错误。
  */
@@ -78,6 +78,33 @@ class IdiomListAssetTest {
     }
 
     @Test
+    fun longIdiomsAreLinked() {
+        // 5~9 字长成语（docs/150 遗留的 843 条中除 3 字残条外全收）必须整体连写。
+        for (w in listOf(
+            "一去不复返",
+            "一物降一物",
+            "多一事不如少一事",
+            "巧妇难为无米之炊",
+            "一文钱难倒英雄汉",
+            "做一天和尚撞一天钟",
+            "搬起石头打自己的脚",
+        )) {
+            assertEquals("「$w」应整体连写", w, seg(w))
+        }
+    }
+
+    @Test
+    fun longestIdiomWins() {
+        // 「青出于蓝」既是四字成语、也在连写词表里：命中四字后不能停，
+        // 必须继续吃到成语表里的 9 字。
+        assertEquals("青出于蓝而胜于蓝", seg("青出于蓝而胜于蓝"))
+        // 句中同样按最长命中，不吃掉前后文。
+        val text = seg("他这真是巧妇难为无米之炊的本事")
+        assertTrue("长成语应整体连写：$text", text.contains("巧妇难为无米之炊"))
+        assertTrue("前后词界仍在：$text", text.contains(" "))
+    }
+
+    @Test
     fun idiomIsLinkedInsideSentence() {
         val text = seg("这件事如雨后春笋般冒出来")
         assertTrue("句中成语应连写：$text", text.contains("雨后春笋"))
@@ -101,12 +128,12 @@ class IdiomListAssetTest {
         val lines = idiomFile!!.readLines(Charsets.UTF_8)
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
-        assertTrue("条目数应 >= 29000，实际 ${lines.size}", lines.size >= 29000)
+        assertTrue("条目数应 >= 30000，实际 ${lines.size}", lines.size >= 30000)
         assertTrue("不得有重复词面", lines.toSet().size == lines.size)
         for (w in lines) {
             assertTrue(
-                "只允许四字纯汉字: $w",
-                w.length == 4 && w.all { it in '\u4E00'..'\u9FFF' }
+                "只允许 4~9 字纯汉字: $w",
+                w.length in 4..9 && w.all { it in '\u4E00'..'\u9FFF' }
             )
         }
     }

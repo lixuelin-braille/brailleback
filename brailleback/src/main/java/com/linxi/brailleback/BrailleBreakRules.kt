@@ -19,6 +19,7 @@ package com.linxi.brailleback
 class BrailleBreakRules internal constructor(
     private val noStart: BooleanArray,
     private val noEnd: BooleanArray,
+    private val syllableStarts: BooleanArray? = null,
 ) {
 
     /** 表中的格数；超出范围的格一律按「无约束」处理（安全方向）。 */
@@ -29,6 +30,16 @@ class BrailleBreakRules internal constructor(
 
     fun forbidsLineEnd(cell: Int): Boolean =
         cell in noEnd.indices && noEnd[cell]
+
+    /**
+     * 第 [cell] 格是否是一个音节的第一格。
+     *
+     * 长连写块（5~9 字成语、长数字串）超过行宽时，硬切会落在音节中间，
+     * 把「声母格 | 韵母格」拆到两行。折行只在这里退到音节边界，不插空方，
+     * 连写关系保持原样。
+     */
+    fun isSyllableStart(cell: Int): Boolean =
+        syllableStarts != null && cell in syllableStarts.indices && syllableStarts[cell]
 
     companion object {
 
@@ -53,24 +64,35 @@ class BrailleBreakRules internal constructor(
             }
             val noStart = BooleanArray(n)
             val noEnd = BooleanArray(n)
+            val starts = BooleanArray(n)
             // CellSourceTable 走逐格源下标，避免为上百万格逐个 get() 造 CellSource
             // 对象（那会重演 docs 里记过的 190MB 临时对象问题）。
             if (cellSources is CellPositionSource) {
+                var prev = -2
                 for (i in 0 until n) {
                     val pos = cellSources.charPosAt(i)
+                    // 同一个源字的连续多格属于同一音节；源字变化（或无映射）
+                    // 才是音节边界。
+                    starts[i] = pos < 0 || pos != prev
+                    if (pos >= 0) prev = pos
                     if (pos !in sourceText.indices) continue
                     val c = sourceText[pos]
                     noStart[i] = isClosingPunctuation(c)
                     noEnd[i] = isOpeningPunctuation(c)
                 }
             } else {
+                var prev = -2
                 for (i in 0 until n) {
-                    val c = cellSources[i].sourceText?.firstOrNull() ?: continue
+                    val src = cellSources[i]
+                    val pos = src.span?.start ?: -1
+                    starts[i] = pos < 0 || pos != prev
+                    if (pos >= 0) prev = pos
+                    val c = src.sourceText?.firstOrNull() ?: continue
                     noStart[i] = isClosingPunctuation(c)
                     noEnd[i] = isOpeningPunctuation(c)
                 }
             }
-            return BrailleBreakRules(noStart, noEnd)
+            return BrailleBreakRules(noStart, noEnd, starts)
         }
     }
 }

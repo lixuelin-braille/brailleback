@@ -117,7 +117,8 @@ internal object BrailleLineWrap {
                 // 行首连续的空方（缩进）不算断点，否则会切出一行几乎空白的行。
                 var firstReal = start
                 while (firstReal < limit && raw[firstReal] == blank) firstReal++
-                // 从窗口末端往回找最近的空方；找不到（整窗都是实方）就硬切。
+                // 从窗口末端往回找最近的空方；找不到（整窗都是实方）就退到
+                // 音节边界，绝不能把「声母格 | 韵母格」切到两行。
                 var blankAt = limit - 1
                 while (blankAt > firstReal && raw[blankAt] != blank) blankAt--
                 if (blankAt > firstReal && raw[blankAt] == blank) {
@@ -125,6 +126,11 @@ internal object BrailleLineWrap {
                     // 但不越过窗口右边界，保证每行不超过 columns 方。
                     cut = blankAt + 1
                     while (cut < limit && raw[cut] == blank) cut++
+                } else if (rules != null) {
+                    // 长连写块（5~9 字成语等）没有空方可断：退到最近的音节起点。
+                    var p = limit
+                    while (p > firstReal && !rules.isSyllableStart(cellOffset + p)) p--
+                    if (p > firstReal && p < limit) cut = p
                 }
             }
             if (rules != null) {

@@ -29,7 +29,8 @@ class BrailleSegmenter(private val dict: JiebaDict) {
     private val connectDict = HashSet<String>()
     // 连写词最大长度，限制相邻 token 拼接匹配的窗口。
     private var connectMaxLen = 0
-    // 四字成语表（assets/idioms.txt）：命中即整体连写。
+    // 成语表（assets/idioms.txt，4~9 字）：命中即整体连写；5~9 字长成语
+    // （三天打鱼两天晒网、巧妇难为无米之炊）靠同一张表，匹配取最长命中。
     // 不用 jieba 的 i（成语）标签代替：那 22,192 条四字条目里混着「一切顺利」
     // 「继续发扬」这类短语——两半都是常用双字词，按 12.2.3 该 2+2，靠标签会把
     // 它们一并连写，等于用新错误换旧错误。
@@ -695,19 +696,15 @@ class BrailleSegmenter(private val dict: JiebaDict) {
                 wi = userMatch.endIndex
                 continue
             }
-            // 规范连写词表命中：jieba 可能把「一口气」切成「一口」+「气」，
-            // 先按相邻 token 拼接匹配，命中就整体并回一个片段。
+            // 规范连写词表与成语表都按「相邻 token 拼接后最长命中」匹配。
+            // 两张表必须一起比长度：`青出于蓝` 在连写词表、`青出于蓝而胜于蓝`
+            // 在成语表，先查连写会把 9 字成语截成 4+4。
             val connectMatch = matchConnectRule(words, wi)
-            if (connectMatch > 1) {
-                mergeTokens(merged, words, wi, connectMatch)
-                wi += connectMatch
-                continue
-            }
-            // 成语表命中：jieba 词典没收录的成语会被切成两段，同样拼接后再匹配。
             val idiomMatch = matchIdiomRule(words, wi)
-            if (idiomMatch > 1) {
-                mergeTokens(merged, words, wi, idiomMatch)
-                wi += idiomMatch
+            val wholeMatch = maxOf(connectMatch, idiomMatch)
+            if (wholeMatch > 1) {
+                mergeTokens(merged, words, wi, wholeMatch)
+                wi += wholeMatch
                 continue
             }
             // 阳光强制分写词库命中：jieba 可能把规则词切成多个 token，
