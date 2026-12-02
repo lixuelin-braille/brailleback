@@ -12,6 +12,8 @@
 
 package com.linxi.brailleback
 
+import com.linxi.brailleback.math.MathBraille
+import com.linxi.brailleback.math.OmmlToMathml
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
@@ -35,6 +37,10 @@ object EbookTextExtractor {
     private val SUPPORTED_EXT = setOf(
         "epub", "html", "htm", "xhtml", "xht", "shtml", "shtm", "md", "markdown",
         "docx", "docm")
+
+    /** 公式占位符的私有区边界；正文不会出现这两个字符。 */
+    private const val MATH_MARK_OPEN = '\uE000'
+    private const val MATH_MARK_CLOSE = '\uE001'
 
     sealed interface Result {
         /** 提取成功，[text] 是明眼文字，交给翻译链路。 */
@@ -214,6 +220,13 @@ object EbookTextExtractor {
      * 不做定宽对齐，右不齐（与 Brailix 的做法一致）。
      */
     private fun wordXmlToText(xml: String): String {
+        val mathFragments = ArrayList<String>()
+        val prepared = MATH_ELEMENT.replace(xml) { match ->
+            val index = mathFragments.size
+            mathFragments.add(match.value)
+            "<w:r><w:t>$MATH_MARK_OPEN$index$MATH_MARK_CLOSE</w:t></w:r>"
+        }
+
         val builder = StringBuilder()
         var inCell = false
 
@@ -223,7 +236,7 @@ object EbookTextExtractor {
             }
         }
 
-        for (match in WORD_TOKEN.findAll(xml)) {
+        for (match in WORD_TOKEN.findAll(prepared)) {
             val textGroup = match.groups[1]
             if (textGroup != null) {
                 builder.append(decodeEntities(textGroup.value))
@@ -253,14 +266,50 @@ object EbookTextExtractor {
                 else -> builder.append(' ')
             }
         }
-        return builder.toString()
+
+        var text = builder.toString()
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .lineSequence()
             .joinToString("\n") { it.trimEnd() }
+
+        for (index in mathFragments.indices) {
+            val braille = formulaToBraille(mathFragments[index])
+            text = text.replace("$MATH_MARK_OPEN$index$MATH_MARK_CLOSE", " $braille ")
+        }
+
+        return text
+            .lineSequence()
+            // 公式替换时前后各留了一个空格；整行只有公式时去掉行首空方。
+            .joinToString("\n") { it.trim() }
             .replace(THREE_NEWLINES, "\n\n")
             .trim()
     }
+
+    /** OMML → MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。 */
+    private fun formulaToBraille(omml: String): String = try {
+        MathBraille.encode(OmmlToMathml.convert(omml)).unicode
+    } catch (_: Exception) {
+        visibleMathText(omml)
+    }
+
+    private fun visibleMathText(omml: String): String {
+        val pieces = MATH_TEXT.findAll(omml)
+            .map { decodeEntities(it.groupValues[1]) }
+            .joinToString("")
+            .trim()
+        return pieces.ifEmpty { "〔公式〕" }
+    }
+
+    private val MATH_ELEMENT = Regex(
+        """<(?:m:)?oMathPara\b[^>]*>.*?</(?:m:)?oMathPara>|<(?:m:)?oMath\b[^>]*>.*?</(?:m:)?oMath>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    )
+
+    private val MATH_TEXT = Regex(
+        """<m:t(?:\s[^>]*)?>(.*?)</m:t>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    )
 
     private val WORD_TOKEN = Regex(
         """<w:t(?:\s[^>]*)?>(.*?)</w:t>|<w:br\b[^>]*/>|<w:tab\b[^>]*/>|<w:tc\b[^>]*>|</w:tc>|</w:tr>|</w:tbl>|</w:p>""",

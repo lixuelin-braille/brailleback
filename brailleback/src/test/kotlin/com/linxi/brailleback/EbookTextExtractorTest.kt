@@ -229,6 +229,71 @@ class EbookTextExtractorTest {
     }
 
     @Test
+    fun `docx 公式转成盲文并接在正文里`() {
+        val body = """
+            <w:p><w:r><w:t>公式前</w:t></w:r>
+              <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                <m:oMath>
+                  <m:sSup>
+                    <m:e><m:r><m:t>x</m:t></m:r></m:e>
+                    <m:sup><m:r><m:t>2</m:t></m:r></m:sup>
+                  </m:sSup>
+                  <m:r><m:t>+2x+1=0</m:t></m:r>
+                </m:oMath>
+              </m:oMathPara>
+              <w:r><w:t>公式后</w:t></w:r></w:p>
+            <w:p>
+              <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                <m:oMath>
+                  <m:f>
+                    <m:num><m:r><m:t>1</m:t></m:r></m:num>
+                    <m:den><m:r><m:t>2</m:t></m:r></m:den>
+                  </m:f>
+                  <m:r><m:t>+</m:t></m:r>
+                  <m:f>
+                    <m:num><m:r><m:t>1</m:t></m:r></m:num>
+                    <m:den><m:r><m:t>3</m:t></m:r></m:den>
+                  </m:f>
+                </m:oMath>
+              </m:oMathPara>
+            </w:p>
+        """.trimIndent()
+        val docx = zip("word/document.xml" to wordXml(body))
+
+        val text = (EbookTextExtractor.extract(docx, "math.docx")
+            as EbookTextExtractor.Result.Success).text
+
+        assertTrue("上标公式未出盲文: $text", text.contains("⠰⠭⠌⠆⠀⠖⠼⠃⠰⠭⠀⠖⠼⠁⠀⠶⠼⠚"))
+        assertTrue("分数未出盲文: $text", text.contains("⠼⠁⠆⠀⠖⠼⠁⠒"))
+        assertTrue("公式前后正文丢失: $text", text.contains("公式前"))
+        assertTrue("公式前后正文丢失: $text", text.contains("公式后"))
+    }
+
+    @Test
+    fun `docx 遇到不支持的公式结构仍保留可见文字`() {
+        val body = """
+            <w:p>
+              <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                <m:oMath>
+                  <m:nary>
+                    <m:sub><m:r><m:t>i=1</m:t></m:r></m:sub>
+                    <m:sup><m:r><m:t>n</m:t></m:r></m:sup>
+                    <m:e><m:r><m:t>a</m:t></m:r></m:e>
+                  </m:nary>
+                </m:oMath>
+              </m:oMathPara>
+            </w:p>
+        """.trimIndent()
+        val docx = zip("word/document.xml" to wordXml(body))
+
+        val text = (EbookTextExtractor.extract(docx, "nary.docx")
+            as EbookTextExtractor.Result.Success).text
+
+        assertTrue("公式内容被静默丢弃: $text", text.contains("⠰⠊"))
+        assertTrue("公式内容被静默丢弃: $text", text.contains("⠁"))
+    }
+
+    @Test
     fun `没有 document_xml 的 docx 判定无效 Word`() {
         val broken = zip("word/styles.xml" to "<styles/>")
 

@@ -115,6 +115,8 @@ print_service.exe → 刻印机出纸
 2. 用 `brailix[graphics]` 跑 3 张样图（线条图 / 带字示意图 / 照片轮廓），记录 BMP 母版与彗光转点图的实测效果与点间距取值。
 3. 把彗光「图像转点图」的点间距档位抄成我们的 `TactileProfile` 预设表。
 4. 用 `--mode strict` 的退出码约定，给我们的导出体检设计 CI 门禁（对应 N2/N4）。
+5. ~~docx 侧 OMML → MathML → 数学盲文，把公式接进阅读链路。~~
+   **2026-12-02 结局**：已落地，见 [170-docx公式转盲文并嵌入正文](./170-docx公式转盲文并嵌入正文.md)。`OmmlToMathml.kt` 覆盖分数/上下标/根号/定界符/矩阵/方程组/重音/上下限/求和；解析失败退回 `<m:t>` 可见文字，不再静默丢失。
 
 ---
 
@@ -194,5 +196,7 @@ docx 里的 `m:oMathPara` 走 `input/docx/_blocks.py` → `MathBlock(source="omm
 LaTeX 的 `.md` 输入则失败：`MATH_ADAPTER_MISSING` ×2 + `MATH_NO_IR` ×2，因为本 venv 没装 `latex2mathml`（`brailix[latex]` extra）。这是环境缺依赖，不是 OMML 的问题——OMML 适配器不需要任何第三方包。
 
 **对我们的意义**：我们已有 `brailleback/math/MathBraille.kt`，只接 MathML / 受控线性文本（见 69 号）；缺的是 docx 侧「把 `m:oMathPara` 抽出来、转成 MathML」这一层。Brailix 这个 OMML 适配器是纯标准库、Apache-2.0、覆盖分数/上下标/根号/n 元/矩阵/重音等常用结构，可以按 Kotlin 移植（保留 NOTICE），接进现有数学通道，docx 公式就不用再静默丢失。
+
+**2026-12-02 已落地**：没有整份移植 Brailix 适配器，而是按 `MathEncoder` 已支持的标签写了一个更小的 Kotlin 转换器 `math/OmmlToMathml.kt`，覆盖分数、上下标、根号、定界符、矩阵、方程组、重音、上下限与求和；未知结构展开子内容，失败退回 `<m:t>`。接入点与真实 docx 输出见 [170-docx公式转盲文并嵌入正文](./170-docx公式转盲文并嵌入正文.md)。
 
 另外，中西文混排与数字边界（`T恤`、`pH值`、`10页`、`2026年`）我们项目**已经实现**：`BrailleSegmenter.LETTER_HANZI_COMPOUND_ARR` 26 条、数字接汉字补 ⠤、年份例外，`CompoundBoundaryTest` 与 `NumberHanziBoundaryTest` 都有断言，注释里也标了来源。这一项不必再借。
