@@ -3,87 +3,161 @@
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
     <ID>ComplexCondition:BrailleSegmenter.kt$BrailleSegmenter$word.length == 1 &amp;&amp; SUFFIX.contains(word) &amp;&amp; merged.isNotEmpty() &amp;&amp; !isPunct(merged[merged.size - 1][0]) &amp;&amp; !NON_STEM.contains(merged[merged.size - 1][0])</ID>
-    <ID>ComplexCondition:BrailleSegmenter.kt$BrailleSegmenter$word.length == 4 &amp;&amp; !CONNECT.contains(word) &amp;&amp; !SPLIT4.contains(word) &amp;&amp; !NAMESET.contains(word) &amp;&amp; !SPLIT4_INNER.contains(word)</ID>
+    <ID>ComplexCondition:DisplayService.kt$DisplayService.&lt;no name provided&gt;.&lt;no name provided&gt;$hidRequested &amp;&amp; mConnectionState == STATE_DISCONNECTED &amp;&amp; mReadThread == null &amp;&amp; mHidConnection == null &amp;&amp; mUsbConnection == null</ID>
     <ID>ComplexCondition:DisplayServiceHandlerActions.kt$service.mDataFileState == DisplayService.FILES_EXTRACTED &amp;&amp; service.mConnectionState == DisplayService.STATE_DISCONNECTED &amp;&amp; !service.isConnectionActive() &amp;&amp; !service.mConnectPending &amp;&amp; !service.mWaitingForHidController</ID>
-    <ID>ComplexCondition:DisplayServiceHandlerActions.kt$service.mDataFileState == DisplayService.FILES_NOT_EXTRACTED || (service.mConnectionState == DisplayService.STATE_DISCONNECTED &amp;&amp; (service.mReadThread != null || (service.mHidConnection != null &amp;&amp; !service.mHidConnection!! .isDisconnecting()) || service.mUsbConnection != null))</ID>
+    <ID>ComplexCondition:MathEncoder.kt$MathEncoder$i + 1 &lt; kids.size &amp;&amp; tagName(kids[i + 1]) == "mtable" &amp;&amp; moText(kids[i]) == "{" &amp;&amp; (i + 2 &gt;= kids.size || isEmptyMo(kids[i + 2]))</ID>
     <ID>ComplexCondition:ParagraphBlock.kt$ParagraphBlock$className != FRAME_LAYOUT_CLASS &amp;&amp; className != LINEAR_LAYOUT_CLASS &amp;&amp; className != RELATIVE_LAYOUT_CLASS &amp;&amp; className != VIEW_GROUP_CLASS &amp;&amp; className != VIEW_CLASS</ID>
+    <ID>ComplexCondition:PdfParagraphs.kt$PdfParagraphs$prevLast != null &amp;&amp; nextFirst != null &amp;&amp; prevLast.code &lt; 128 &amp;&amp; nextFirst.code &lt; 128 &amp;&amp; !prevLast.isWhitespace() &amp;&amp; !nextFirst.isWhitespace()</ID>
+    <ID>ComplexCondition:UmdTextExtractor.kt$UmdTextExtractor$c in '\u4E00'..'\u9FFF' || c == '\u3000' || c == '\u2029' || c == '\u3002' || c == '\uFF0C' || c == '\u3001' || c == '\uFF1A' || c == '\uFF1F' || c == '\uFF01' || c == '\u300C' || c == '\u300D' || c == '\u201C' || c == '\u201D' || c == '\u2026' || c == '\u2014' || c == '\uFF08' || c == '\uFF09'</ID>
     <ID>ComplexCondition:UsbBrailleDevice.kt$UsbBrailleDevice.Companion$c.code in 0x20 until 0x7f &amp;&amp; c != '+' &amp;&amp; c != '=' &amp;&amp; c != ',' &amp;&amp; c != ':'</ID>
     <ID>CyclomaticComplexMethod:AccessibilityEventUtils.kt$AccessibilityEventUtils$@JvmStatic fun eventEquals(first: AccessibilityEvent?, second: AccessibilityEvent?): Boolean</ID>
+    <ID>CyclomaticComplexMethod:BrailleFileDecoder.kt$BrailleFileDecoder$fun reflowSunshine(text: String, width: Int = SUNSHINE_DEFAULT_TEXT_CELLS): String</ID>
+    <ID>CyclomaticComplexMethod:BrailleFileDecoder.kt$BrailleFileDecoder$fun reflowUnicodeBraille( text: String, width: Int = SUNSHINE_DEFAULT_TEXT_CELLS, ): String</ID>
     <ID>CyclomaticComplexMethod:BrailleImeHostBridge.kt$BrailleImeHostBridge$override fun performAction(action: ScreenReaderAction, vararg arg: Any?): Boolean</ID>
+    <ID>CyclomaticComplexMethod:BrailleReaderScreen.kt$@Composable internal fun BrailleReaderScreen( uiState: ReaderUiState, scrollState: ReaderScrollState, labels: ReaderLabels, dialog: ReaderDialog?, onPrev: () -&gt; Unit, onPrevLine: () -&gt; Unit, onNext: () -&gt; Unit, onNextLine: () -&gt; Unit, onToc: () -&gt; Unit, onBookmark: () -&gt; Unit, onGoto: () -&gt; Unit, onExport: () -&gt; Unit, onTranslate: () -&gt; Unit = {}, onTranslatePick: (Int) -&gt; Unit = {}, onMore: () -&gt; Unit = {}, onMorePick: (Int) -&gt; Unit = {}, /** 查找输入确认（传回用户输入的词）。 */ onFindConfirm: (String) -&gt; Unit = {}, /** 点结果列表里的某一处。 */ onFindPick: (Int) -&gt; Unit = {}, /** 上一处 / 下一处（-1 / +1）。 */ onFindStep: (Int) -&gt; Unit = {}, onFont: () -&gt; Unit, onFontSizePick: (Int) -&gt; Unit, onTocPick: (Int) -&gt; Unit, onBookmarkPick: (Int) -&gt; Unit, onBookmarkDelete: () -&gt; Unit, onBookmarkClear: () -&gt; Unit, onDeletePick: (Int) -&gt; Unit, onGotoConfirm: (Int) -&gt; Unit, onExportPick: (Int) -&gt; Unit, onGeometryPick: (Int) -&gt; Unit, onCustomGeometryConfirm: (Int, Int) -&gt; Unit, onDismissDialog: () -&gt; Unit, /** 拖动页码滑块：按页号（0 基）定位。 */ onPageSeek: (Int) -&gt; Unit = {}, /** 点页码文字：弹数字输入「跳到第几页」。 */ onPageEdit: () -&gt; Unit = {}, /** 拖动行滑块：按本页行号（0 基）定位。 */ onLineSeek: (Int) -&gt; Unit = {}, /** 点行文字：弹数字输入「跳到本页第 N 行」。 */ onLineEdit: () -&gt; Unit = {}, /** 行滑块到头还继续往前：+1 下一页、-1 上一页（滚屏不在页末卡住）。 */ onLineOverflow: (Int) -&gt; Unit = {}, /** 正文列表滚到某一项成为「首可见项」：Activity 据此更新页号（滚屏时的分页）。 */ onTopSegment: (Int) -&gt; Unit = {}, /** 正文列表快滚到已加载的末尾了：请求再补一页的段落，焦点才不会断。 */ onNeedMoreSegments: () -&gt; Unit = {}, /** 数字输入确认（行号从 1 开始）。 */ onLineConfirm: (Int) -&gt; Unit = {}, /** 实测正文区一行能排几个等宽字符、能排几行（换字号/横竖屏都要重报）。 */ onTextMetrics: (Int, Int) -&gt; Unit = { _, _ -&gt; }, )</ID>
     <ID>CyclomaticComplexMethod:BrailleSegmenter.kt$BrailleSegmenter$private fun addJiebaTokens(toks: MutableList&lt;Tok&gt;, text: String, from: Int, to: Int)</ID>
+    <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmArchive$fun entries(): List&lt;Entry&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmArchive$private fun content(): ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmTextExtractor$fun extract(bytes: ByteArray): Result</ID>
+    <ID>CyclomaticComplexMethod:ConnectionDiagnostics.kt$ConnectionDiagnostics$private fun collect( context: Context, trigger: String, resolvedRoute: String, reason: String?, ): ConnectionSnapshotInput</ID>
     <ID>CyclomaticComplexMethod:DefaultNavigationMode.kt$DefaultNavigationMode$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content): Boolean</ID>
     <ID>CyclomaticComplexMethod:DisplayContent.kt$Content$fun translateWithVerbatimBraille( translator: BrailleTranslator?, cursorPosition: Int, computerBrailleAtCursor: Boolean ): TranslationResult</ID>
     <ID>CyclomaticComplexMethod:DisplayServiceHandler.kt$MainHandler$override fun handleMessage(msg: Message)</ID>
     <ID>CyclomaticComplexMethod:HidInputReportNormalizer.kt$HidInputReportNormalizer.Companion$@JvmStatic fun singleInputReport(descriptor: ByteArray?): InputReport?</ID>
     <ID>CyclomaticComplexMethod:IMENavigationMode.kt$IMENavigationMode$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content): Boolean</ID>
     <ID>CyclomaticComplexMethod:JiebaDict.kt$JiebaDict$private fun loadWordList(stream: InputStream, overrideExisting: Boolean, label: String): Int</ID>
+    <ID>CyclomaticComplexMethod:LegacyTextExtractor.kt$LegacyTextExtractor$internal fun rtfToText(rtf: String): String</ID>
+    <ID>CyclomaticComplexMethod:LzxDecoder.kt$LzxDecoder$fun decompress(input: ByteArray, offset: Int, length: Int, output: ByteArray, outLength: Int): Boolean</ID>
+    <ID>CyclomaticComplexMethod:MobiTextExtractor.kt$MobiTextExtractor$private fun extractSection(bytes: ByteArray, start: Int): Result</ID>
     <ID>CyclomaticComplexMethod:ParagraphIndent.kt$ParagraphIndent$fun apply( text: CharSequence?, translation: TranslationResult, indentFirst: Boolean = false ): TranslationResult</ID>
+    <ID>CyclomaticComplexMethod:ReaderFileLoader.kt$internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null)</ID>
+    <ID>CyclomaticComplexMethod:ReaderTranslation.kt$internal fun BrailleReaderActivity.translateParagraphs( text: String, translator: BrailleTranslator, onPersist: (String, IntArray) -&gt; Unit, onChunk: (TranslatedChunk) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:TactileStripViewportController.kt$internal fun TactileStripActivity.vpNavigate(dxCells: Int, dyBands: Int)</ID>
+    <ID>CyclomaticComplexMethod:TactileStrokeNormalizer.kt$TactileStrokeNormalizer$private fun bridgeGaps( ink: BooleanArray, cols: Int, rows: Int, originalInk: Int, maxGrowthRatio: Double, ): BooleanArray?</ID>
+    <ID>CyclomaticComplexMethod:TactileStrokeNormalizer.kt$TactileStrokeNormalizer$private fun dilateThinStrokes( ink: BooleanArray, cols: Int, rows: Int, ): BooleanArray?</ID>
     <ID>CyclomaticComplexMethod:UserSegDict.kt$UserSegDict$@Synchronized fun match(words: List&lt;Array&lt;String&gt;&gt;, start: Int): Match?</ID>
-    <ID>EmptyFunctionBlock:BrailleImeHostBridge.kt$BrailleImeHostBridge.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:BrailleImeHostSpeech.kt$BrailleImeHostSpeech.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:HidDisplayConnection.kt$HidDisplayConnection.NoOpOutputStream${ }</ID>
+    <ID>EmptyFunctionBlock:IBrailleService.kt$IBrailleService.Default${}</ID>
+    <ID>EmptyFunctionBlock:IBrailleServiceCallback.kt$IBrailleServiceCallback.Default${}</ID>
     <ID>EmptyFunctionBlock:IMENavigationMode.kt$IMENavigationMode${}</ID>
+    <ID>EmptyFunctionBlock:ISelfBrailleService.kt$ISelfBrailleService.Default${}</ID>
+    <ID>EmptyFunctionBlock:ITranslatorService.kt$ITranslatorService.Default${}</ID>
+    <ID>EmptyFunctionBlock:ITranslatorServiceCallback.kt$ITranslatorServiceCallback.Default${}</ID>
     <ID>EmptyFunctionBlock:UsbDisplayConnection.kt$UsbDisplayConnection.NoOpOutputStream${ }</ID>
     <ID>FunctionParameterNaming:BrailleDisplayProperties.kt$BrailleDisplayProperties.Companion$`in`: Parcel</ID>
     <ID>ImplicitDefaultLocale:BrlttyWrapper.kt$BrlttyWrapper$String.format("bluetooth:%s", device.address)</ID>
+    <ID>ImplicitDefaultLocale:ConnectionDiagnosticsLogic.kt$ConnectionDiagnosticsLogic$String.format("%04X", value)</ID>
     <ID>ImplicitDefaultLocale:DisplayClient.kt$DisplayClient.DisplayHandler$String.format( "Will rebind to braille service in %d ms.", delay)</ID>
     <ID>ImplicitDefaultLocale:DisplayContent.kt$Content$String.format("Content {text=%s}", getText())</ID>
     <ID>ImplicitDefaultLocale:HidDisplayConnection.kt$HidDisplayConnection.Companion$String.format("%02X", b)</ID>
+    <ID>ImplicitDefaultLocale:KeyBindingsActivity.kt$KeyBindingsActivity$String.format("0x%02X", rawCommand)</ID>
+    <ID>ImplicitDefaultLocale:KeyProbeDescriber.kt$KeyProbeDescriber$String.format("%s %d", routingLabel, argument + 1)</ID>
     <ID>ImplicitDefaultLocale:LabelsTable.kt$LabelsTable.Companion$String.format("DROP TABLE IF EXISTS %s", TABLE_NAME)</ID>
     <ID>ImplicitDefaultLocale:LogUtils.kt$LogUtils$String.format("%s\n%s", message, Log.getStackTraceString(throwable))</ID>
     <ID>ImplicitDefaultLocale:SQLiteTableBuilder.kt$SQLiteTableBuilder$String.format("%s%s", mStringBuilder.toString(), CLOSE_PAREN)</ID>
     <ID>ImplicitDefaultLocale:SelfBrailleClient.kt$SelfBrailleClient$String.format( "*** %s connected to BrailleBack with invalid (debug?) signature ***", mContext.packageName)</ID>
     <ID>ImplicitDefaultLocale:SelfBrailleClient.kt$SelfBrailleClient.Connection$String.format( "Service certificate mismatch for %s, dropping connection", BRAILLE_BACK_PACKAGE)</ID>
     <ID>ImplicitDefaultLocale:TableList.kt$TableList$String.format( "Table %s: locale=%s, dots=%d, grade=%d, variant=%s,fileName=%s", id, locale.displayName, dots, grade, variant, fileName )</ID>
+    <ID>ImplicitDefaultLocale:TactileStripPipeline.kt$String.format("%.1f MB", kb / 1024.0)</ID>
     <ID>ImplicitDefaultLocale:TranslatorClient.kt$TranslatorClient.BrailleTranslatorImpl$String.format("{BrailleTranslatorImpl %s}", mTableInfo.id)</ID>
     <ID>InstanceOfCheckForException:UnifiedBrailleInput.kt$UnifiedBrailleInput$t is LinkageError</ID>
-    <ID>LargeClass:DefaultNavigationMode.kt$DefaultNavigationMode : NavigationMode</ID>
-    <ID>LargeClass:DisplayService.kt$DisplayService : ServiceOnInputEventListener</ID>
+    <ID>LateinitUsage:BookshelfActivity.kt$BookshelfActivity$private lateinit var controller: BookshelfController</ID>
     <ID>LateinitUsage:BrailleDisplayComposeActivity.kt$BrailleDisplayComposeActivity$private lateinit var codeLabels: BrailleCodeCatalog.CodeLabels</ID>
     <ID>LateinitUsage:BrailleDisplayComposeActivity.kt$BrailleDisplayComposeActivity$private lateinit var tableLabels: BrailleTableCatalog.TableLabels</ID>
     <ID>LateinitUsage:BrailleIME.kt$BrailleIME$private lateinit var mInputMethodManager: InputMethodManager</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var actionLabels: Array&lt;String&gt;</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var actionValues: Array&lt;String&gt;</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var conflictHint: Preference</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var entries: Array&lt;CharSequence&gt;</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var entryValues: Array&lt;CharSequence&gt;</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var screen: PreferenceScreen</ID>
-    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$private lateinit var sourceValues: Array&lt;String&gt;</ID>
-    <ID>LateinitUsage:DisplayManager.kt$DisplayManager$private lateinit var wrapStrategy: WrapStrategy</ID>
+    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity$private lateinit var actionLabels: Array&lt;String&gt;</ID>
+    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity$private lateinit var actionValues: Array&lt;String&gt;</ID>
+    <ID>LateinitUsage:CustomKeyMapActivity.kt$CustomKeyMapActivity$private lateinit var sourceValues: Array&lt;String&gt;</ID>
+    <ID>LateinitUsage:DeviceConnectionComposeActivity.kt$DeviceConnectionComposeActivity$/** 断开成功后的朗读文案；断开是用户点的，要念出「自动重连已暂停」。 */ private lateinit var disconnectDoneText: String</ID>
+    <ID>LateinitUsage:DisplayManager.kt$DisplayManager$internal lateinit var wrapStrategy: WrapStrategy</ID>
     <ID>LateinitUsage:DisplayService.kt$DisplayService$private lateinit var mTablesDir: File</ID>
+    <ID>LateinitUsage:HomeContainerActivity.kt$HomeContainerActivity$/** 书架控制器：阅读 Tab 内嵌原书架。 */ private lateinit var bookshelfController: BookshelfController</ID>
+    <ID>LateinitUsage:TranslatorService.kt$TranslatorService$private lateinit var mTableList: TableList</ID>
     <ID>LongMethod:BrailleDisplayComposeActivity.kt$BrailleDisplayComposeActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:BrailleDisplayScreen.kt$@Composable internal fun BrailleDisplayScreen( labels: BrailleDisplayLabels, route: BrailleDisplayLogic.TableRoute, languageRows: List&lt;BrailleDisplayLogic.LanguageRow&gt;, codes: List&lt;BrailleCodeCatalog.Code&gt;, enabledCodes: Set&lt;String&gt;, currentCodeOptions: List&lt;BrailleCodeCatalog.Code&gt;, currentCodeLabel: String, showCurrentDialog: Boolean, title: String, autoLabel: String, currentTableLabel: String, currentTable: String, wordWrap: Boolean, cursorDots: Boolean, contractedMode: Boolean, chineseSegmentation: Boolean, onOpenLanguages: () -&gt; Unit, onOpenLanguage: (String) -&gt; Unit, onNavigateBack: () -&gt; Unit, onRefreshTables: () -&gt; Unit, onToggleCode: (String, Boolean) -&gt; Unit, onOpenCurrentDialog: () -&gt; Unit, onDismissCurrentDialog: () -&gt; Unit, onSelectCurrent: (String) -&gt; Unit, onAutoSelected: () -&gt; Unit, onBooleanChanged: (String, Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
-    <ID>LongMethod:DeveloperOptionsScreen.kt$@Composable internal fun DeveloperOptionsScreen( labels: DeveloperOptionsLabels, logLevelValue: String, overlayEnabled: Boolean, onLogLevelSelected: (String) -&gt; Unit, onViewLog: () -&gt; String, onShareLog: () -&gt; Unit, onCopyLog: () -&gt; Unit, onClearLog: () -&gt; Unit, onOverlayChange: (Boolean) -&gt; Unit, onOpenTutorial: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:BrailleDisplayScreen.kt$@Composable internal fun BrailleDisplayScreen( labels: BrailleDisplayLabels, route: BrailleDisplayLogic.TableRoute, languageRows: List&lt;BrailleDisplayLogic.LanguageRow&gt;, codes: List&lt;BrailleCodeCatalog.Code&gt;, enabledCodes: Set&lt;String&gt;, currentCodeOptions: List&lt;BrailleCodeCatalog.Code&gt;, currentCodeLabel: String, tablesLoadFailed: Boolean, showCurrentDialog: Boolean, title: String, autoLabel: String, currentTableLabel: String, currentTable: String, wordWrap: Boolean, cursorDots: Boolean, contractedMode: Boolean, chineseSegmentation: Boolean, onOpenLanguages: () -&gt; Unit, onOpenLanguage: (String) -&gt; Unit, onNavigateBack: () -&gt; Unit, onRefreshTables: () -&gt; Unit, onToggleCode: (String, Boolean) -&gt; Unit, onOpenCurrentDialog: () -&gt; Unit, onDismissCurrentDialog: () -&gt; Unit, onSelectCurrent: (String) -&gt; Unit, onAutoSelected: () -&gt; Unit, onBooleanChanged: (String, Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:BrailleReaderScreen.kt$@Composable internal fun BrailleReaderScreen( uiState: ReaderUiState, scrollState: ReaderScrollState, labels: ReaderLabels, dialog: ReaderDialog?, onPrev: () -&gt; Unit, onPrevLine: () -&gt; Unit, onNext: () -&gt; Unit, onNextLine: () -&gt; Unit, onToc: () -&gt; Unit, onBookmark: () -&gt; Unit, onGoto: () -&gt; Unit, onExport: () -&gt; Unit, onTranslate: () -&gt; Unit = {}, onTranslatePick: (Int) -&gt; Unit = {}, onMore: () -&gt; Unit = {}, onMorePick: (Int) -&gt; Unit = {}, /** 查找输入确认（传回用户输入的词）。 */ onFindConfirm: (String) -&gt; Unit = {}, /** 点结果列表里的某一处。 */ onFindPick: (Int) -&gt; Unit = {}, /** 上一处 / 下一处（-1 / +1）。 */ onFindStep: (Int) -&gt; Unit = {}, onFont: () -&gt; Unit, onFontSizePick: (Int) -&gt; Unit, onTocPick: (Int) -&gt; Unit, onBookmarkPick: (Int) -&gt; Unit, onBookmarkDelete: () -&gt; Unit, onBookmarkClear: () -&gt; Unit, onDeletePick: (Int) -&gt; Unit, onGotoConfirm: (Int) -&gt; Unit, onExportPick: (Int) -&gt; Unit, onGeometryPick: (Int) -&gt; Unit, onCustomGeometryConfirm: (Int, Int) -&gt; Unit, onDismissDialog: () -&gt; Unit, /** 拖动页码滑块：按页号（0 基）定位。 */ onPageSeek: (Int) -&gt; Unit = {}, /** 点页码文字：弹数字输入「跳到第几页」。 */ onPageEdit: () -&gt; Unit = {}, /** 拖动行滑块：按本页行号（0 基）定位。 */ onLineSeek: (Int) -&gt; Unit = {}, /** 点行文字：弹数字输入「跳到本页第 N 行」。 */ onLineEdit: () -&gt; Unit = {}, /** 行滑块到头还继续往前：+1 下一页、-1 上一页（滚屏不在页末卡住）。 */ onLineOverflow: (Int) -&gt; Unit = {}, /** 正文列表滚到某一项成为「首可见项」：Activity 据此更新页号（滚屏时的分页）。 */ onTopSegment: (Int) -&gt; Unit = {}, /** 正文列表快滚到已加载的末尾了：请求再补一页的段落，焦点才不会断。 */ onNeedMoreSegments: () -&gt; Unit = {}, /** 数字输入确认（行号从 1 开始）。 */ onLineConfirm: (Int) -&gt; Unit = {}, /** 实测正文区一行能排几个等宽字符、能排几行（换字号/横竖屏都要重报）。 */ onTextMetrics: (Int, Int) -&gt; Unit = { _, _ -&gt; }, )</ID>
+    <ID>LongMethod:ConnectionDiagnostics.kt$ConnectionDiagnostics$private fun collect( context: Context, trigger: String, resolvedRoute: String, reason: String?, ): ConnectionSnapshotInput</ID>
+    <ID>LongMethod:CustomKeyMapScreen.kt$@Composable internal fun CustomKeyMapScreen( labels: CustomKeyMapLabels, rows: List&lt;KeyMapRow&gt;, optionLabels: List&lt;String&gt;, optionValues: List&lt;String&gt;, currentValueOf: (String) -&gt; String, conflictText: String?, onPickAction: (String, String) -&gt; Unit, onResetAll: () -&gt; Unit, onBack: () -&gt; Unit, learnState: CustomKeyMapLearnState? = null, learnLabels: CustomKeyMapLearnLabels? = null, onStartLearn: (String) -&gt; Unit = {}, onLearnConfirm: () -&gt; Unit = {}, onLearnAgain: () -&gt; Unit = {}, onLearnCancel: () -&gt; Unit = {}, )</ID>
+    <ID>LongMethod:DeveloperOptionsComposeActivity.kt$DeveloperOptionsComposeActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:DeveloperOptionsScreen.kt$@Composable internal fun DeveloperOptionsScreen( labels: DeveloperOptionsLabels, logLevelValue: String, overlayEnabled: Boolean, exportStatus: String?, onLogLevelSelected: (String) -&gt; Unit, onViewLog: () -&gt; String, onShareLog: () -&gt; Unit, onCopyLog: () -&gt; Unit, onClearLog: () -&gt; Unit, onOverlayChange: (Boolean) -&gt; Unit, onOpenTutorial: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:DeviceConnectionComposeActivity.kt$DeviceConnectionComposeActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:DeviceConnectionScreen.kt$@Composable internal fun DeviceConnectionScreen( labels: DeviceConnectionLabels, stateText: String, protocolValue: String, autoConnect: Boolean, candidates: List&lt;DeviceListEntry&gt;, searching: Boolean, discoveryEnabled: Boolean, canDisconnect: Boolean, onRefresh: () -&gt; Unit, onDisconnect: () -&gt; Unit, onTransportSelected: (String) -&gt; Unit, onAutoConnectChange: (Boolean) -&gt; Unit, onStartDiscovery: () -&gt; Unit, onCandidateClicked: (DeviceListEntry) -&gt; Unit, onOpenDiagnostics: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:LzxDecoder.kt$LzxDecoder$fun decompress(input: ByteArray, offset: Int, length: Int, output: ByteArray, outLength: Int): Boolean</ID>
+    <ID>LongMethod:MathBrailleActivity.kt$MathBrailleActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:ReaderFileLoader.kt$internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null)</ID>
+    <ID>LongMethod:ScrubberBar.kt$@Composable internal fun ScrubberBar( description: String, index: Int, count: Int, actionLabel: String, fontSizeSp: Int, onSeek: (Int) -&gt; Unit, onEdit: () -&gt; Unit, overflowEnabled: Boolean = false, onOverflow: (Int) -&gt; Unit = {}, )</ID>
     <ID>LongMethod:SoundBehaviorComposeActivity.kt$SoundBehaviorComposeActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:SoundBehaviorScreen.kt$@Composable internal fun SoundBehaviorScreen( labels: SoundBehaviorLabels, soundEnabled: Boolean, volume: Int, pauseValue: String, idleValue: String, motionMode: Boolean, quietNavigation: Boolean, onSoundEnabledChange: (Boolean) -&gt; Unit, onVolumeConfirmed: (Int) -&gt; Unit, onPauseSelected: (String) -&gt; Unit, onIdleSelected: (String) -&gt; Unit, onMotionModeChange: (Boolean) -&gt; Unit, onQuietNavigationChange: (Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:TactileExportActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun TactileExportScreen( labels: TactileLabels, sourceName: String?, mode: TactileMode, threshold: Int, landscape: Boolean, converting: Boolean, status: String?, canShare: Boolean, onFirstShown: () -&gt; Unit, onPickImage: () -&gt; Unit, onModeChange: (TactileMode) -&gt; Unit, onThresholdDecrease: () -&gt; Unit, onThresholdIncrease: () -&gt; Unit, onPageChange: (Boolean) -&gt; Unit, onSaveDownloads: () -&gt; Unit, onSaveOther: () -&gt; Unit, onShare: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:TactileStripScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun StripScreen( labels: StripLabels, sourceSummary: String?, cellsPerLine: Int, cellsFollowDisplay: Boolean, linesPerScreen: Int, dotsPerCell: Int, normalizerMode: StockNormalizerMode, g1SplitCover: Boolean, converting: Boolean, status: String?, currentKind: StripPageKind?, canPage: Boolean, canPrev: Boolean, canNext: Boolean, viewportActive: Boolean, detailMode: Boolean, displayConnected: Boolean, vpIsOverview: Boolean, vpIsLegend: Boolean, vpLegendMultiPage: Boolean, onFirstShown: () -&gt; Unit, onPickImage: () -&gt; Unit, onCellsChange: (Int) -&gt; Unit, onCellsFollowChange: () -&gt; Unit, onLinesDecrease: () -&gt; Unit, onLinesIncrease: () -&gt; Unit, onDotsChange: (Int) -&gt; Unit, onNormalizerChange: (StockNormalizerMode) -&gt; Unit, onG1Change: (Boolean) -&gt; Unit, onFirst: () -&gt; Unit, onPrev: () -&gt; Unit, onNext: () -&gt; Unit, onLast: () -&gt; Unit, onExit: () -&gt; Unit, onRepick: () -&gt; Unit, onBack: () -&gt; Unit, onPanLeft: () -&gt; Unit, onPanRight: () -&gt; Unit, onPanUp: () -&gt; Unit, onPanDown: () -&gt; Unit, onEnterDetail: () -&gt; Unit, onBackOverview: () -&gt; Unit, onOpenLegend: () -&gt; Unit, onCloseLegend: () -&gt; Unit, onLegendPrev: () -&gt; Unit, onLegendNext: () -&gt; Unit, )</ID>
     <ID>LongParameterList:BluetoothDiscoveryPolicy.kt$BluetoothDiscoveryPolicy.Companion$( autoConnectEnabled: Boolean, autoReconnectSuppressed: Boolean, haveClients: Boolean, dataFilesReady: Boolean, connectionActive: Boolean, connectPending: Boolean, waitingForHidController: Boolean, screenInteractive: Boolean, adapterEnabled: Boolean, scanPermissionGranted: Boolean )</ID>
-    <ID>LongParameterList:BrailleDisplayScreen.kt$( labels: BrailleDisplayLabels, route: BrailleDisplayLogic.TableRoute, languageRows: List&lt;BrailleDisplayLogic.LanguageRow&gt;, codes: List&lt;BrailleCodeCatalog.Code&gt;, enabledCodes: Set&lt;String&gt;, currentCodeOptions: List&lt;BrailleCodeCatalog.Code&gt;, currentCodeLabel: String, showCurrentDialog: Boolean, title: String, autoLabel: String, currentTableLabel: String, currentTable: String, wordWrap: Boolean, cursorDots: Boolean, contractedMode: Boolean, chineseSegmentation: Boolean, onOpenLanguages: () -&gt; Unit, onOpenLanguage: (String) -&gt; Unit, onNavigateBack: () -&gt; Unit, onRefreshTables: () -&gt; Unit, onToggleCode: (String, Boolean) -&gt; Unit, onOpenCurrentDialog: () -&gt; Unit, onDismissCurrentDialog: () -&gt; Unit, onSelectCurrent: (String) -&gt; Unit, onAutoSelected: () -&gt; Unit, onBooleanChanged: (String, Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
-    <ID>LongParameterList:DeveloperOptionsScreen.kt$( labels: DeveloperOptionsLabels, logLevelValue: String, overlayEnabled: Boolean, onLogLevelSelected: (String) -&gt; Unit, onViewLog: () -&gt; String, onShareLog: () -&gt; Unit, onCopyLog: () -&gt; Unit, onClearLog: () -&gt; Unit, onOverlayChange: (Boolean) -&gt; Unit, onOpenTutorial: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:BrailleDisplayScreen.kt$( labels: BrailleDisplayLabels, route: BrailleDisplayLogic.TableRoute, languageRows: List&lt;BrailleDisplayLogic.LanguageRow&gt;, codes: List&lt;BrailleCodeCatalog.Code&gt;, enabledCodes: Set&lt;String&gt;, currentCodeOptions: List&lt;BrailleCodeCatalog.Code&gt;, currentCodeLabel: String, tablesLoadFailed: Boolean, showCurrentDialog: Boolean, title: String, autoLabel: String, currentTableLabel: String, currentTable: String, wordWrap: Boolean, cursorDots: Boolean, contractedMode: Boolean, chineseSegmentation: Boolean, onOpenLanguages: () -&gt; Unit, onOpenLanguage: (String) -&gt; Unit, onNavigateBack: () -&gt; Unit, onRefreshTables: () -&gt; Unit, onToggleCode: (String, Boolean) -&gt; Unit, onOpenCurrentDialog: () -&gt; Unit, onDismissCurrentDialog: () -&gt; Unit, onSelectCurrent: (String) -&gt; Unit, onAutoSelected: () -&gt; Unit, onBooleanChanged: (String, Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:BrailleOverlayCanvas.kt$( numCells: Int, braille: ByteArray, text: CharSequence, brailleToTextPositions: IntArray, highlightedCell: Int, modifier: Modifier = Modifier, dotRadius: Dp = 2.dp, cellWidth: Dp = 5.dp, cellHeight: Dp = 15.dp, cellPadding: Dp = 6.5.dp, textSize: TextUnit = 10.sp, textColor: Color = Color.White, highlightColor: Color = Color(0xFF33B5E5), onHighlightCleared: () -&gt; Unit = {}, onCellClick: (Int) -&gt; Unit = {}, onResize: (Int) -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:BrailleReaderScreen.kt$( uiState: ReaderUiState, scrollState: ReaderScrollState, labels: ReaderLabels, dialog: ReaderDialog?, onPrev: () -&gt; Unit, onPrevLine: () -&gt; Unit, onNext: () -&gt; Unit, onNextLine: () -&gt; Unit, onToc: () -&gt; Unit, onBookmark: () -&gt; Unit, onGoto: () -&gt; Unit, onExport: () -&gt; Unit, onTranslate: () -&gt; Unit = {}, onTranslatePick: (Int) -&gt; Unit = {}, onMore: () -&gt; Unit = {}, onMorePick: (Int) -&gt; Unit = {}, /** 查找输入确认（传回用户输入的词）。 */ onFindConfirm: (String) -&gt; Unit = {}, /** 点结果列表里的某一处。 */ onFindPick: (Int) -&gt; Unit = {}, /** 上一处 / 下一处（-1 / +1）。 */ onFindStep: (Int) -&gt; Unit = {}, onFont: () -&gt; Unit, onFontSizePick: (Int) -&gt; Unit, onTocPick: (Int) -&gt; Unit, onBookmarkPick: (Int) -&gt; Unit, onBookmarkDelete: () -&gt; Unit, onBookmarkClear: () -&gt; Unit, onDeletePick: (Int) -&gt; Unit, onGotoConfirm: (Int) -&gt; Unit, onExportPick: (Int) -&gt; Unit, onGeometryPick: (Int) -&gt; Unit, onCustomGeometryConfirm: (Int, Int) -&gt; Unit, onDismissDialog: () -&gt; Unit, /** 拖动页码滑块：按页号（0 基）定位。 */ onPageSeek: (Int) -&gt; Unit = {}, /** 点页码文字：弹数字输入「跳到第几页」。 */ onPageEdit: () -&gt; Unit = {}, /** 拖动行滑块：按本页行号（0 基）定位。 */ onLineSeek: (Int) -&gt; Unit = {}, /** 点行文字：弹数字输入「跳到本页第 N 行」。 */ onLineEdit: () -&gt; Unit = {}, /** 行滑块到头还继续往前：+1 下一页、-1 上一页（滚屏不在页末卡住）。 */ onLineOverflow: (Int) -&gt; Unit = {}, /** 正文列表滚到某一项成为「首可见项」：Activity 据此更新页号（滚屏时的分页）。 */ onTopSegment: (Int) -&gt; Unit = {}, /** 正文列表快滚到已加载的末尾了：请求再补一页的段落，焦点才不会断。 */ onNeedMoreSegments: () -&gt; Unit = {}, /** 数字输入确认（行号从 1 开始）。 */ onLineConfirm: (Int) -&gt; Unit = {}, /** 实测正文区一行能排几个等宽字符、能排几行（换字号/横竖屏都要重报）。 */ onTextMetrics: (Int, Int) -&gt; Unit = { _, _ -&gt; }, )</ID>
+    <ID>LongParameterList:ConnectionDiagnosticsScreen.kt$( labels: DiagnosticsLabels, stateText: String, routeLabel: String, devices: List&lt;UsbDeviceDiagnostic&gt;, failureReason: String?, a11yEnabled: Boolean, onRefresh: () -&gt; Unit, onRetryConnect: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:CustomKeyMapScreen.kt$( labels: CustomKeyMapLabels, rows: List&lt;KeyMapRow&gt;, optionLabels: List&lt;String&gt;, optionValues: List&lt;String&gt;, currentValueOf: (String) -&gt; String, conflictText: String?, onPickAction: (String, String) -&gt; Unit, onResetAll: () -&gt; Unit, onBack: () -&gt; Unit, learnState: CustomKeyMapLearnState? = null, learnLabels: CustomKeyMapLearnLabels? = null, onStartLearn: (String) -&gt; Unit = {}, onLearnConfirm: () -&gt; Unit = {}, onLearnAgain: () -&gt; Unit = {}, onLearnCancel: () -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:DeveloperOptionsScreen.kt$( labels: DeveloperOptionsLabels, logLevelValue: String, overlayEnabled: Boolean, exportStatus: String?, onLogLevelSelected: (String) -&gt; Unit, onViewLog: () -&gt; String, onShareLog: () -&gt; Unit, onCopyLog: () -&gt; Unit, onClearLog: () -&gt; Unit, onOverlayChange: (Boolean) -&gt; Unit, onOpenTutorial: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:DeviceConnectionScreen.kt$( labels: DeviceConnectionLabels, stateText: String, protocolValue: String, autoConnect: Boolean, candidates: List&lt;DeviceListEntry&gt;, searching: Boolean, discoveryEnabled: Boolean, canDisconnect: Boolean, onRefresh: () -&gt; Unit, onDisconnect: () -&gt; Unit, onTransportSelected: (String) -&gt; Unit, onAutoConnectChange: (Boolean) -&gt; Unit, onStartDiscovery: () -&gt; Unit, onCandidateClicked: (DeviceListEntry) -&gt; Unit, onOpenDiagnostics: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:HomeContainerScreen.kt$( initialTab: HomeTab, readingLabels: BookshelfLabels, readingEntries: List&lt;BookshelfEntry&gt;, readingDialog: BookshelfDialog?, readingActions: BookshelfActions, settingsTitle: String, settingsSections: List&lt;HomeSectionUi&gt;, settingsOpenHint: String, toolboxTitle: String, toolboxOpenHint: String, tabLabels: List&lt;String&gt;, selectedLabel: String, unselectedLabel: String, onSettingsOpen: (String) -&gt; Unit, onToolPicked: (ToolboxTool) -&gt; Unit, onTabSelected: (HomeTab) -&gt; Unit, /** 外部「用其他应用打开」要求落到指定 Tab；只在值变化时跟随一次。 */ requestedTab: HomeTab? = null, )</ID>
+    <ID>LongParameterList:KeyBindingsScreen.kt$( title: String, backLabel: String, instructions: String, bindings: List&lt;DisplayBinding&gt;, notice: String? = null, probeHint: String? = null, probeKeyLabel: String? = null, probeActionLabel: String? = null, probeUnknown: String? = null, onBack: () -&gt; Unit, )</ID>
     <ID>LongParameterList:KeysGesturesScreen.kt$( labels: KeysGesturesLabels, helpAvailable: Boolean, gesturesEnabled: Boolean, volumeValues: Map&lt;String, String&gt;, onOpenKeyBindings: () -&gt; Unit, onOpenCustomKeyMap: () -&gt; Unit, onGesturesEnabledChange: (Boolean) -&gt; Unit, onVolumeActionSelected: (String, String) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:ReaderDialogs.kt$( title: String, labels: List&lt;String&gt;, cancelLabel: String, onPick: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, descriptions: List&lt;String&gt; = emptyList(), hint: String = "", /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */ rowSelectable: Boolean = true, /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */ focusIndex: Int = -1, )</ID>
+    <ID>LongParameterList:ReaderSourceModel.kt$ReaderSourceModel$( kind: ReaderSourceKind, sourceText: String, brailleScreenText: String, spans: List&lt;CellSource&gt;?, offset: Int, count: Int, currentUnit: Int, totalUnits: Int, stream: CharSequence? = null, )</ID>
+    <ID>LongParameterList:ScrubberBar.kt$( description: String, index: Int, count: Int, actionLabel: String, fontSizeSp: Int, onSeek: (Int) -&gt; Unit, onEdit: () -&gt; Unit, overflowEnabled: Boolean = false, onOverflow: (Int) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:SearchNavigationMode.kt$SearchNavigationMode$( private val mDisplayManager: DisplayManager, private val mAccessibilityService: AccessibilityService, private val mFeedbackManager: FeedbackManager, private val mTranslatorManager: TranslatorManager, private val mSelfBrailleManager: SelfBrailleManager, private val mNodeBrailler: NodeBrailler, private val mSearchStateListener: SearchStateListener, private val mLabelManager: CustomLabelManager? = null, // 仅供测试构造器注入；为 null 时下面会走正常构造路径。 private val overlayOverride: SearchOverlay? = null )</ID>
     <ID>LongParameterList:SettingsComponents.kt$( title: String, currentValue: Int, min: Int, max: Int, valueText: (Int) -&gt; String, decreaseLabel: String, increaseLabel: String, confirmLabel: String, cancelLabel: String, onConfirm: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongParameterList:SettingsComponents.kt$( title: String, entries: List&lt;String&gt;, values: List&lt;String&gt;, currentValue: String, cancelLabel: String, selectedLabel: String, unselectedLabel: String, onSelect: (String) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongParameterList:SoundBehaviorScreen.kt$( labels: SoundBehaviorLabels, soundEnabled: Boolean, volume: Int, pauseValue: String, idleValue: String, motionMode: Boolean, quietNavigation: Boolean, onSoundEnabledChange: (Boolean) -&gt; Unit, onVolumeConfirmed: (Int) -&gt; Unit, onPauseSelected: (String) -&gt; Unit, onIdleSelected: (String) -&gt; Unit, onMotionModeChange: (Boolean) -&gt; Unit, onQuietNavigationChange: (Boolean) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
     <ID>LongParameterList:StabilityScreen.kt$( labels: StabilityLabels, snapshot: StabilitySnapshot, vendor: OemVendor, issueSummary: String, onOpenBatterySettings: () -&gt; Unit, onOpenAutostart: () -&gt; Unit, onRequestNotification: () -&gt; Unit, onRequestBluetooth: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:TactileExportActivity.kt$( labels: TactileLabels, sourceName: String?, mode: TactileMode, threshold: Int, landscape: Boolean, converting: Boolean, status: String?, canShare: Boolean, onFirstShown: () -&gt; Unit, onPickImage: () -&gt; Unit, onModeChange: (TactileMode) -&gt; Unit, onThresholdDecrease: () -&gt; Unit, onThresholdIncrease: () -&gt; Unit, onPageChange: (Boolean) -&gt; Unit, onSaveDownloads: () -&gt; Unit, onSaveOther: () -&gt; Unit, onShare: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:TactileStripScreen.kt$( labels: StripLabels, sourceSummary: String?, cellsPerLine: Int, cellsFollowDisplay: Boolean, linesPerScreen: Int, dotsPerCell: Int, normalizerMode: StockNormalizerMode, g1SplitCover: Boolean, converting: Boolean, status: String?, currentKind: StripPageKind?, canPage: Boolean, canPrev: Boolean, canNext: Boolean, viewportActive: Boolean, detailMode: Boolean, displayConnected: Boolean, vpIsOverview: Boolean, vpIsLegend: Boolean, vpLegendMultiPage: Boolean, onFirstShown: () -&gt; Unit, onPickImage: () -&gt; Unit, onCellsChange: (Int) -&gt; Unit, onCellsFollowChange: () -&gt; Unit, onLinesDecrease: () -&gt; Unit, onLinesIncrease: () -&gt; Unit, onDotsChange: (Int) -&gt; Unit, onNormalizerChange: (StockNormalizerMode) -&gt; Unit, onG1Change: (Boolean) -&gt; Unit, onFirst: () -&gt; Unit, onPrev: () -&gt; Unit, onNext: () -&gt; Unit, onLast: () -&gt; Unit, onExit: () -&gt; Unit, onRepick: () -&gt; Unit, onBack: () -&gt; Unit, onPanLeft: () -&gt; Unit, onPanRight: () -&gt; Unit, onPanUp: () -&gt; Unit, onPanDown: () -&gt; Unit, onEnterDetail: () -&gt; Unit, onBackOverview: () -&gt; Unit, onOpenLegend: () -&gt; Unit, onCloseLegend: () -&gt; Unit, onLegendPrev: () -&gt; Unit, onLegendNext: () -&gt; Unit, )</ID>
     <ID>LoopWithTooManyJumpStatements:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleFileDecoder.kt$BrailleFileDecoder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:BrailleInputEvent.kt$BrailleInputEvent.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleKeyMapPolicy.kt$BrailleKeyMapPolicy$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleSegmenter.kt$BrailleSegmenter$while</ID>
-    <ID>LoopWithTooManyJumpStatements:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$for</ID>
+    <ID>LoopWithTooManyJumpStatements:BrailleTableRetryPolicy.kt$BrailleTableRetryPolicy$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ChmTextExtractor.kt$ChmArchive$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ChmTextExtractor.kt$ChmArchive$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ChmTextExtractor.kt$ChmTextExtractor$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CustomKeyMapActivity.kt$CustomKeyMapActivity$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CustomKeyMapStore.kt$CustomKeyMapStore$for</ID>
     <ID>LoopWithTooManyJumpStatements:CustomLabelManager.kt$CustomLabelManager$while</ID>
-    <ID>LoopWithTooManyJumpStatements:DefaultNavigationMode.kt$DefaultNavigationMode$for</ID>
     <ID>LoopWithTooManyJumpStatements:DeviceFinder.kt$DeviceFinder$for</ID>
-    <ID>LoopWithTooManyJumpStatements:DisplayManager.kt$DisplayManager$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DeviceListBroadcaster.kt$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DisplayManagerMapping.kt$for</ID>
     <ID>LoopWithTooManyJumpStatements:DisplayService.kt$DisplayService$for</ID>
     <ID>LoopWithTooManyJumpStatements:HidInputReportNormalizer.kt$HidInputReportNormalizer.Companion$while</ID>
     <ID>LoopWithTooManyJumpStatements:HmmSegmenter.kt$HmmSegmenter$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ImageStripEncoder.kt$ImageStripEncoder$for</ID>
     <ID>LoopWithTooManyJumpStatements:JiebaDict.kt$JiebaDict$for</ID>
     <ID>LoopWithTooManyJumpStatements:JiebaDict.kt$JiebaDict$while</ID>
     <ID>LoopWithTooManyJumpStatements:KeyBindingsActivity.kt$KeyBindingsActivity$for</ID>
+    <ID>LoopWithTooManyJumpStatements:LegacyTextExtractor.kt$LegacyTextExtractor$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LzxDecoder.kt$LzxDecoder$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MathEncoder.kt$MathEncoder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:MathEncoder.kt$MathEncoder$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MobiHuffCdic.kt$MobiHuffCdic$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MobiTextExtractor.kt$MobiTextExtractor$while</ID>
     <ID>LoopWithTooManyJumpStatements:NodeBrailler.kt$NodeBrailler$do</ID>
     <ID>LoopWithTooManyJumpStatements:NodeBrailler.kt$NodeBrailler$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PdfParagraphs.kt$PdfParagraphs$for</ID>
     <ID>LoopWithTooManyJumpStatements:ReadThread.kt$ReadThread$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderChapters.kt$ReaderChapters$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderSourceModel.kt$ReaderSourceModel$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderSourceModel.kt$ReaderSourceModel$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderTocBookmarks.kt$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderTranslation.kt$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ScrubberBar.kt$while</ID>
+    <ID>LoopWithTooManyJumpStatements:SlideTextExtractor.kt$SlideTextExtractor$while</ID>
     <ID>LoopWithTooManyJumpStatements:StringBuilderUtils.kt$StringBuilderUtils$for</ID>
     <ID>LoopWithTooManyJumpStatements:TableList.kt$TableList$while</ID>
+    <ID>LoopWithTooManyJumpStatements:TactileLabelDetector.kt$TactileLabelDetector$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TactileStripSlicer.kt$TactileStripSlicer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TactileStrokeNormalizer.kt$TactileStrokeNormalizer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TactileViewport.kt$TactileViewport$while</ID>
+    <ID>LoopWithTooManyJumpStatements:UmdTextExtractor.kt$UmdTextExtractor$while</ID>
     <ID>LoopWithTooManyJumpStatements:UsbBrailleDevice.kt$UsbBrailleDevice.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:UsbHidDevicePolicy.kt$UsbHidDevicePolicy$for</ID>
     <ID>LoopWithTooManyJumpStatements:UserSegDict.kt$UserSegDict$while</ID>
@@ -94,9 +168,16 @@
     <ID>MayBeConst:Label.kt$Label.Companion$private val DEBUG_FORMAT_STRING = "%s[id=%d, packageName=%s, " + "packageSignature=%s, viewName=%s, text=%s, locale=%s, " + "packageVersion=%d, screenshotPath=%s, timestamp=%d]"</ID>
     <ID>MayBeConst:StringBuilderUtils.kt$StringBuilderUtils$/** * Breaking separator inserted between text, intended to make TTS pause an * appropriate amount. Using a period breaks pronunciation of street * abbreviations, and using a new line doesn't work in eSpeak. */ @JvmField val DEFAULT_BREAKING_SEPARATOR = ", "</ID>
     <ID>MayBeConst:StringBuilderUtils.kt$StringBuilderUtils$/** * Non-breaking separator inserted between text. Used when text already ends * with some sort of breaking separator or non-alphanumeric character. */ @JvmField val DEFAULT_SEPARATOR = " "</ID>
+    <ID>MayBeConst:TactileRasterizer.kt$TactileRasterizer$/** * 归一化上限：取单轴理论最大差分 4×255 = 1020。x、y 两轴对称，合成幅值也按这同一个上限截顶， * 不乘 √2——否则真实图案能达到的归一化幅值被压到 202 左右，阈值滑块 203..255 一段会整体失效。 * 归一化后 0..255，与 THRESHOLD 模式共用同一把阈值尺子。 */ private val SOBEL_MAX_MAGNITUDE: Double = 255.0 * SOBEL_AXIS_WEIGHT_SUM</ID>
+    <ID>MayBeConst:UsbDisplayConnection.kt$UsbDisplayConnection.Companion$/** * 应用内权限结果广播。系统把 EXTRA_DEVICE / EXTRA_PERMISSION_GRANTED * 填进这个 PendingIntent；服务端接收器与权限代理 Activity 都监听它。 */ @JvmField val ACTION_USB_PERMISSION = "com.linxi.brailleback.USB_PERMISSION"</ID>
+    <ID>MayBeConst:UsbDisplayConnection.kt$UsbDisplayConnection.Companion$/** * 由可见代理 Activity 承载的权限请求动作。后台 Service 直接调 * UsbManager.requestPermission 在 Android 12+（尤其 MIUI / HyperOS） * 宿主无可见窗口时会被系统自行关掉对话框；因此请求动作交给 brailleback * 模块的透明代理 Activity 持有，服务端只排队 + 轮询兜底。 */ @JvmField val ACTION_USB_PERMISSION_PROXY = "com.linxi.brailleback.action.USB_PERMISSION_PROXY"</ID>
     <ID>MayBeConst:WriteData.kt$WriteData.Companion$private val PROP_SELECTION_END = "selectionEnd"</ID>
     <ID>MayBeConst:WriteData.kt$WriteData.Companion$private val PROP_SELECTION_START = "selectionStart"</ID>
+    <ID>NestedBlockDepth:LzxDecoder.kt$LzxDecoder$fun decompress(input: ByteArray, offset: Int, length: Int, output: ByteArray, outLength: Int): Boolean</ID>
+    <ID>NestedBlockDepth:LzxDecoder.kt$LzxDecoder$private fun buildTable(nsyms: Int, nbits: Int, length: IntArray, table: IntArray): Boolean</ID>
+    <ID>NestedBlockDepth:SlideTextExtractor.kt$SlideTextExtractor$private fun readEntries(bytes: ByteArray): Pair&lt;Map&lt;Int, ByteArray&gt;, Map&lt;Int, ByteArray&gt;&gt;</ID>
     <ID>NestedBlockDepth:TranslatorClient.kt$TranslatorClient$fun getTranslator(tableId: String): BrailleTranslator?</ID>
+    <ID>NewLineAtEndOfFile:BrailleBackService.kt$com.linxi.brailleback.BrailleBackService.kt</ID>
     <ID>NewLineAtEndOfFile:DisplayManager.kt$com.linxi.brailleback.DisplayManager.kt</ID>
     <ID>NewLineAtEndOfFile:LogFileWriter.kt$com.linxi.brailleback.utils.LogFileWriter.kt</ID>
     <ID>NewLineAtEndOfFile:RollingFileLog.kt$com.googlecode.eyesfree.utils.RollingFileLog.kt</ID>
@@ -104,16 +185,27 @@
     <ID>ReturnCount:AccessibilityEventUtils.kt$AccessibilityEventUtils$@JvmStatic fun eventEquals(first: AccessibilityEvent?, second: AccessibilityEvent?): Boolean</ID>
     <ID>ReturnCount:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils.Companion$@JvmStatic fun shouldFocusNode(context: Context?, node: AccessibilityNodeInfoCompat?): Boolean</ID>
     <ID>ReturnCount:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils.TopToBottomLeftToRightComparator$override fun compare( first: AccessibilityNodeInfoCompat, second: AccessibilityNodeInfoCompat ): Int</ID>
-    <ID>ReturnCount:BrailleBackService.kt$BrailleBackService$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content)</ID>
+    <ID>ReturnCount:BrailleBackServiceDispatcher.kt$internal fun BrailleBackService.dispatchMappedInputEvent(event: BrailleInputEvent, content: Content)</ID>
+    <ID>ReturnCount:ChmTextExtractor.kt$ChmArchive$private fun content(): ByteArray?</ID>
+    <ID>ReturnCount:ChmTextExtractor.kt$ChmArchive$private fun parse(): Boolean</ID>
+    <ID>ReturnCount:ChmTextExtractor.kt$ChmTextExtractor$fun extract(bytes: ByteArray): Result</ID>
     <ID>ReturnCount:ClassLoadingManager.kt$ClassLoadingManager$fun loadOrGetCachedClass( context: Context?, className: CharSequence?, packageName: CharSequence? ): Class&lt;*&gt;?</ID>
+    <ID>ReturnCount:DefaultNavigationMode.kt$DefaultNavigationMode$override fun onAccessibilityEvent(event: AccessibilityEvent): Boolean</ID>
     <ID>ReturnCount:DefaultNavigationMode.kt$DefaultNavigationMode$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content): Boolean</ID>
-    <ID>ReturnCount:DisplayService.kt$DisplayService$fun shouldAutoReconnect(): Boolean</ID>
     <ID>ReturnCount:DisplayService.kt$DisplayService$private fun connectFromBroadcastIntent(intent: Intent?)</ID>
     <ID>ReturnCount:IMENavigationMode.kt$IMENavigationMode$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content): Boolean</ID>
+    <ID>ReturnCount:LzxDecoder.kt$LzxDecoder$fun decompress(input: ByteArray, offset: Int, length: Int, output: ByteArray, outLength: Int): Boolean</ID>
+    <ID>ReturnCount:MobiTextExtractor.kt$MobiTextExtractor$private fun extraDataFlags(bytes: ByteArray, mobiHeaderOffset: Int): Int</ID>
+    <ID>ReturnCount:MobiTextExtractor.kt$MobiTextExtractor$private fun extractHuff( bytes: ByteArray, offsets: IntArray, recordCount: Int, textLength: Int, textRecords: Int, encoding: Int, truncated: Boolean = false, ): Result</ID>
+    <ID>ReturnCount:MobiTextExtractor.kt$MobiTextExtractor$private fun extractSection(bytes: ByteArray, start: Int): Result</ID>
     <ID>ReturnCount:ParagraphBlock.kt$ParagraphBlock$private fun containsReadingText( node: AccessibilityNodeInfoCompat, screenWidthPx: Int, depth: Int ): Boolean</ID>
     <ID>ReturnCount:SearchNavigationMode.kt$SearchNavigationMode$override fun onMappedInputEvent(event: BrailleInputEvent, content: Content): Boolean</ID>
     <ID>ReturnCount:StabilityLogic.kt$internal fun oemVendor(manufacturer: String?, brand: String?): OemVendor</ID>
+    <ID>ReturnCount:TactileStripActivity.kt$TactileStripActivity$override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean</ID>
+    <ID>ReturnCount:TactileStrokeNormalizer.kt$TactileStrokeNormalizer$fun normalize(ink: BooleanArray, cols: Int, rows: Int, config: Config = Config.OFF): BooleanArray</ID>
+    <ID>ReturnCount:TranslatorService.kt$TranslatorService.ServiceImpl$override fun translate( text: String?, tableId: String?, cursorPosition: Int, computerBrailleAtCursor: Boolean, ): TranslationResult?</ID>
     <ID>ReturnCount:TreeDebugNavigationMode.kt$TreeDebugNavigationMode$override fun onMappedInputEvent( event: BrailleInputEvent, content: Content ): Boolean</ID>
+    <ID>ReturnCount:UsbDisplayConnection.kt$UsbDisplayConnection$fun connect()</ID>
     <ID>ReturnCount:WrapStrategy.kt$WrapStrategy$private fun avoidOpeningPunctuationAtLineEnd(lineEnd: Int): Int</ID>
     <ID>ReturnCount:WrapStrategy.kt$WrapStrategy$private fun avoidPunctuationAtLineStart(lineStart: Int): Int</ID>
     <ID>SpreadOperator:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils.Companion$(*ancestors.toTypedArray())</ID>
@@ -130,75 +222,144 @@
     <ID>SpreadOperator:FocusFinder.kt$FocusFinder$(*seenNodes.toTypedArray())</ID>
     <ID>SpreadOperator:FocusFinder.kt$FocusFinder.Companion$(*seenNodes.toTypedArray())</ID>
     <ID>SpreadOperator:NodeBrailler.kt$NodeBrailler$(*toFormat.toTypedArray())</ID>
-    <ID>SpreadOperator:TranslatorClient.kt$TranslatorClient$(*localService.getTableInfos())</ID>
-    <ID>SwallowedException:BookshelfActivity.kt$BookshelfActivity$e: Exception</ID>
-    <ID>SwallowedException:BrailleBackService.kt$BrailleBackService$e: SecurityException</ID>
+    <ID>SwallowedException:AndroidChineseBrailleProvider.kt$AndroidChineseBrailleProvider$e: Exception</ID>
+    <ID>SwallowedException:BrailleBackServiceAssembler.kt$e: SecurityException</ID>
     <ID>SwallowedException:BrailleDisplayComposeActivity.kt$BrailleDisplayComposeActivity$e: IllegalArgumentException</ID>
     <ID>SwallowedException:BrailleFileDecoder.kt$BrailleFileDecoder$e: CharacterCodingException</ID>
     <ID>SwallowedException:BrailleFileDecoder.kt$BrailleFileDecoder$e: Exception</ID>
+    <ID>SwallowedException:BrailleInputEvent.kt$BrailleInputEvent.Companion$e: IllegalAccessException</ID>
     <ID>SwallowedException:BrailleMenuNavigationMode.kt$BrailleMenuNavigationMode$e: ActivityNotFoundException</ID>
     <ID>SwallowedException:BrailleMenuNavigationMode.kt$BrailleMenuNavigationMode$e: PackageManager.NameNotFoundException</ID>
-    <ID>SwallowedException:BrailleReaderActivity.kt$BrailleReaderActivity$e: Exception</ID>
     <ID>SwallowedException:BrailleSegmenter.kt$BrailleSegmenter$e: Exception</ID>
+    <ID>SwallowedException:ChmTextExtractor.kt$ChmArchive$e: Exception</ID>
+    <ID>SwallowedException:ChmTextExtractor.kt$ChmTextExtractor$e: Exception</ID>
     <ID>SwallowedException:ClassLoadingManager.kt$ClassLoadingManager$e: ClassNotFoundException</ID>
     <ID>SwallowedException:ClassLoadingManager.kt$ClassLoadingManager$e: Exception</ID>
+    <ID>SwallowedException:ConnectionDiagnostics.kt$ConnectionDiagnostics$e: Exception</ID>
+    <ID>SwallowedException:ConnectionDiagnostics.kt$ConnectionDiagnostics$e: SecurityException</ID>
+    <ID>SwallowedException:ConnectionDiagnosticsComposeActivity.kt$ConnectionDiagnosticsComposeActivity$t: Throwable</ID>
     <ID>SwallowedException:CustomLabelManager.kt$CustomLabelManager$e: NameNotFoundException</ID>
     <ID>SwallowedException:CustomLabelManager.kt$CustomLabelManager$e: NoSuchAlgorithmException</ID>
     <ID>SwallowedException:DebugLogActions.kt$DebugLogActions$e: Exception</ID>
+    <ID>SwallowedException:DeviceFinder.kt$DeviceFinder$e: SecurityException</ID>
+    <ID>SwallowedException:DeviceListBroadcaster.kt$e: SecurityException</ID>
+    <ID>SwallowedException:DeviceListBroadcaster.kt$ex: RemoteException</ID>
     <ID>SwallowedException:DisplayClient.kt$DisplayClient$e: RemoteException</ID>
     <ID>SwallowedException:DisplayService.kt$DisplayService$e: IllegalArgumentException</ID>
     <ID>SwallowedException:DisplayService.kt$DisplayService$ex: RemoteException</ID>
+    <ID>SwallowedException:DisplayServiceConnectionFlow.kt$e: Exception</ID>
+    <ID>SwallowedException:FeedbackManager.kt$FeedbackManager$t: Throwable</ID>
     <ID>SwallowedException:HidDisplayConnection.kt$HidDisplayConnection$e: IllegalArgumentException</ID>
     <ID>SwallowedException:HidDisplayConnection.kt$HidDisplayConnection$e: RuntimeException</ID>
     <ID>SwallowedException:HmmSegmenter.kt$HmmSegmenter$e: Exception</ID>
     <ID>SwallowedException:IMEHelper.kt$IMEHelper.Companion$ex: SecurityException</ID>
     <ID>SwallowedException:LegacyEditBuffer.kt$LegacyEditBuffer$t: Throwable</ID>
+    <ID>SwallowedException:LegacyTextExtractor.kt$LegacyTextExtractor$e: Exception</ID>
+    <ID>SwallowedException:LogFileWriter.kt$LogFileWriter$e: Exception</ID>
+    <ID>SwallowedException:MobiTextExtractor.kt$MobiTextExtractor$e: Exception</ID>
+    <ID>SwallowedException:PairingController.kt$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PdfTextExtractor.kt$PdfTextExtractor$e: Exception</ID>
+    <ID>SwallowedException:PdfTextExtractor.kt$PdfTextExtractor$e: InvalidPasswordException</ID>
+    <ID>SwallowedException:ReaderFileLoader.kt$e: Exception</ID>
+    <ID>SwallowedException:ReaderProgressStore.kt$e: Exception</ID>
     <ID>SwallowedException:RollingFileLog.kt$RollingFileLog$e: Exception</ID>
     <ID>SwallowedException:RollingFileLog.kt$RollingFileLog.Companion$e: Exception</ID>
     <ID>SwallowedException:SelfBrailleClient.kt$SelfBrailleClient$ex: RemoteException</ID>
     <ID>SwallowedException:SelfBrailleService.kt$SelfBrailleService$ex: RemoteException</ID>
     <ID>SwallowedException:SelfBrailleService.kt$SelfBrailleService.ClientInfo$e: RuntimeException</ID>
+    <ID>SwallowedException:SelfCheckActivity.kt$SelfCheckActivity$e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:SelfCheckActivity.kt$SelfCheckActivity$e: Exception</ID>
+    <ID>SwallowedException:SelfCheckActivity.kt$SelfCheckActivity$e: SecurityException</ID>
     <ID>SwallowedException:ServiceUtil.kt$ServiceUtil$e: RuntimeException</ID>
-    <ID>SwallowedException:SettingsActivity.kt$SettingsActivity.SettingsFragment$e: SecurityException</ID>
+    <ID>SwallowedException:SlideTextExtractor.kt$SlideTextExtractor$e: Exception</ID>
     <ID>SwallowedException:StabilityComposeActivity.kt$StabilityComposeActivity$e: ActivityNotFoundException</ID>
     <ID>SwallowedException:StabilityComposeActivity.kt$StabilityComposeActivity$e: SecurityException</ID>
+    <ID>SwallowedException:TableCandidatePicker.kt$TableCandidatePicker$e: Throwable</ID>
+    <ID>SwallowedException:TactileExportActivity.kt$TactileExportActivity$e: Exception</ID>
+    <ID>SwallowedException:TactileStripPipeline.kt$e: Exception</ID>
+    <ID>SwallowedException:TactileStripViewportController.kt$e: Exception</ID>
+    <ID>SwallowedException:TranslatorService.kt$TranslatorService$ex: RemoteException</ID>
+    <ID>SwallowedException:UmdTextExtractor.kt$UmdTextExtractor$e: DataFormatException</ID>
     <ID>SwallowedException:UsbDisplayConnection.kt$UsbDisplayConnection$e: IllegalArgumentException</ID>
     <ID>SwallowedException:UserSegDict.kt$UserSegDict$e: Exception</ID>
+    <ID>ThrowsCount:AndroidImageLoader.kt$AndroidImageLoader$fun load(file: File): GrayImage</ID>
+    <ID>ThrowsCount:MathEncoder.kt$MathEncoder$private fun emitMfenced(elem: Element)</ID>
+    <ID>ThrowsCount:ReaderFileLoader.kt$internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null)</ID>
     <ID>ThrowsCount:TableList.kt$TableList$private fun parseResource(res: Resources)</ID>
     <ID>ThrowsCount:TableList.kt$TableList$private fun parseTable(p: XmlResourceParser)</ID>
+    <ID>ThrowsCount:TactileExportActivity.kt$TactileExportActivity$private fun saveToDownloads(fileName: String, bytes: ByteArray): Uri</ID>
+    <ID>ThrowsCount:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$private fun &lt;T&gt; runOnBridge(what: String, allowClosed: Boolean = false, block: () -&gt; T): T</ID>
+    <ID>ThrowsCount:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$private fun ensureTranslator()</ID>
+    <ID>ThrowsCount:TactileStripSource.kt$TactileStripSource$private fun copyToTemp(context: Context, uri: Uri, tmp: File)</ID>
     <ID>ThrowsCount:WriteData.kt$WriteData$fun validate()</ID>
+    <ID>TooGenericExceptionCaught:AndroidChineseBrailleProvider.kt$AndroidChineseBrailleProvider$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AndroidImageLoader.kt$AndroidImageLoader$e: Exception</ID>
     <ID>TooGenericExceptionCaught:BluetoothConnection.kt$BluetoothConnection$e: RuntimeException</ID>
-    <ID>TooGenericExceptionCaught:BookshelfActivity.kt$BookshelfActivity$e: Exception</ID>
     <ID>TooGenericExceptionCaught:BrailleBackService.kt$BrailleBackService$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:BrailleFileDecoder.kt$BrailleFileDecoder$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:BrailleImeHostBridge.kt$BrailleImeHostBridge$e: RuntimeException</ID>
-    <ID>TooGenericExceptionCaught:BrailleImeHostBridge.kt$BrailleImeHostBridge$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BrailleIME.kt$BrailleIME$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:BrailleImeHostNodeActions.kt$BrailleImeHostNodeActions$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:BrailleImeHostPassthrough.kt$BrailleImeHostPassthrough$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BrailleImeHostSpeech.kt$BrailleImeHostSpeech$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:BrailleImeHostSpeech.kt$BrailleImeHostSpeech$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:BrailleReaderActivity.kt$BrailleReaderActivity$e: Exception</ID>
     <ID>TooGenericExceptionCaught:BrailleSegmenter.kt$BrailleSegmenter$e: Exception</ID>
     <ID>TooGenericExceptionCaught:BrlttyHidNativeHelper.kt$BrlttyHidNativeHelper$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:BrlttyWrapper.kt$BrlttyWrapper$ex: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:BrlttyWrapper.kt$BrlttyWrapper$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:BrlttyWrapper.kt$BrlttyWrapper.Companion$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ChmTextExtractor.kt$ChmArchive$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChmTextExtractor.kt$ChmTextExtractor$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ClassLoadingManager.kt$ClassLoadingManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CompatUtils.kt$CompatUtils$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:CustomKeyMapActivity.kt$CustomKeyMapActivity.CustomKeyMapFragment$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectionDiagnostics.kt$ConnectionDiagnostics$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectionDiagnosticsComposeActivity.kt$ConnectionDiagnosticsComposeActivity$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CustomKeyMapActivity.kt$CustomKeyMapActivity$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CustomLabelManager.kt$CustomLabelManager$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:DebugLogActions.kt$DebugLogActions$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DeviceFinder.kt$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:DisplayServiceConnectionFlow.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DriverThread.kt$DriverThread$ex: Throwable</ID>
     <ID>TooGenericExceptionCaught:DriverThread.kt$DriverThread.&lt;no name provided&gt;$ex: Throwable</ID>
+    <ID>TooGenericExceptionCaught:FeedbackManager.kt$FeedbackManager$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:HidBridge.kt$HidBridge$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:HidDisplayConnection.kt$HidDisplayConnection$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:HmmSegmenter.kt$HmmSegmenter$e: Exception</ID>
     <ID>TooGenericExceptionCaught:JiebaDict.kt$JiebaDict$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LabelOperationUtils.kt$LabelOperationUtils$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LegacyEditBuffer.kt$LegacyEditBuffer$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:LegacyTextExtractor.kt$LegacyTextExtractor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LogFileWriter.kt$LogFileWriter$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MathBrailleActivity.kt$MathBrailleActivity$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MobiTextExtractor.kt$MobiTextExtractor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OpenWithIntake.kt$OpenWithIntake$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PassthroughProbe.kt$PassthroughProbe$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:PdfTextExtractor.kt$PdfTextExtractor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReaderExport.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReaderFileLoader.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReaderProgressStore.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReaderTranslation.kt$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ReaderTranslationCache.kt$ReaderTranslationCache$e: Exception</ID>
     <ID>TooGenericExceptionCaught:RollingFileLog.kt$RollingFileLog$e: Exception</ID>
     <ID>TooGenericExceptionCaught:RollingFileLog.kt$RollingFileLog.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SelfBrailleService.kt$SelfBrailleService.ClientInfo$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:SelfCheckActivity.kt$SelfCheckActivity$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ServiceUtil.kt$ServiceUtil$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:SlideTextExtractor.kt$SlideTextExtractor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TableCandidatePicker.kt$TableCandidatePicker$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TactileExportActivity.kt$TactileExportActivity$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TactileStripPipeline.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TactileStripSession.kt$TactileStripSession$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TactileStripSource.kt$TactileStripSource$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TactileStripViewportController.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TranslatorService.kt$TranslatorService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:UnifiedBrailleInput.kt$UnifiedBrailleInput$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:UsbAttachWakeReceiver.kt$UsbAttachWakeReceiver$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:UsbDisplayConnection.kt$UsbDisplayConnection$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:UsbPermissionProxyActivity.kt$UsbPermissionProxyActivity$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:UserSegDict.kt$UserSegDict$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WriterExcerpt.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ZipResourceExtractor.kt$ZipResourceExtractor$e: Exception</ID>
     <ID>TooGenericExceptionThrown:TableList.kt$TableList$throw RuntimeException( p.positionDescription + ": grade must not be specified for 8 dot braille" )</ID>
     <ID>TooGenericExceptionThrown:TableList.kt$TableList$throw RuntimeException(ex)</ID>
@@ -210,55 +371,91 @@
     <ID>TooGenericExceptionThrown:TableList.kt$TableList$throw RuntimeException(p.positionDescription + ": neither dots nor grade was specified")</ID>
     <ID>TooManyFunctions:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils$Companion</ID>
     <ID>TooManyFunctions:BrailleBackService.kt$BrailleBackService : AccessibilityServiceOnConnectionStateChangeListenerOnMappedInputEventListenerOnPanOverflowListenerSearchStateListenerBrailleMenuListener</ID>
-    <ID>TooManyFunctions:BrailleIME.kt$BrailleIME : BrailleIme</ID>
+    <ID>TooManyFunctions:BrailleFileDecoder.kt$BrailleFileDecoder</ID>
     <ID>TooManyFunctions:BrailleImeHostBridge.kt$BrailleImeHostBridge : TalkBackForBrailleImeTalkBackForBrailleCommon</ID>
-    <ID>TooManyFunctions:BrailleReaderActivity.kt$BrailleReaderActivity : ComponentActivityOnConnectionStateChangeListener</ID>
-    <ID>TooManyFunctions:DefaultNavigationMode.kt$DefaultNavigationMode : NavigationMode</ID>
-    <ID>TooManyFunctions:DisplayManager.kt$DisplayManager : OnConnectionStateChangeListenerOnInputEventListenerOnTablesChangedListenerOnSharedPreferenceChangeListener</ID>
+    <ID>TooManyFunctions:BrailleSegmenter.kt$BrailleSegmenter</ID>
     <ID>TooManyFunctions:DisplayService.kt$DisplayService : ServiceOnInputEventListener</ID>
     <ID>TooManyFunctions:DisplayServiceHandler.kt$MainHandler : Handler</ID>
     <ID>TooManyFunctions:IMENavigationMode.kt$IMENavigationMode : NavigationModeHost</ID>
+    <ID>TooManyFunctions:MathEncoder.kt$MathEncoder</ID>
+    <ID>TooManyFunctions:TranslatorManager.kt$TranslatorManager : OnSharedPreferenceChangeListener</ID>
     <ID>UnusedParameter:BrailleCodeCatalog.kt$BrailleCodeCatalog$labels: BrailleTableCatalog.TableLabels</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onExport: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onFont: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onGoto: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onNext: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onNextLine: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onPrev: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onPrevLine: () -&gt; Unit</ID>
+    <ID>UnusedParameter:BrailleReaderScreen.kt$onTranslate: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:HidDisplayConnection.kt$HidDisplayConnection$granted: Boolean</ID>
-    <ID>UnusedParameter:OverlayTutorialActivity.kt$OverlayTutorialActivity$v: View</ID>
-    <ID>UnusedParameter:SearchTutorialActivity.kt$SearchTutorialActivity$v: View</ID>
+    <ID>UnusedParameter:SelfCheckActivity.kt$SelfCheckActivity$serviceEnabled: Boolean?</ID>
     <ID>UnusedParameter:StabilityScreen.kt$vendor: OemVendor</ID>
-    <ID>UnusedPrivateMember:DisplayService.kt$DisplayService$private fun getHidFailureMessage(): String</ID>
+    <ID>UnusedParameter:TactileStripCoverText.kt$TactileStripCoverText$dotsPerCell: Int</ID>
+    <ID>UnusedPrivateMember:ReaderDialogs.kt$@Composable private fun ReaderButton( label: String, enabled: Boolean, onClick: () -&gt; Unit, onLongClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>UnusedPrivateMember:ReaderSourceModel.kt$ReaderSourceModel$private fun isBrailleCell(c: Char): Boolean</ID>
     <ID>UnusedPrivateProperty:BrailleDisplayProperties.kt$BrailleDisplayProperties.Companion$i</ID>
     <ID>UnusedPrivateProperty:BrailleSegmenter.kt$BrailleSegmenter.Companion$private const val LOG_TAG = "BrailleSegmenter"</ID>
+    <ID>UnusedPrivateProperty:ChmTextExtractor.kt$ChmArchive$private var contentStart = 0L</ID>
     <ID>UnusedPrivateProperty:DefaultBrailleRule.kt$DefaultBrailleRule$private var mLabelManager: CustomLabelManager? = null</ID>
     <ID>UnusedPrivateProperty:HidDisplayConnection.kt$HidDisplayConnection.Companion$private val LOG_TAG: String = HidDisplayConnection::class.java.simpleName</ID>
-    <ID>UnusedPrivateProperty:UsbDisplayConnection.kt$UsbDisplayConnection.Companion$private const val LOG_TAG = "UsbDisplayConnection"</ID>
+    <ID>UnusedPrivateProperty:OverlayTutorialActivity.kt$OverlayTutorialActivity.Companion$private val ROUTING_KEY_DEMO_DISPLAY_PROPERTIES = BrailleDisplayProperties( ROUTING_KEY_DEMO_CELLS, 0, emptyArray&lt;BrailleKeyBinding&gt;(), emptyMap&lt;String, String&gt;())</ID>
+    <ID>UnusedPrivateProperty:ScrubberBar.kt$val pageColor = MaterialTheme.colorScheme.onSurfaceVariant</ID>
     <ID>UseCheckOrError:BasePackageMonitor.kt$BasePackageMonitor$throw IllegalStateException("Already registered")</ID>
     <ID>UseCheckOrError:BasePackageMonitor.kt$BasePackageMonitor$throw IllegalStateException("Not registered")</ID>
-    <ID>UseCheckOrError:BrailleReaderActivity.kt$BrailleReaderActivity$throw IllegalStateException("cannot open $uri")</ID>
     <ID>UseCheckOrError:BrlttyWrapper.kt$BrlttyWrapper$throw IllegalStateException("Display ${mDeviceInfo.getDriverCode()} has no bluetooth device")</ID>
+    <ID>UseCheckOrError:LegacyTextExtractor.kt$LegacyTextExtractor$throw IllegalStateException("zip entry too large")</ID>
+    <ID>UseCheckOrError:ReaderFileLoader.kt$throw IllegalStateException("cannot open $uri")</ID>
     <ID>UseCheckOrError:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalStateException("createTable was already called on this instance.")</ID>
+    <ID>UseCheckOrError:TactileExportActivity.kt$TactileExportActivity$throw IllegalStateException("MediaStore insert returned null")</ID>
+    <ID>UseCheckOrError:TactileExportActivity.kt$TactileExportActivity$throw IllegalStateException("cannot open $uri")</ID>
+    <ID>UseCheckOrError:TactileExportActivity.kt$TactileExportActivity$throw IllegalStateException("openOutputStream returned null")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("$what 超时（${TASK_TIMEOUT_MILLIS} ms）")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("没有可用的盲文表")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("盲文翻译失败：$text")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("盲文表加载失败：$id")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译客户端未创建")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译服务初始化失败（status=$initStatus）")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译服务初始化超时（${INIT_TIMEOUT_MILLIS} ms）")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译服务尚未就绪")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译服务未返回盲文表清单")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译桥已关闭，$what")</ID>
+    <ID>UseCheckOrError:TactileStripCaptionBridge.kt$TactileStripCaptionBridge$throw IllegalStateException("翻译桥线程已退出，$what")</ID>
+    <ID>UseCheckOrError:TactileStripSource.kt$TactileStripSource$throw IllegalStateException("无法打开图片 URI（返回空流）：$uri")</ID>
     <ID>UseCheckOrError:WriteData.kt$WriteData$throw IllegalStateException("Accessibility node info can't be null")</ID>
     <ID>UseCheckOrError:WriteData.kt$WriteData$throw IllegalStateException("Selection can't be set without text")</ID>
     <ID>UseCheckOrError:WriteData.kt$WriteData$throw IllegalStateException("Selection end without start")</ID>
     <ID>UseCheckOrError:WriteData.kt$WriteData$throw IllegalStateException("Selection out of bounds")</ID>
+    <ID>UseCheckOrError:WriterExcerpt.kt$throw IllegalStateException("openOutputStream returned null")</ID>
+    <ID>UseRequire:AndroidImageLoader.kt$AndroidImageLoader$throw IllegalArgumentException( "图片大小 ${length / (1024 * 1024)} MB 超过 32 MB 上限，请先压缩后再导入" )</ID>
+    <ID>UseRequire:AndroidImageLoader.kt$AndroidImageLoader$throw IllegalArgumentException("图片文件不存在或不是普通文件：${file.name}")</ID>
+    <ID>UseRequire:AndroidImageLoader.kt$AndroidImageLoader$throw IllegalArgumentException("图片解码失败（格式不支持或文件已损坏）：${file.name}")</ID>
+    <ID>UseRequire:AndroidImageLoader.kt$AndroidImageLoader$throw IllegalArgumentException("无法识别的图片格式（文件可能已损坏）：${file.name}")</ID>
     <ID>UseRequire:CustomLabelManager.kt$CustomLabelManager$throw IllegalArgumentException("Attempted to add a label for a null node.")</ID>
     <ID>UseRequire:CustomLabelManager.kt$CustomLabelManager$throw IllegalArgumentException("Attempted to add a label with a null userLabel value")</ID>
     <ID>UseRequire:CustomLabelManager.kt$CustomLabelManager$throw IllegalArgumentException("Attempted to add a label with an empty userLabel value")</ID>
     <ID>UseRequire:CustomLabelManager.kt$CustomLabelManager$throw IllegalArgumentException("Attempted to update a label with an empty text value")</ID>
     <ID>UseRequire:CustomLabelManager.kt$CustomLabelManager$throw IllegalArgumentException("Attempted to update a null label.")</ID>
+    <ID>UseRequire:LinearMathParser.kt$LinearMathParser.Parser$throw IllegalArgumentException("函数调用 '$name' 实参为空")</ID>
+    <ID>UseRequire:LinearMathParser.kt$LinearMathParser.Parser$throw IllegalArgumentException("函数调用 '$name' 逗号后缺实参")</ID>
+    <ID>UseRequire:LinearMathParser.kt$LinearMathParser.Parser$throw IllegalArgumentException("括号不匹配，期望 '$char'，实际 $tok")</ID>
+    <ID>UseRequire:MathEncoder.kt$MathEncoder$throw IllegalArgumentException("&lt;mtable&gt; 没有 &lt;mtr&gt; 行")</ID>
+    <ID>UseRequire:MathEncoder.kt$MathEncoder$throw IllegalArgumentException("不支持的 MathML 标签：&lt;$tag&gt;")</ID>
+    <ID>UseRequire:MathEncoder.kt$MathEncoder$throw IllegalArgumentException("方程组 &lt;mtable&gt; 没有 &lt;mtr&gt; 行")</ID>
     <ID>UseRequire:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalArgumentException("Column name cannot be empty.")</ID>
     <ID>UseRequire:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalArgumentException("Database cannot be null.")</ID>
     <ID>UseRequire:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalArgumentException("Invalid column name.")</ID>
     <ID>UseRequire:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalArgumentException("Invalid table name.")</ID>
     <ID>UseRequire:SQLiteTableBuilder.kt$SQLiteTableBuilder$throw IllegalArgumentException("Table name cannot be empty.")</ID>
     <ID>UtilityClassWithPublicConstructor:LabelsTable.kt$LabelsTable</ID>
-    <ID>VariableNaming:BookshelfActivity.kt$BookshelfActivity$val when_ = DateUtils.getRelativeTimeSpanString( book.openedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)</ID>
     <ID>VariableNaming:BrailleKeyBinding.kt$BrailleKeyBinding$private val FLAG_LONG_PRESS = 0x00000001</ID>
     <ID>VariableNaming:BrailleSegmenter.kt$BrailleSegmenter$val L = text.length</ID>
     <ID>VariableNaming:BrailleSegmenter.kt$BrailleSegmenter$val M = sb.length</ID>
-    <ID>VariableNaming:DisplayManager.kt$DisplayManager$/** * 刷新链路心跳：每 5 秒一行，冻结时用来判断上层是否还在产生新的点阵。 * 同时记录被 connected/frozen/motion 三个条件拦下的刷新次数。 * * 计数与格式见 [DisplayRefreshStats]；上报线程仍在这里，且必须独立于刷新调度器。 */ private val TELEMETRY_INTERVAL_MS = 5000L</ID>
-    <ID>VariableNaming:DisplayManager.kt$DisplayManager$/** Dot pattern used to overlay characters in a focused element. */ // TODO: Make customizable. private val FOCUS_DOTS = 0xC0</ID>
-    <ID>VariableNaming:DisplayManager.kt$DisplayManager$/** Dot pattern used to overlay characters under a selection. */ // TODO: Make customizable. private val SELECTION_DOTS = 0xC0</ID>
+    <ID>VariableNaming:DisplayManager.kt$DisplayManager$/** * 刷新链路心跳：30 秒一轮；只在 content / ok / route / lastWrite 等数值 * 变化时输出，空闲时最多 1 条/分钟，避免 256 KB 日志窗口被空转挤满。 * * 计数与格式见 [DisplayRefreshStats]；上报线程仍在这里，且必须独立于刷新调度器。 */ private val TELEMETRY_INTERVAL_MS = 30_000L</ID>
+    <ID>VariableNaming:DisplayManager.kt$DisplayManager$private val TELEMETRY_IDLE_BEAT_MS = 60_000L</ID>
+    <ID>VariableNaming:DriverThread.kt$DriverThread$/** * Low-frequency refresh telemetry: 30s 一轮，仅在数值变化时打一行； * 空闲时最多一条心跳 / 分钟。256KB 日志窗口按此口径至少覆盖两小时。 */ private val TELEMETRY_INTERVAL_MILLIS = 30_000L</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$/** * Upper bound on commands drained by one wake-up. A driver that keeps * reporting commands must not monopolise the handler thread. */ private val MAX_COMMANDS_PER_WAKE = 64</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$/** Gracefully stop driver thread. */ private val MSG_STOP = 3</ID>
-    <ID>VariableNaming:DriverThread.kt$DriverThread$/** Low-frequency refresh telemetry: one compact line every 5 seconds. */ private val TELEMETRY_INTERVAL_MILLIS = 5000L</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$/** Minimum spacing between slow-operation reports. */ private val SLOW_OPERATION_LOG_INTERVAL_MILLIS = 2000L</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$/** Only report a slow read/write operation above this duration. */ private val SLOW_OPERATION_MILLIS = 200L</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$/** Wake up the handler thread to poll for input from the device. */ private val MSG_READ = 1</ID>
@@ -269,12 +466,12 @@
     <ID>VariableNaming:DriverThread.kt$DriverThread$private val LOG_TAG = DriverThread::class.java.simpleName</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$private val STALL_WARN_MILLIS = 2000L</ID>
     <ID>VariableNaming:DriverThread.kt$DriverThread$private val STOP_WAIT_MILLIS: Long = 1000</ID>
+    <ID>VariableNaming:DriverThread.kt$DriverThread$private val TELEMETRY_IDLE_BEAT_MS = 60_000L</ID>
     <ID>VariableNaming:FeedbackController.kt$FeedbackController$/** Default delay time between repeated sounds. */ private val DEFAULT_REPETITION_DELAY = 150</ID>
     <ID>VariableNaming:FeedbackController.kt$FeedbackController$/** Default rate for sound playback. Use 1.0f for normal speed playback. */ private val DEFAULT_RATE = 1.0f</ID>
     <ID>VariableNaming:FeedbackController.kt$FeedbackController$/** Default stream for audio feedback. */ private val DEFAULT_STREAM = AudioManager.STREAM_MUSIC</ID>
     <ID>VariableNaming:FeedbackController.kt$FeedbackController$/** Default volume for sound playback relative to current stream volume. */ private val DEFAULT_VOLUME = 1.0f</ID>
     <ID>VariableNaming:FeedbackController.kt$FeedbackController$/** Number of channels to use in SoundPool for auditory icon feedback. */ private val NUMBER_OF_CHANNELS = 10</ID>
-    <ID>VariableNaming:IMESetupWizardActivity.kt$IMESetupWizardActivity$private val FRAGMENTS_LAYOUT_ID = View.generateViewId()</ID>
     <ID>VariableNaming:ReadThread.kt$ReadThread$private val LOG_TAG = ReadThread::class.java.simpleName</ID>
   </CurrentIssues>
 </SmellBaseline>
