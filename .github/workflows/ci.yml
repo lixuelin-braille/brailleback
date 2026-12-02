@@ -1,7 +1,7 @@
 name: CI
 
 # 两条门禁：JVM 单元测试 + lint（error 级）。
-# 本机实测：单元测试 49 个套件 / 507 个用例，约 25 秒；lint 首次约 2 分钟。
+# 本机实测：单元测试 211 个套件 / 1671 个用例（app 168/1412 + service 43/259），约 1 分钟；lint 首次约 2 分钟。
 #
 # 三个与仓库形态有关的必要处理，别删：
 #   1. 仓库在 Windows 上维护，gradlew 在索引里是 100644（无执行位），
@@ -42,7 +42,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: 跑单元测试
-        run: ./gradlew :brailleback:testDebugUnitTest --console=plain -x verifyNativeLibs
+        run: ./gradlew :brailleback:testDebugUnitTest :service:testDebugUnitTest --console=plain -x verifyNativeLibs
 
       - name: 汇总用例数
         if: always()
@@ -51,7 +51,8 @@ jobs:
           import glob, xml.etree.ElementTree as ET
           total = fail = 0
           suites = 0
-          for path in glob.glob('brailleback/build/test-results/testDebugUnitTest/TEST-*.xml'):
+          for path in glob.glob('brailleback/build/test-results/testDebugUnitTest/TEST-*.xml') + \
+                      glob.glob('service/build/test-results/testDebugUnitTest/TEST-*.xml'):
               root = ET.parse(path).getroot()
               suites += 1
               total += int(root.get('tests', 0))
@@ -64,7 +65,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-results
-          path: brailleback/build/test-results/testDebugUnitTest
+          path: |
+            brailleback/build/test-results/testDebugUnitTest
+            service/build/test-results/testDebugUnitTest
           retention-days: 14
 
   detekt:
@@ -84,7 +87,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # baseline 冻结了 284 条存量问题；这一关只关心「新代码有没有更烂」。
+      # baseline 冻结了 471 条存量问题（2026-12-02 重生成）；这一关只关心「新代码有没有更烂」。
       # 阈值在 config/detekt/detekt.yml，改老代码后需要跑 detektBaseline 重新生成。
       - name: 跑 detekt
         run: ./gradlew detektCheck --console=plain -x verifyNativeLibs
