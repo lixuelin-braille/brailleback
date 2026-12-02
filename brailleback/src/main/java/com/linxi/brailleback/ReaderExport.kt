@@ -239,7 +239,10 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         }
         Thread {
             // 紧凑流在这里展开成文本：导出与体检都按 String 走，形状不变。
-            val stream = streamSnapshot.sliceOf(0)
+            // 阳光格式的书（正文是 U+E234～U+E273 私用区点位）在这里统一换成
+            // Unicode 盲文：写盘侧只认 U+2800，体检也按同一份流重建行，
+            // 两边必须看同一份编码，否则格数与行列对不上。
+            val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
             val result = try {
                 BrailleExporter.export(stream, format, geometry, wrapMode, breakRules)
             } catch (e: Exception) {

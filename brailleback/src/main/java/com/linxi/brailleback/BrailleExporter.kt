@@ -208,12 +208,26 @@ object BrailleExporter {
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         rules: BrailleBreakRules? = null,
     ): BrailleExportResult {
+        // 阳光格式（U+E234～U+E273）先逐字换成 Unicode 盲文再编码：
+        // 阅读流按点心点位发到点显器没问题，但写盘侧只认 U+2800 系列，
+        // 不转码会把整本书当作「明眼字符」全部丢弃。
+        val source = normalizeStream(stream)
         return when (format) {
-            BrailleExportFormat.BRF -> exportBrf(stream, geometry, wrapMode, rules)
-            BrailleExportFormat.BRL -> exportBrl(stream, geometry, wrapMode, rules)
-            BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(stream)
+            BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules)
+            BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules)
+            BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
         }
     }
+
+    /**
+     * 导出前的点位归一口径：阳光 PUA 盲文 → Unicode 盲文，其余原样。
+     *
+     * 一对一映射、长度不变，所以 [CellSource] 索引不会错位；对已经是
+     * Unicode 盲文的流是恒等变换。导出与体检都从这里取同一份编码前的流，
+     * 否则两边对「这本书有多少格」会给出不同答案。
+     */
+    fun normalizeStream(stream: String): String =
+        BrailleFileDecoder.sunshineToUnicode(stream)
 
     /** BRF：Unicode 盲文回写 NABCC ASCII，按几何折行、CRLF、每 [linesPerPage] 行一个 FF。 */
     private fun exportBrf(

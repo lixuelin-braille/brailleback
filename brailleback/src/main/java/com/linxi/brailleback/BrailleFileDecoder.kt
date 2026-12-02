@@ -278,6 +278,39 @@ object BrailleFileDecoder {
     }
 
     /**
+     * 阳光 PUA 盲文转标准 Unicode 盲文（U+2800 系列），**逐字一对一，长度不变**。
+     *
+     * 阳光读屏/盲文图书馆的盲文文件正文落在 U+E234～U+E273，空方是 U+E273。
+     * 映射与 [toDots] 同一套公式：码位减 [SUN_MIN]-1（即 0xE233）得六点掩码，
+     * 空方 U+E273 单独归 0（放进区间会算出 64，越界）。
+     *
+     * 为什么长度必须不变：导出链路里 `cellSources` 是按「盲文格序号」索引的，
+     * 转码一旦增删字符，体检的行列与原文对位就整体错位。
+     *
+     * 已是 Unicode 盲文的字符、换行与其它字符原样保留，因此对纯 Unicode 流
+     * 调用是恒等变换，可以重复调用。
+     */
+    fun sunshineToUnicode(text: String): String {
+        // 快路径：不含 PUA 盲文区就不重建字符串（绝大多数导出都走这里）。
+        var hasPua = false
+        for (c in text) {
+            if (c.code in SUN_MIN..SUN_MAX) { hasPua = true; break }
+        }
+        if (!hasPua) return text
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            sb.append(
+                when {
+                    c.code == SUN_BLANK -> BLANK
+                    c.code in SUN_MIN..SUN_MAX -> (0x2800 + (c.code - (SUN_MIN - 1))).toChar()
+                    else -> c
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    /**
      * 阳光书「30 方一行 → 点显器文本列宽」重排（code71：段落感知实验版）。
      *
      * 只针对从中国盲文图书馆下载的电子盲文：原书每行的正文被切成 30 方，
