@@ -1,6 +1,6 @@
 # 66 · 外部参考：Brailix Studio 与 brailix 内核
 
-> 更新时间：2026-11-24
+> 更新时间：2026-12-02（补 §7 中文翻译内核；§1 隐患已成事实）
 > 起因：核对电脑端已装的盲文翻译软件，判断哪些能力可以直接借、哪些只能抄设计。
 > 关联：[65-产品团队与下一步功能脑暴](./65-产品团队与下一步功能脑暴.md)（N1 体检单 / N3 预检 / N5 校对 / N10 触觉图形）
 
@@ -110,7 +110,71 @@ print_service.exe → 刻印机出纸
 
 ## 6 待办（进 backlog，不动主链）
 
-1. 把 `extracted\BrailixStudio` 迁出 `.tmp`，修快捷方式（防一次性丢失）。
+1. ~~把 `extracted\BrailixStudio` 迁出 `.tmp`，修快捷方式（防一次性丢失）。~~
+   **2026-12-02 结局**：没来得及迁，`.tmp-brailix-analysis` 与安装体已被清理，开始菜单快捷方式指向 `D:\软件\brailleback盲文\.tmp-brailix-analysis\extracted\BrailixStudio\BrailixStudio.exe`（不存在）。源码与 venv 仍在 `D:\软件\brailix-test`（`brailix 0.1.0`、Python 3.13.13），可继续做分析；软件本体需重新下载 zip 才能恢复。
 2. 用 `brailix[graphics]` 跑 3 张样图（线条图 / 带字示意图 / 照片轮廓），记录 BMP 母版与彗光转点图的实测效果与点间距取值。
 3. 把彗光「图像转点图」的点间距档位抄成我们的 `TactileProfile` 预设表。
 4. 用 `--mode strict` 的退出码约定，给我们的导出体检设计 CI 门禁（对应 N2/N4）。
+
+---
+
+## 7 中文翻译内核（2026-12-02 补读）
+
+前一轮只核到「能做什么、输出什么」，这一轮把中文翻译内核读到可复述：源码 `D:\软件\brailix-test\brailix-repo-src\brailix`，实跑用同目录 `venv`（`brailix 0.1.0`）。
+
+### 7.1 路线：自建点表，不走 liblouis
+
+`backend/zh/__init__.py` 是纯拼音驱动：一个字的拼音拆成声母、韵母、声调，分别查 `resources/cn/current/initials.json`、`finals.json`、`tones.json`，按「声母格 → 韵母格 → 声调格」输出。它**没有 liblouis、没有 .ctb/.utb**，和我们的 `zhcn-cbs.ctb + liblouis` 是两条独立实现。
+
+`profiles/cn_ncb.json` 直接复用 `cn/current` 的三张表，国家通用盲文的全部差异只放在一个 `resources/cn/ncb/exceptions.json`（3,347 B）。
+
+### 7.2 NCB 差异写成可测试的策略 + 一张表
+
+`backend/zh/tone/ncb_omission.py` 的判定树：
+
+1. 无声调或轻声（`tone=5`）→ 不标；
+2. 边界规则：塞音韵母音节（zhi/chi/shi/ri/zi/ci/si，韵母为空）后接零声母，且在同一连写单位内 → **保调**；
+3. 有声母：查该声母的 `omit_tone`，命中则省，`keep_syllables` 例外；
+4. 零声母：先查 `keep_syllables`，再查 `omit_syllables`，最后按 `default_omit_tone`。
+
+表里 21 个声母各有省调档（b/d/g/j/x/zh/sh/z/s 省四声，p/m/n/h/q/ch/r/c 省二声，f 省一声，t 例外保 `tou2`，l 保 `le4`，z 保 `zi4`），零声母单列 `wo3/ye3/you3/yi1/er2/o1..o4` 省调、`e*/yi4/er4/wo4/ye4/you4` 保调。
+
+另外两块：
+
+- `char_overrides`：定字简写 8 条——的、么、你、他、她、它、再、问；前六个带「后接零声母改全拼」的边界处理，再/问强制保调。
+- `word_overrides`：词级保调只有一条「地道」（首字不保、第二字保）。
+
+这套东西比我们强的地方不在算法，而在**结构**：规则是显式数据 + 可单测的策略对象，出问题能定位到某条规则；我们的省调埋在 liblouis 表里，只能整段对拍。
+
+### 7.3 前端：jieba 分词 + 整句注音
+
+- 分词：`frontend/zh/analyzer`，默认 jieba（可切 char/thulac/hanlp）。
+- 注音：`pypinyin` 适配器把整句拼起来一次性 `lazy_pinyin(style=TONE3)`，多音字吃的是句级词组上下文；`auto` 优先 g2pM/g2pW，未装才退 pypinyin。
+- 连写：`tokens_to_inline` 每个分词结果建一个 `Word`，词与词之间插一个空方，词内连写。**连写单位就是分词单位，没有独立的成语层**。
+
+### 7.4 实跑结果
+
+句子「他说的地道，重庆银行行长嗯了一声，一针见血。」的分词与读音：
+
+```
+他 ta1 | 说 shuo1 | 的 de5 | 地道 di4 dao4
+重庆 chong2 qing4 | 银行行长 yin2 hang2 hang2 zhang3
+嗯 n2 | 了 le5 | 一声 yi1 sheng1
+一针见血 yi1 zhen1 jian4 xie3
+```
+
+多音字全对，`嗯` 走 n→en 别名，零警告。
+
+再用 8 个生僻成语测分词：筚路蓝缕、醍醐灌顶、睚眦必报、沆瀣一气、奉为圭臬、暴殄天物、鳞次栉比、管窥蠡测——**全部被 jieba 切成整词，因而整条连写**。这说明它的成语连写实际覆盖不差，但依据是 jieba 词典的概率性分词；我们有 30,219 条成语资产 + 最长匹配（168 号），是确定性的。P0 的结论不变。
+
+### 7.5 结论
+
+| 维度 | Brailix | 我们 |
+|:---|:---|:---|
+| 点位来源 | 自建拼音→点表 | liblouis `zhcn-cbs.ctb` |
+| NCB 省调 | 显式表 + 策略对象 | 埋在表里 |
+| 定字简写 | 8 条，带边界处理 | 表内 |
+| 成语连写 | jieba 分词，无资产 | 30,219 条 + 最长匹配 |
+| 诊断 | `MISSING_PINYIN / MISSING_FINAL / BAD_PINYIN` 分级 + 逐格源区间 | 有源区间，缺同级警告码 |
+
+可借的只有「省调规则显式化 + 警告分级」这套结构，算法不必借；整体翻译质量维持原判：我们略高，它可解释性更好。

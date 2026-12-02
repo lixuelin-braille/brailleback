@@ -208,9 +208,21 @@ object EbookTextExtractor {
      *
      * 只认 `<w:t>` 里的文字（`w:delText` 是修订删除、`w:instrText` 是域代码，
      * 都不该读给用户）；`</w:p>` 断段，`w:br` 断行，`w:tab` 变空格。
+     *
+     * 表格按行还原：单元格内段落用空格连接，`</w:tc>` 后补两个空方
+     * （两个空格，与 brailleback 的列间隔一致），`</w:tr>` 换行。
+     * 不做定宽对齐，右不齐（与 Brailix 的做法一致）。
      */
     private fun wordXmlToText(xml: String): String {
         val builder = StringBuilder()
+        var inCell = false
+
+        fun trimTrailingSpaces() {
+            while (builder.isNotEmpty() && builder.last() == ' ') {
+                builder.setLength(builder.length - 1)
+            }
+        }
+
         for (match in WORD_TOKEN.findAll(xml)) {
             val textGroup = match.groups[1]
             if (textGroup != null) {
@@ -218,7 +230,25 @@ object EbookTextExtractor {
                 continue
             }
             when {
-                match.value.equals("</w:p>", ignoreCase = true) -> builder.append('\n')
+                match.value.equals("<w:tc>", ignoreCase = true) ||
+                    match.value.startsWith("<w:tc ", ignoreCase = true) -> inCell = true
+                match.value.equals("</w:tc>", ignoreCase = true) -> {
+                    trimTrailingSpaces()
+                    builder.append("  ")
+                    inCell = false
+                }
+                match.value.equals("</w:tr>", ignoreCase = true) -> {
+                    trimTrailingSpaces()
+                    builder.append('\n')
+                }
+                match.value.equals("</w:tbl>", ignoreCase = true) -> {
+                    trimTrailingSpaces()
+                    if (builder.isNotEmpty() && builder.last() != '\n') {
+                        builder.append('\n')
+                    }
+                }
+                match.value.equals("</w:p>", ignoreCase = true) ->
+                    builder.append(if (inCell) ' ' else '\n')
                 match.value.contains("br", ignoreCase = true) -> builder.append('\n')
                 else -> builder.append(' ')
             }
@@ -233,7 +263,7 @@ object EbookTextExtractor {
     }
 
     private val WORD_TOKEN = Regex(
-        """<w:t(?:\s[^>]*)?>(.*?)</w:t>|<w:br\b[^>]*/>|<w:tab\b[^>]*/>|</w:p>""",
+        """<w:t(?:\s[^>]*)?>(.*?)</w:t>|<w:br\b[^>]*/>|<w:tab\b[^>]*/>|<w:tc\b[^>]*>|</w:tc>|</w:tr>|</w:tbl>|</w:p>""",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
     )
 

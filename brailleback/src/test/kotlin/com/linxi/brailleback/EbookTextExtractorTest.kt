@@ -187,6 +187,48 @@ class EbookTextExtractorTest {
     }
 
     @Test
+    fun `docx 表格按行还原并保留单元格间隔`() {
+        val body = """
+            <w:p><w:r><w:t>表前</w:t></w:r></w:p>
+            <w:tbl>
+              <w:tr>
+                <w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>年龄</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>城市</w:t></w:r></w:p></w:tc>
+              </w:tr>
+              <w:tr>
+                <w:tc><w:p><w:r><w:t>张三</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>18</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>北京</w:t></w:r></w:p></w:tc>
+              </w:tr>
+            </w:tbl>
+            <w:p><w:r><w:t>表后</w:t></w:r></w:p>
+        """.trimIndent()
+        val docx = zip("word/document.xml" to wordXml(body))
+
+        val result = EbookTextExtractor.extract(docx, "table.docx")
+
+        assertTrue("应当是 Success，实际 $result", result is EbookTextExtractor.Result.Success)
+        val text = (result as EbookTextExtractor.Result.Success).text
+        assertEquals("表前\n姓名  年龄  城市\n张三  18  北京\n表后", text)
+    }
+
+    @Test
+    fun `docx 单元格内多段落用空格连接`() {
+        val body = """
+            <w:tbl><w:tr>
+              <w:tc><w:p><w:r><w:t>第一行</w:t></w:r></w:p><w:p><w:r><w:t>第二行</w:t></w:r></w:p></w:tc>
+              <w:tc><w:p><w:r><w:t>右</w:t></w:r></w:p></w:tc>
+            </w:tr></w:tbl>
+        """.trimIndent()
+        val docx = zip("word/document.xml" to wordXml(body))
+
+        val text = (EbookTextExtractor.extract(docx, "cell.docx")
+            as EbookTextExtractor.Result.Success).text
+        assertEquals("第一行 第二行  右", text)
+    }
+
+    @Test
     fun `没有 document_xml 的 docx 判定无效 Word`() {
         val broken = zip("word/styles.xml" to "<styles/>")
 
