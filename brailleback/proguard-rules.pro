@@ -29,3 +29,22 @@
 # 3. AutoValue 生成类（AutoValue_*）通过构造器直接 new，混淆后行为未验证。
 # 4. 这些类合计体积很小（dex 增量 < 1 MB），保留代价可忽略。
 -keep class com.google.android.accessibility.** { *; }
+
+# ── R8 正式启用（2026-12-02）─────────────────────────────────────
+# 自有代码整包保留：清单里按字符串实例化的 Activity/Service/Receiver、
+# 反射入口（CompatUtils/TranslatorFactory）都在 com.linxi 与上面的两个包内；
+# 该包 dex 增量仅 ~1.5 MB，保留对体积影响可忽略，R8 收益来自 androidx/第三方裁剪。
+-keep class com.linxi.** { *; }
+
+# 崩溃栈可读：保留源文件名与行号（不保留局部变量名，避免额外体积）。
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# 第三方库的桌面/可选依赖：Android 上不存在，且这些类所在路径本项目用不到
+# （POI 只走 HWPF 读 .doc，PDFBox 只走文字层，均不碰 awt/ImageIO/JAXB）。
+# 只抑制告警，不做 keep：R8 仍会把它们从 dex 里裁掉。
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.xml.bind.**
+-dontwarn com.gemalto.jp2.**
+
