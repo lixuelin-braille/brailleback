@@ -178,3 +178,21 @@ print_service.exe → 刻印机出纸
 | 诊断 | `MISSING_PINYIN / MISSING_FINAL / BAD_PINYIN` 分级 + 逐格源区间 | 有源区间，缺同级警告码 |
 
 可借的只有「省调规则显式化 + 警告分级」这套结构，算法不必借；整体翻译质量维持原判：我们略高，它可解释性更好。
+
+### 7.6 公式链路实测（追加，更正一条误判）
+
+**先更正**：`TranslationResult.text` 是纯文本视图，不是盲文。MathBlock 在这个视图里会直接吐出原始 OMML XML，所以只看 `text` 会误判成「公式没转」。真正的输出要看 `render("unicode")`。
+
+同一份 `识别测试_表格公式.docx`，`Pipeline(profile="cn_ncb")` 实跑：
+
+- `x²+2x+1=0` → `⠰⠭⠌⠆⠀⠖⠼⠃⠰⠭⠀⠖⠼⠁⠀⠶⠼⠚`（有数学符号、数字号、等号）；
+- `1/2+1/3` → `⠼⠁⠆⠀⠖⠼⠁⠒`；
+- `warnings` 为空；表格也同时按行输出（`姓名  年龄  城市` / `张三  18  北京`）。
+
+docx 里的 `m:oMathPara` 走 `input/docx/_blocks.py` → `MathBlock(source="omml")`，再由 `frontend/math/adapters/omml.py`（纯标准库，只依赖 ElementTree）转成 MathML，后端出数学盲文。**这条链路是通的**。
+
+LaTeX 的 `.md` 输入则失败：`MATH_ADAPTER_MISSING` ×2 + `MATH_NO_IR` ×2，因为本 venv 没装 `latex2mathml`（`brailix[latex]` extra）。这是环境缺依赖，不是 OMML 的问题——OMML 适配器不需要任何第三方包。
+
+**对我们的意义**：我们已有 `brailleback/math/MathBraille.kt`，只接 MathML / 受控线性文本（见 69 号）；缺的是 docx 侧「把 `m:oMathPara` 抽出来、转成 MathML」这一层。Brailix 这个 OMML 适配器是纯标准库、Apache-2.0、覆盖分数/上下标/根号/n 元/矩阵/重音等常用结构，可以按 Kotlin 移植（保留 NOTICE），接进现有数学通道，docx 公式就不用再静默丢失。
+
+另外，中西文混排与数字边界（`T恤`、`pH值`、`10页`、`2026年`）我们项目**已经实现**：`BrailleSegmenter.LETTER_HANZI_COMPOUND_ARR` 26 条、数字接汉字补 ⠤、年份例外，`CompoundBoundaryTest` 与 `NumberHanziBoundaryTest` 都有断言，注释里也标了来源。这一项不必再借。
