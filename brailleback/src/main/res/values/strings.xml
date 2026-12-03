@@ -1,0 +1,1024 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Title for the brailleback, preferences activity. -->
+    <string name="brailleback_setup_title" translatable="false">brailleback盲文</string>
+
+    <!-- Displayed on the accessibility settings screen when the user has selected BrailleBack. Note that in the phrase "the letter l", the letter is a lowercase L, not an uppercase I. -->
+    <string name="service_description">When BrailleBack is on, your device will connect to a paired bluetooth braille display and present the screen content in braille. Keys on the braille display can be used to navigate the screen, activate items and enter text. For more information, press space and dots 1, 2 and 3 (the letter l in braille) on your display when connected.</string>
+
+    <!-- Displayed as subtext on the accessibility service preference in Settings. -->
+    <string name="service_summary">Provide braille output</string>
+
+    <!-- Name of the input method for typing using the braille keys on the display. -->
+    <string name="braille_ime_name">Braille hardware keyboard</string>
+
+    <!-- Separator between the edit field label/hint and its content on the braille display. -->
+    <string name="ime_label_separator">": "</string>
+
+    <!-- Title for the wizard that guides the user through the process of setting up the braille hardware keyboard. -->
+    <string name="ime_setup_wizard_name">Braille Hardware Keyboard Wizard</string>
+    <!-- Title for the step of the braille hardware keyboard wizard that lets the user know to enable the input method. -->
+    <string name="ime_setup_need_enable_title">Enable braille hardware keyboard</string>
+    <!-- Dialog message that lets the user know to enable the input method -->
+    <string name="ime_setup_need_enable_message">To use the braille hardware keyboard, you need to enable it in the input method settings and then set it as the default input method.</string>
+    <!-- Label for a button in the braille input method wizard that lets the user skip the setup. [CHAR_LIMIT=15] -->
+    <string name="ime_setup_skip">Skip</string>
+    <!-- Button in the enable braille hardware keyboard input method wizard that opens the system dialog to enable the ime. [CHAR_LIMIT=45] -->
+    <string name="ime_setup_need_enable_positive">Open Input Method Settings</string>
+    <!-- Title for the dialog that lets the user know to switch to the braille hardware keyboard input method. -->
+    <string name="ime_setup_need_default_title">Set Default Input Method</string>
+    <!-- Text for the dialog that lets the user know to switch to the braille hardware keyboard input method. -->
+    <string name="ime_setup_need_default_message">To use the braille hardware keyboard, you need to set it as the default input method.</string>
+    <!-- Label for a button in the dialog that lets the user know to switch to the braille hardware keyboard input method. Opens the system dialog that lets the user switch to an input method. [CHAR_LIMIT=60] -->
+    <string name="ime_setup_need_default_positive">Open Input Method Picker</string>
+
+    <!-- Braille display permission -->
+
+    <!-- Permission label. -->
+    <string name="permlab_displayConnect">Connect to a braille display</string>
+    <!-- Permission description. -->
+    <string name="permdesc_displayConnect">Allows an app to write output to and and read keyboad input from a braille display</string>
+
+    <string name="checkmark_not_checked" translatable="false">( )</string>
+    <string name="checkmark_checked" translatable="false">(x)</string>
+
+    <!-- Braille description for an epty grid view. -->
+    <string name="type_emptygridview">Empty Grid</string>
+    <!-- Braille description for a grid view with some content. -->
+    <string name="type_gridview">Grid</string>
+    <!-- Braille description for an empty list view. -->
+    <string name="type_emptylistview">Empty List</string>
+    <!-- Braille description for a list view with some content. -->
+    <string name="type_listview">List</string>
+    <!-- Braille description for an empty scrollable view. -->
+    <string name="type_emptyscrollview">Empty Scrollable Content</string>
+    <!-- Braille description for a scrollable view with some content. -->
+    <string name="type_scrollview">Scrollable Content</string>
+    <!-- Braille description for an editable text.  Used when the edit box has no hint text or label. -->
+    <string name="type_edittext">Edit Box</string>
+    <!-- Braille description for an unlabeled image. -->
+    <string name="type_image">Image</string>
+    <!-- Braille description for an unlabeled button. -->
+    <string name="type_button">Button</string>
+    <!-- Braille description for a seek control. -->
+    <string name="type_seekbar">Seek Control</string>
+    <!-- Braille description for a quick contact badge. -->
+    <string name="type_quickcontact">Contact</string>
+
+    <!-- Title for the BrailleBack Preferences activity. -->
+    <string name="preferences_title">BrailleBack Preferences</string>
+    <!-- Permission rationale shown after denying Bluetooth access. -->
+    <string name="permission_bluetooth_title">Bluetooth permission needed</string>
+    <string name="permission_bluetooth_message">To connect to your braille display, brailleback盲文 needs access to Bluetooth. Please grant it in Settings.</string>
+    <!-- Label for the Device preferences category. Contains preferences specific to a user's Braille display. [CHAR_LIMIT=45] -->
+    <string name="pref_category_device_title">Device and connection</string>
+    <string name="pref_category_device_summary">Connection status, protocol and auto-reconnect</string>
+    <string name="pref_connection_protocol_title">Connection type</string>
+    <string name="pref_auto_connect_title">Auto-connect display</string>
+    <string name="pref_auto_connect_summary">Connect automatically at startup, when the screen or Bluetooth turns on, or when a paired display is discovered; retry briefly after a drop and wait for the display to reconnect</string>
+    <string name="pref_setup_service_title">Enable braille service</string>
+    <string name="pref_setup_service_summary">Service is off. Tap to open system Accessibility settings to enable it. If you see “Restricted settings”, tap “More” then “Allow restricted settings”.</string>
+    <string name="pref_setup_service_enabled">Service is enabled.</string>
+    
+    
+    <!-- 屏幕盲文键盘（移植自 TalkBack brailleime）入口 -->
+    <string name="pref_braille_keyboard_title">On-screen braille keyboard</string>
+    <string name="pref_braille_keyboard_summary">Type with six or eight dots on the touch screen</string>
+    <string name="pref_braille_keyboard_need_service">Turn on the BrailleBack accessibility service first</string>
+    
+    <string name="bookshelf_title">Bookshelf</string>
+
+    <string name="home_tab_reading_title">Reading &amp; books</string>
+    <string name="home_tab_settings_title">Settings</string>
+    <string name="home_tab_toolbox_title">Tools</string>
+    <string name="toolbox_title">Toolbox</string>
+    <string name="toolbox_open_hint">Open</string>
+    <string name="toolbox_strip_summary">Send the image page by page to the braille display</string>
+    <string name="toolbox_math_summary">Turn a math formula into braille dots</string>
+    <string name="toolbox_export_summary">Make the image into a printable tactile picture (experimental)</string>
+    <string name="home_tab_switched_announce">Switched to %1$s</string>
+
+
+
+
+    
+    
+    
+    <string name="braille_reader_hint">Pick a book from the bookshelf to start reading. ASCII braille is shown as Unicode braille.</string>
+    <string name="braille_reader_at_start">Already at the beginning of the book.</string>
+    <string name="braille_reader_at_end">Already at the end of the book.</string>
+    <string name="braille_reader_first_page">Already at the first page.</string>
+    <string name="braille_reader_last_page">Already at the last page.</string>
+    <string name="braille_reader_prev_page">Previous page</string>
+    <string name="braille_reader_next_page">Next page</string>
+    <string name="braille_reader_translator_pending">Translation is starting; reading the original text for now</string>
+    <string name="braille_reader_translator_unavailable">Translation did not start; reading the original text</string>
+    <string name="braille_reader_export_wait_translate">Translation is still running — the export dialog will open as soon as it finishes.</string>
+    <string name="braille_reader_export_need_translate">Export needs braille, but the translation service is not ready. Reading the original text for now; try exporting again once translation is available.</string>
+    <string name="braille_reader_open">Open</string>
+    <string name="braille_reader_prev">Prev</string>
+    <string name="braille_reader_next">Next</string>
+    <string name="braille_reader_nav_hint">Long-press paging to move by line; double-tap a slider to type a number</string>
+    <string name="braille_reader_send">Send to display</string>
+    <string name="braille_reader_load_fail">Failed to load file: %1$s</string>
+    <string name="braille_reader_err_empty">The file is empty</string>
+    <string name="braille_reader_err_not_bword">No Bword records found in this .bdo/.bdoc file</string>
+    <string name="braille_reader_err_too_few">Only %1$d braille cells in this .bdo/.bdoc document, too few to read</string>
+    <!-- EPUB/HTML/Markdown/Word extraction failures: empty, invalid container, no text. -->
+    <string name="braille_reader_err_epub_invalid">Not a valid EPUB book (container.xml or OPF package is missing)</string>
+    <string name="braille_reader_err_word_invalid">Not a valid Word document (word/document.xml is missing)</string>
+    <string name="braille_reader_err_pdf_invalid">This PDF cannot be read; it may be damaged or not a PDF at all</string>
+    <string name="braille_reader_err_pdf_encrypted">This PDF is password protected. Remove the password and import it again</string>
+    <string name="braille_reader_err_pdf_scanned">This PDF has no text layer (scanned pages only), so there is nothing to read</string>
+    <string name="braille_reader_err_pdf_too_many_pages">This PDF has too many pages (limit 3000)</string>
+    <string name="braille_reader_err_no_text">This file has no readable text (images only)</string>
+    <string name="braille_reader_err_too_large">The file is too large to unpack (limit 128 MB)</string>
+    <string name="braille_reader_more">More</string>
+    <string name="braille_reader_more_title">More</string>
+    <string name="braille_reader_more_translate_desc">Translate again, stop translating, clear the stored translation</string>
+    <string name="braille_reader_more_font_desc">Current size: %1$d</string>
+    <string name="braille_reader_more_export_desc">Export as BRF, BRL or text</string>
+    <string name="braille_reader_translate_menu">Translate</string>
+    <!-- 书内查找：只在明眼文字（TEXT 源）上出现，盲文文件没有原文可搜。 -->
+    <string name="braille_reader_find_menu">Find</string>
+    <string name="braille_reader_find_menu_desc">Search for a word in this book</string>
+    <string name="braille_reader_find_title">Find</string>
+    <string name="braille_reader_find_hint">Word to find</string>
+    <string name="braille_reader_find_empty">Type a word to find</string>
+    <string name="braille_reader_find_results_title">Found %1$d places</string>
+    <string name="braille_reader_find_found_detail">Found %1$d places. %2$s</string>
+    <string name="braille_reader_find_not_found">Nothing found</string>
+    <string name="braille_reader_find_truncated">Too many results; showing the first %1$d</string>
+    <string name="braille_reader_find_hit">Result %1$d of %2$d</string>
+    <string name="braille_reader_find_hit_chapter">Result %1$d of %2$d, %3$s</string>
+    <string name="braille_reader_find_prev">Previous</string>
+    <string name="braille_reader_find_next">Next</string>
+    <string name="braille_reader_find_first">This is the first result</string>
+    <string name="braille_reader_find_last">This is the last result</string>
+    <string name="braille_reader_find_not_ready">This part is not translated yet. Try again in a moment.</string>
+    <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
+    <string name="braille_reader_excerpt_menu">Export excerpts</string>
+    <string name="braille_reader_excerpt_menu_desc">Save the text at each bookmark to one file</string>
+    <string name="braille_reader_excerpt_empty">No bookmarks yet. Add one first.</string>
+    <string name="braille_reader_excerpt_done">Exported %1$d excerpts to %2$s</string>
+    <string name="braille_reader_excerpt_file_suffix">_excerpts_</string>
+    <string name="braille_reader_excerpt_md_header">"# %1$s excerpts\n\nExported at %2$s\n\n%3$d excerpts in total\n\n"</string>
+    <string name="braille_reader_excerpt_md_section">"## Excerpt %1$d · page %2$d\n\n%3$s\n\n"</string>
+    <string name="braille_reader_excerpt_md_unmapped">"## Excerpt %1$d · page %2$d\n\n(This part is not translated yet; not exported)\n\n"</string>
+    <string name="braille_reader_translate_menu_title">Translation</string>
+    <string name="braille_reader_translate_retry">Translate again</string>
+    <string name="braille_reader_translate_retry_desc">Discard the previous result and start over</string>
+    <string name="braille_reader_translate_stop">Stop translating</string>
+    <string name="braille_reader_translate_stop_desc">Stop here; what is already translated stays readable</string>
+    <string name="braille_reader_translate_clear">Clear stored translation</string>
+    <string name="braille_reader_translate_clear_desc">Delete the saved braille and translate again next time</string>
+    <string name="braille_reader_translate_stopped">Translation stopped</string>
+    <string name="braille_reader_translate_cache_cleared">Stored translation cleared</string>
+    <string name="braille_reader_translate_no_text">This is a braille file; no translation needed</string>
+    <string name="braille_reader_translate_cached">Using the stored translation</string>    <string name="braille_reader_translating">Starting translation</string>
+    <string name="braille_reader_translator_waiting">Starting braille translation service…</string>
+    <string name="braille_reader_translate_fail">Translation failed. Showing original text; connect a display for braille output.</string>
+    <string name="braille_reader_translate_partial">First %1$d pages are ready — you can read now, the rest keeps translating in the background.</string>
+    <string name="braille_reader_translate_done">Translation finished</string>
+    <string name="braille_reader_translate_partial_stop">Translation stopped at paragraph %1$d; the %2$d pages already done are readable.</string>
+    <string name="braille_reader_restored">Back to page %1$d of %2$d.</string>
+    <string name="braille_reader_table_mismatch">The current braille table (%1$s) may not support this book\'s language. Pick a Chinese braille table in Settings for proper output.</string>
+    <string name="braille_reader_unsupported_format">.%1$s is not supported. Please open a braille file (.bdo, .bdoc, .brf, .brl), plain text (.txt), EPUB, HTML, Markdown or Word (.docx)</string>
+    <string name="open_with_unnamed">Untitled</string>
+    <string name="open_with_no_file">No readable file came with that request</string>
+    <string name="open_with_failed">Could not hand the file to the reader: %1$s</string>
+    <string name="braille_reader_page">Page %1$d / %2$d</string>
+    <string name="braille_reader_page_cells">Page %1$d / %2$d · %3$d cells</string>
+    <string name="braille_reader_loaded">Loaded, %1$d pages</string>
+    <string name="braille_reader_toc">Contents</string>
+    <string name="braille_reader_bookmark">Bookmark</string>
+    <string name="braille_reader_goto">Go to</string>
+    <string name="braille_reader_no_content">Open a file first</string>
+    <string name="braille_reader_toc_title">Contents</string>
+    <string name="braille_reader_toc_group_item">%1$s · %2$d chapters</string>
+    <string name="braille_reader_toc_back_to_volumes">Back to volumes</string>
+    <string name="braille_reader_toc_head">Beginning</string>
+    <string name="braille_reader_toc_item">p.%1$d-%2$d</string>
+    <string name="braille_reader_toc_item_preview">p.%1$d-%2$d · %3$s</string>
+    <string name="braille_reader_bookmarks_title">Bookmarks</string>
+    <string name="braille_reader_bm_item">p.%1$d  %2$s</string>
+    <string name="braille_reader_bm_added">Bookmarked page %1$d</string>
+    <string name="braille_reader_bm_exists">Page %1$d is already bookmarked</string>
+    <string name="braille_reader_bm_empty">No bookmarks yet</string>
+    <string name="braille_reader_bm_cleared">All bookmarks cleared</string>
+    <string name="braille_reader_bm_clear_all">Clear all</string>
+    <string name="braille_reader_bm_delete">Delete</string>
+    <string name="braille_reader_bm_deleted">Bookmark deleted</string>
+    <string name="braille_reader_goto_title">Go to page</string>
+    <string name="braille_reader_goto_hint">1 - %1$d</string>
+    <string name="braille_reader_page_only">Page %1$d of %2$d</string>
+    <string name="braille_reader_page_line">Line %1$d of %2$d</string>
+    <string name="braille_reader_page_line_title">Go to line on this page</string>
+    <string name="braille_reader_page_line_action">Enter line number</string>
+    <string name="braille_reader_page_line_hint">1 - %1$d</string>
+    <!-- 页码滑块：照系统桌面底部翻页提示的读法 -->
+    <string name="braille_reader_page_scrubber">Page %1$d of %2$d</string>
+    <string name="braille_reader_page_scrubber_action">Enter page number</string>
+    <string name="braille_reader_page_percent">%1$d%%</string>
+    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <string name="bookshelf_progress_percent">%1$d%% read</string>
+    <string name="bookshelf_progress_done">finished</string>
+    <string name="bookshelf_item_desc_progress">%1$s, %2$s, last opened %3$s, %4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
+    <string name="braille_reader_font_size">Font</string>
+    <string name="braille_reader_font_size_title">Text size</string>
+    <string name="braille_reader_font_size_item">%1$d sp</string>
+    <string name="braille_reader_source_position">Paragraph %1$d of %2$d</string>
+    <string name="braille_reader_export">Export as braille</string>
+    <string name="braille_reader_export_title">Choose export format</string>
+    <string name="braille_reader_export_hint">To emboss paper, or to open the book on a braille display, choose BRF first.</string>
+    <string name="braille_reader_export_fmt_brf">BRF (ASCII braille)</string>
+    <string name="braille_reader_export_fmt_brf_desc">For embossers, and for braille displays and notetakers that open .brf files. Wrapped to the page layout below. Dots 7 and 8 are dropped.</string>
+    <string name="braille_reader_export_fmt_brl">BRL (Unicode braille)</string>
+    <string name="braille_reader_export_fmt_brl_desc">Real braille characters (U+2800), for devices and editors that accept Unicode braille. Keeps dots 7 and 8. No page breaks.</string>
+    <string name="braille_reader_export_fmt_utf">Text (Unicode braille)</string>
+    <string name="braille_reader_export_fmt_utf_desc">Unicode braille as plain text, one paragraph per line, never wrapped. For reading or editing on a phone or PC, not for embossing.</string>
+    <string name="braille_reader_export_preparing">Preparing to export…</string>
+    <string name="braille_reader_export_done">Exported: %1$s</string>
+    <string name="braille_reader_export_fail">Export failed: cannot write to the selected location, try another folder</string>
+    <string name="braille_reader_export_cancelled">Export cancelled</string>
+    <string name="braille_reader_export_empty">Nothing to export</string>
+    <string name="braille_reader_export_warn_unmappable">Unmappable cells: %1$d</string>
+    <string name="braille_reader_export_warn_dropped">Dropped print characters: %1$d</string>
+    <string name="braille_reader_export_warn_eightdot">Skipped %1$d cells with dots 7/8</string>
+    <string name="braille_reader_audit_title">"Export check"</string>
+    <string name="braille_reader_audit_close">"OK"</string>
+    <string name="braille_reader_audit_summary">"Check found %1$d kinds of issues, %2$d in all"</string>
+    <string name="braille_reader_audit_item">"Item %1$d of %2$d, page %3$d line %4$d, %5$s"</string>
+    <string name="braille_reader_audit_item_line">"Item %1$d of %2$d, line %3$d, %4$s"</string>
+    <string name="braille_reader_audit_item_noline">"Item %1$d of %2$d, %3$s"</string>
+    <string name="braille_reader_audit_omitted">"%1$d more not shown"</string>
+    <string name="braille_reader_audit_skipped">"The check did not finish, so layout problems are unknown"</string>
+    <string name="braille_reader_export_geometry_title">Choose page layout</string>
+    <string name="braille_reader_export_geometry_follow">Use the braille display: %1$d cells × %2$d lines (follows the device)</string>
+    <string name="braille_reader_export_geometry_hint_connected">Braille display connected: the device reports %1$d cells, so layouts can follow it.</string>
+    <string name="braille_reader_export_geometry_hint_offline">No braille display connected: only fixed layouts are offered. Connect the display to lay out by its cell count.</string>
+    <string name="braille_reader_export_wrap_word">Line breaks: at word gaps (current). Tap to break by cell count</string>
+    <string name="braille_reader_export_wrap_cell">Line breaks: by cell count (current). Tap to break at word gaps</string>
+    <string name="braille_reader_export_wrap_word_announce">Lines now break at word gaps, so words are not split</string>
+    <string name="braille_reader_export_wrap_cell_announce">Lines now break by cell count, filling every line completely</string>
+    <string name="braille_reader_export_geometry_item">%1$d cells × %2$d lines</string>
+    <string name="braille_reader_export_geometry_custom">Custom…</string>
+    <string name="braille_reader_export_geometry_preview">%1$d cells per line, %2$d lines per page, %3$d pages</string>
+    <string name="braille_reader_export_custom_columns">Cells per line (20–40)</string>
+    <string name="braille_reader_export_custom_lines">Lines per page (20–28)</string>
+    <string name="pref_chinese_segmentation_title">Chinese word segmentation</string>
+    <string name="pref_chinese_segmentation_summary">Split Chinese text into words before translating to braille (recommended)</string>
+    <string name="pref_connection_protocol_default" translatable="false">bluetooth</string>
+    <string name="pref_connection_protocol_auto_label">Auto</string>
+    <string name="pref_connection_protocol_hid_label">HID (new protocol)</string>
+    <string name="pref_connection_protocol_rfcomm_label">Bluetooth serial (old protocol)</string>
+    <string name="pref_connection_protocol_bluetooth_label">Bluetooth</string>
+    <string name="pref_connection_protocol_usb_label">Wired USB</string>
+    <!-- Label for the status preference. [CHAR_LIMIT=45] -->
+    <string name="pref_connection_status_title">Status</string>
+    <!-- Label for the Key Bindings preference. Displays an activity that shows the user key bindings for their device. [CHAR_LIMIT=45] -->
+    <string name="pref_key_bindings_title">Keyboard help</string>
+    <!-- Label for the Braille preferences category. Contains settings for braille translation. [CHAR_LIMIT=45] -->
+    <string name="pref_category_braille_title">Braille display</string>
+    <string name="pref_category_braille_summary">Braille table, word wrap, cursor dots and Chinese segmentation</string>
+    <!-- Sub-category for braille type / tables / wrap. -->
+    <string name="pref_category_braille_type_title">Braille type</string>
+    <!-- Sub-category for volume key actions. -->
+    <string name="pref_category_volume_title">Volume keys</string>
+    <!-- Sub-category for display behavior. -->
+    <string name="pref_category_behavior_title">Display behavior</string>
+    <!-- Label for the braille type preference. Let's the user switch between computer and literary braille. [CHAR_LIMIT=45] -->
+    <string name="pref_braille_type_title">Braille type</string>
+    <!-- Label for the 6 dot (literary braille) preference. Pops up the list of literary braille tables. [CHAR_LIMIT=45] -->
+    <string name="pref_six_dot_braille_table_title">Literary braille table</string>
+    <!-- Label for the 8 dot (computer braille) table preference. Pops up the list of computer braille tables. [CHAR_LIMIT=45] -->
+    <string name="pref_eight_dot_braille_table_title">Computer braille table</string>
+    <!-- Label for the braille word wrap preference. Switches between enabling and disabling word wrap. [CHAR_LIMIT=45] -->
+    <string name="pref_braille_word_wrap_title">Enable word wrapping</string>
+    <string name="pref_braille_table_title">Braille table</string>
+    <string name="table_name_eight_dot">%1$s (8-dot)</string>
+    <string name="pref_cursor_dots_title">Show cursor dots</string>
+    <string name="pref_cursor_dots_summary_on">On. The cell at the cursor or focused item gets dots 7 and 8, and blinks while editing.</string>
+    <string name="pref_cursor_dots_summary_off">Off. No extra dots are added to the braille cells, and nothing blinks.</string>
+    <!-- Label for the contracted mode preference. Switches between contracted (grade 2) and uncontracted (grade 1) braille. [CHAR_LIMIT=45] -->
+    <string name="pref_braille_contracted_mode_title">Contracted braille</string>
+    <string name="pref_motion_mode_title">Motion mode</string>
+    <string name="pref_quiet_navigation_title">Braille-only navigation</string>
+    <string name="pref_quiet_navigation_summary_on">Moving in braille does not move the screen reader focus, so the screen reader stays silent</string>
+    <string name="pref_quiet_navigation_summary_off">Braille movement also moves the screen reader focus</string>
+    <string name="pref_pause_behavior_title">Pause behavior</string>
+    <string name="pref_pause_behavior_clear_label">Clear the display</string>
+    <string name="pref_pause_behavior_keep_label">Keep the content</string>
+    <string name="pref_idle_clear_title">Clear display when idle</string>
+    <string name="pref_idle_clear_off_label">Off</string>
+    <string name="pref_idle_clear_1min_label">1 minute</string>
+    <string name="pref_idle_clear_3min_label">3 minutes</string>
+    <string name="pref_idle_clear_5min_label">5 minutes</string>
+
+    <string name="pref_motion_mode_summary_on">On. Rapid scrolling updates are coalesced and the display refreshes again after you stop scrolling. Off by default; turn it on manually only if you need it.</string>
+    <string name="pref_motion_mode_summary_off">Off. The display refreshes immediately on every update. This is the default.</string>
+
+    <string name="pref_volume_gestures_enabled_title">Volume key gestures</string>
+    <string name="pref_volume_gestures_enabled_summary_on">On. A slow press changes the volume by one step about 0.3 s after you release the key; a long press or a fast double press only runs the action below and never changes the volume. A slot set to None still behaves as an ordinary press.</string>
+    <string name="pref_volume_gestures_enabled_summary_off">Off. Volume keys behave exactly as stock Android, including long-press continuous adjustment; no custom action runs.</string>
+    <string name="pref_volume_long_press_up_title">Long press volume up</string>
+    <string name="pref_volume_long_press_down_title">Long press volume down</string>
+    <string name="pref_volume_double_press_title">Fast double press (same key)</string>
+    <string name="pref_volume_action_none_label">None</string>
+    <string name="pref_volume_action_pause_label">Pause / resume display</string>
+    <string name="pref_volume_action_grade_label">Toggle contracted braille</string>
+    <string name="pref_volume_action_bluetooth_label">Toggle braille display Bluetooth</string>
+
+
+    <string name="pref_braille_contracted_mode_summary_on">Use contracted (grade 2) braille</string>
+    <string name="pref_braille_contracted_mode_summary_off">Use uncontracted (grade 1) braille</string>
+
+    <!-- Shown under the Status preference when no braille display is connected. -->
+    <string name="connstate_not_connected">Not connected</string>
+    <!-- Shown under the Status preference when a braille display is connected. -->
+    <string name="connstate_connected">Connected</string>
+    <!-- Shown under the Status preference when the braille display service is not available. -->
+    <string name="connstate_error">Not available</string>
+
+    <!-- Label for the six dot braille type. One of the possible values of the braille type preference. -->
+    <string name="pref_braille_type_six_dot_label">Literary braille</string>
+    <!-- Label for the eight dot braille type. One of the possible values of the braille type preference. -->
+    <string name="pref_braille_type_eight_dot_label">Computer braille</string>
+    <!-- Label for the braille table preference that set the translation table from the user's locale. Contains the name of the table used with the current locale. -->
+    <string name="pref_braille_table_default_label">Auto (<xliff:g id="table_name">%1$s</xliff:g>)</string>
+    <!-- Label for the braille table preference that set the table from the user's locale when there is no table available for the current locale.  For example, if a user locale only has a 6 dot table available, then setting the table to the default for 8 dot braille will show this value in the preference. -->
+    <string name="pref_braille_table_default_none_label">Auto (none)</string>
+
+    <!-- Label for the Miscellaneous category. Contains options not in the other main categories.. [CHAR_LIMIT=25] -->
+    <string name="pref_category_miscellaneous_title">Miscellaneous</string>
+    <string name="pref_category_miscellaneous_summary">Advanced options and licenses</string>
+    <!-- Label for the Developer options category. Contains settings for debugging and demos. [CHAR_LIMIT=25] -->
+    <string name="pref_category_developer_title">Developer options</string>
+    <string name="pref_category_developer_summary">Log level, log export and on-screen overlay</string>
+    <!-- Label for the On-screen overlay category. Appears within developer options. [CHAR_LIMIT=30] -->
+    <string name="pref_category_braille_overlay_title">On-screen overlay</string>
+    <!-- Label for the on-screen overlay checkbox preference. [CHAR_LIMIT=45] -->
+    <string name="pref_braille_overlay_title">Show Braille output on screen</string>
+    <!-- Clicked to launch the tutorial for the on-screen braille overlay. Appears within "on-screen overlay" category. [CHAR_LIMIT=45] -->
+    <string name="pref_braille_overlay_tutorial_title">Launch tutorial</string>
+    <!-- Label and title for Open Source Licenses Notice page. [CHAR_LIMIT=40] -->
+    <string name="pref_os_license_title">Open Source Licenses</string>
+
+    <!-- Label for the developer "log output" level preference. [CHAR_LIMIT=45] -->
+    <string name="pref_log_level_label">Log output level</string>
+
+    <!-- Developer options: view / export the file log. -->
+    <string name="pref_view_log_title">View debug log</string>
+    <string name="pref_view_log_summary">Show the log file; share or copy it to report a problem</string>
+    <string name="pref_share_log_title">Share debug log</string>
+    <string name="pref_share_log_summary">Send the current log directly to another app</string>
+    <string name="pref_copy_log_title">Copy debug log</string>
+    <string name="pref_copy_log_summary">Copy the current log to the clipboard</string>
+    <string name="pref_clear_log_title">Clear debug log</string>
+    <string name="pref_clear_log_summary">Delete all saved log files</string>
+    <string name="debug_log_view_title">Debug log</string>
+    <string name="debug_log_empty">No log entries yet.</string>
+    <string name="debug_log_share">Share</string>
+    <string name="debug_log_copy">Copy log</string>
+    <string name="debug_log_copied">Log copied to clipboard</string>
+    <string name="debug_log_copy_fail">Could not copy the log</string>
+    <string name="debug_log_copy_truncated">Copied the last %1$d lines; only the most recent 256 KB of the log is included, earlier history omitted</string>
+    <string name="debug_log_share_truncated">Only the most recent 256 KB of the log is shared; earlier history omitted</string>
+    <string name="debug_log_clear_confirm">Clear all debug log files?</string>
+    <string name="debug_log_cleared">Debug log cleared</string>
+    <string name="debug_log_share_fail">No app available to share the log</string>
+    <string name="debug_log_share_no_receiver">No app available to share the log</string>
+    <string name="debug_log_share_uri_denied">Receiver was denied access to the log file</string>
+    <string name="debug_log_share_bad_argument">Share request was invalid</string>
+    <string name="debug_log_share_write_failed">Could not write the temporary log file</string>
+    <string name="debug_log_share_unknown">Could not share the log</string>
+    <string name="debug_log_share_fallback">Sharing failed (%1$s); the last %2$d lines were copied to the clipboard. Paste them into the chat to send.</string>
+    <string name="debug_log_export_ok">succeeded</string>
+    <string name="debug_log_export_status">Last export: %1$s</string>
+
+    <!-- Title for the Key Bindings activity, which shows the user key bindings for their device. [CHAR_LIMIT=35] -->
+    <string name="key_bindings_title">BrailleBack Keyboard help</string>
+
+    <!-- Shown on the display when connected to the device. This string has a short size limit to fit on small braille displays. It should not be capitalized, because that can take up extra space on the display. [CHAR_LIMIT=12]-->
+    <string name="display_connected">brlback on</string>
+    <!-- Shown on the braille display when brailleback is being destroyed. This string has a short size limit to fit on small braille displays. It should not be capitalized, because that can take up extra space on the display. [CHAR_LIMIT=12]-->
+    <string name="shutting_down">brlback off</string>
+
+    <!-- Label shown when the BrailleBack input method is active. -->
+    <string name="braille_keyboard_active">BrailleBack keyboard active</string>
+    <!-- Label for the button that switches from the BrailleBack input method to the system keyboard. -->
+    <string name="tap_to_switch_ime">Tap to switch to default keyboard</string>
+
+    <!-- Braille table display name template.
+    Used for a 6 dot braille table when there are more than one contraction grades available.
+    Contains the locale name and the contraction grade as an integer. -->
+    <string name="table_name_grade"><xliff:g id="locale_name">%1$s</xliff:g> - grade <xliff:g id="grade_number">%2$d</xliff:g></string>
+    <!-- Braille table display name template.
+    Used for braille table which has locale variant as string.
+    Variant is any arbitrary value used to indicate variation of a locale. -->
+    <string name="table_name_variant"><xliff:g id="locale_name">%1$s</xliff:g> (<xliff:g id="variant">%2$s</xliff:g>)</string>
+    <!-- Braille table display name template.
+    Used for braille table which has locale variant as string
+    and there are more than one contraction grades available.
+    Variant is any arbitrary value used to indicate variation of a locale. -->
+    <string name="table_name_variant_grade"><xliff:g id="locale_name">%1$s</xliff:g> (<xliff:g id="variant">%2$s</xliff:g>) - grade <xliff:g id="grade_number">%3$d</xliff:g></string>
+    <!-- Label of the "pan left" button in the overlay. [CHAR_LIMIT=20] -->
+    <string name="overlay_pan_left_button">Pan left</string>
+
+    <!-- Label of the "pan right" button in the overlay. [CHAR_LIMIT=20] -->
+    <string name="overlay_pan_right_button">Pan right</string>
+
+    <!-- Title of the Braille overlay tutorial. [CHAR_LIMIT=25] -->
+    <string name="overlay_tutorial_title">Overlay Tutorial</string>
+
+    <!-- Button label to leave the on-screen overlay tutorial. [CHAR_LIMIT=25] -->
+    <string name="overlay_tutorial_finish_button">Finish</string>
+
+    <!-- Overlay tutorial introduction text. -->
+    <string name="overlay_tutorial_introduction">
+        The braille overlay simulates a refreshable braille display. It
+        displays the braille cells, along with the corresponding text, that
+        would be presented on a hardware display. It is recommended that you
+        enable TalkBack and touch exploration mode before proceeding.
+    </string>
+
+    <!-- Button label to open accessibility settings from the on-screen overlay tutorial. [CHAR_LIMIT=25] -->
+    <string name="overlay_tutorial_accessibility_settings_button">Accessibility Settings</string>
+
+    <!-- Overlay tutorial text explaining panning. -->
+    <string name="overlay_tutorial_pan">
+        You can pan the braille display by pressing one of the panning buttons
+        next to the text.
+    </string>
+
+    <!-- Overlay tutorial text explaining routing keys. -->
+    <string name="overlay_tutorial_routing_keys">
+        Multiple elements may appear on the display at once. You can click
+        on one of them by tapping one of the braille cells in the text.
+        This corresponds to pressing one of the routing keys on a braille
+        display.
+    </string>
+
+    <!-- Overlay tutorial text explaining moving the overlay. -->
+    <string name="overlay_tutorial_moving">
+        If the overlay is covering another element on the screen, you can move
+        it out of the way. Long-press the overlay, and then drag it. It will
+        snap to the top or bottom of the screen when you release your finger.
+    </string>
+
+    <!-- Title of the dialog prompting the user to view a tutorial of the
+         on-screen overlay feature. [CHAR_LIMIT=30] -->
+    <string name="overlay_tutorial_dialog_title">Show Overlay Tutorial</string>
+
+    <!-- Message of the dialog prompting the user to view a tutorial of the
+         on-screen overlay feature. -->
+    <string name="overlay_tutorial_dialog_message">
+        We recommend that you view the tutorial for the on-screen overlay
+        before using it.
+    </string>
+
+    <!-- Prefix indicating displayed text is a search result.
+         Argument is search result. Should be as short as possible to
+         accommodate smaller displays. [CHAR_LIMIT=3]-->
+    <string name="search_result_prefix">S:</string>
+
+    <!-- Label for search dialog. Argument is search text. This is shown on
+         screen in a popup window. [CHAR_LIMIT=15]-->
+    <string name="search_dialog_label">
+        Search: <xliff:g id="search_query">%1$s</xliff:g></string>
+
+    <!-- Title in search tutorial. -->
+    <string name="search_tutorial_title">Search on Screen Tutorial</string>
+
+    <!-- Instructions in search tutorial. A general overview of the search
+         feature. Arguments will be command keys-->
+    <string name="search_tutorial_instructions_general">
+        Search on screen allows you to quickly jump to items on the screen by
+        typing part of their text description. As you type, focus will move to
+        the next matching item.
+    </string>
+
+    <!-- More specific instructions in search tutorial. Includes specific
+         key commands corresponding to the braille display. May not be shown
+         if there is not display connected -->
+    <string name="search_tutorial_instructions_specific">
+        Use <xliff:g id="next_key_command">%1$s</xliff:g> to move to the next
+        result and <xliff:g id="previous_key_command">%2$s</xliff:g> to move to
+        the previous result. Press
+        <xliff:g id="enter_key_command">%3$s</xliff:g> to exit the search mode
+        and keep focus on the result. Press
+        <xliff:g id="toggle_search_key_command">%4$s</xliff:g> to move back to
+        the previously focused item.
+    </string>
+
+    <!-- Label for checkbox in search tutorial. If checked will prevent the
+         tutorial from showing up again in the future. -->
+    <string name="search_tutorial_checkbox">Never show this again</string>
+
+    <!-- Text for the button closing the search tutorial. After closing
+         the tutorial, continues onto search mode.-->
+    <string name="search_tutorial_close_button">Continue</string>
+
+    <!-- Text for menu item for adding a custom label. -->
+    <string name="menu_item_label_add">Add custom label</string>
+    <!-- Text for menu item for editing a custom label. -->
+    <string name="menu_item_label_edit">Edit custom label</string>
+    <!-- Text for menu item for removing a custom label. -->
+    <string name="menu_item_label_remove">Remove custom label</string>
+    <!-- Text for menu item for telling user to update talkback to support labels. -->
+    <string name="menu_item_update_talkback">Custom labels not supported. Update talkback</string>
+
+
+    <!-- ==================== 音效方案（Sound Scheme） ==================== -->
+    <!-- 内置方案名称 -->
+    <string name="sound_scheme_default">天坦默认</string>
+    <string name="sound_scheme_apple">苹果</string>
+    <string name="sound_scheme_tatans">天坦</string>
+
+    <!-- 音效设置 -->
+    <string name="pref_sound_category_title">Sound feedback</string>
+    <string name="pref_sound_category_summary">Enable sound feedback and set its volume</string>
+    <string name="pref_sound_enabled_title">Enable sound feedback</string>
+    <string name="pref_sound_enabled_summary_on">Sound feedback is on</string>
+    <string name="pref_sound_enabled_summary_off">Sound feedback is off</string>
+    <string name="pref_sound_volume_title">Sound volume</string>
+
+    <!-- 音效事件名称 -->
+    <string name="sound_name_focus">不可点击焦点</string>
+    <string name="sound_name_actionable_focus">可点击焦点</string>
+    <string name="sound_name_scroll_tone">滚动</string>
+    <string name="sound_name_tick">点击</string>
+    <string name="sound_name_view_entered">无焦点框</string>
+    <string name="sound_name_window_state">窗口改变</string>
+    <string name="sound_name_window_navigation">窗口导航</string>
+    <string name="sound_name_gesture_end">手势完成</string>
+    <string name="sound_name_hyperlink">文本链接</string>
+    <string name="sound_name_long_clicked">长按</string>
+    <string name="sound_name_chime_up">暂时使用系统手势</string>
+    <string name="sound_name_chime_down">结束使用系统手势</string>
+    <string name="sound_name_complete">执行失败</string>
+    <string name="sound_name_toast">气泡通知</string>
+    <string name="sound_name_copy_success">复制</string>
+    <string name="sound_name_screenshot">截屏</string>
+    <string name="sound_name_key">键盘</string>
+    <string name="sound_name_emoji">Emoji表情</string>
+    <string name="sound_name_image_caption">图标识别</string>
+    <string name="sound_name_loading">识别中</string>
+    <string name="sound_name_recognize_complete">识别完成</string>
+    <string name="sound_name_double_click">双击</string>
+    <string name="sound_name_custom_actions">操作</string>
+    <string name="sound_name_gesture_begin">手势开始</string>
+    <string name="sound_name_silence">静音</string>
+    <string name="sound_name_screen_lock">锁屏</string>
+    <string name="sound_name_ding_focus">叮-聚焦</string>
+    <string name="sound_name_add_success">追加复制</string>
+
+    <!-- 音效方案编辑器（保留音量字符串供设置页使用） -->
+    <string name="sound_editor_volume">Sound volume: %1$d</string>
+
+    <!-- 音效设置 key -->
+    <string name="pref_sound_enabled_key" translatable="false">pref_sound_enabled</string>
+    <string name="pref_sound_volume_key" translatable="false">pref_sound_volume</string>
+
+    <string name="pref_sound_volume_summary">50</string>
+
+    <string name="bookshelf_empty">Bookshelf is empty. Tap Import to add braille books</string>
+
+    <string name="bookshelf_import">Import</string>
+
+    <string name="bookshelf_open">Open</string>
+
+    <string name="bookshelf_rename">Rename</string>
+
+    <string name="bookshelf_delete">Delete</string>
+
+    <string name="bookshelf_clear">Clear bookshelf</string>
+
+    <string name="bookshelf_cleared">Bookshelf cleared</string>
+
+    <string name="bookshelf_deleted">Removed from bookshelf</string>
+
+    <string name="bookshelf_delete_confirm">Delete “%1$s” from the bookshelf?</string>
+
+    <string name="bookshelf_clear_confirm">Remove all %1$d books from the bookshelf? This cannot be undone.</string>
+
+    <string name="bookshelf_type_brf">BRF braille file</string>
+
+    <string name="bookshelf_type_bdo">BDO braille file</string>
+
+    <string name="bookshelf_type_txt">plain text file</string>
+    <string name="bookshelf_type_epub">EPUB ebook</string>
+    <string name="bookshelf_type_html">web page document</string>
+    <string name="bookshelf_type_md">Markdown document</string>
+    <string name="bookshelf_type_pdf">PDF document</string>
+    <string name="bookshelf_type_docx">Word document</string>
+
+    <string name="bookshelf_type_unknown">file</string>
+
+    <string name="bookshelf_item_desc">%1$s, %2$s, last opened %3$s</string>
+
+    <string name="bookshelf_item_desc_no_time">%1$s, %2$s</string>
+
+    <string name="pref_braille_reader_title">Braille reader</string>
+
+    <!-- 盲文显示器按键自定义：设置入口与编辑页 -->
+    <string name="pref_custom_key_map_title">Customize display keys</string>
+    <string name="pref_custom_key_map_summary">Change what keys on your braille display do</string>
+    <string name="custom_key_map_title">Customize display keys</string>
+    <string name="custom_key_map_instructions">Choose a key, then pick the action it should perform. Changes take effect immediately. Routing keys, braille input dots and system keys cannot be reassigned, but any other key can be set to a system action such as Back. Pick \"No action\" to make a key that is hard to press stop doing anything.</string>
+    <string name="custom_key_map_instructions_title">How it works</string>
+    <string name="custom_key_map_category_title">Keys you can customize</string>
+    <string name="custom_key_map_default_action">Keep default (no change)</string>
+    <string name="custom_key_map_dialog_title">Action for %1$s</string>
+    <string name="custom_key_map_current_summary">Current: %1$s. Default: %2$s.</string>
+    <string name="custom_key_map_device_key">Physical key: %1$s</string>
+    <string name="custom_key_map_no_device">Connect a braille display to see its physical key names.</string>
+    <string name="custom_key_map_conflict">Note: %1$d groups of keys now perform the same action.</string>
+    <string name="custom_key_map_saved">Saved: %1$s now performs %2$s</string>
+    <string name="custom_key_map_reset_title">Reset all keys to default</string>
+    <string name="custom_key_map_reset_summary">Clear every custom key mapping</string>
+    <string name="custom_key_map_reset_confirm_title">Reset all keys?</string>
+    <string name="custom_key_map_reset_confirm_message">Every customized key will return to its default action. This cannot be undone.</string>
+    <string name="custom_key_map_reset_done">All keys reset to default</string>
+
+    <!-- 设置页重规划：主屏分组与平级子屏（两层导航） -->
+    <string name="pref_category_start_title">Getting started</string>
+    <string name="pref_category_settings_title">Settings</string>
+    <string name="pref_category_features_title">Features and content</string>
+    <string name="pref_category_keys_title">Keys and gestures</string>
+    <string name="pref_category_keys_summary">Display key reference, custom key map and volume-key shortcuts</string>
+    <string name="pref_category_sound_behavior_title">Sound and behavior</string>
+    <string name="pref_category_sound_behavior_summary">Sound feedback, pause and idle clearing, motion mode</string>
+    <string name="pref_category_display_keys_title">Braille display keys</string>
+    <string name="pref_category_log_title">Logs</string>
+    <string name="pref_connection_status_summary">Reading connection status</string>
+    <string name="pref_key_bindings_summary">View the default action of each display key; requires a connected display</string>
+    <string name="pref_braille_word_wrap_summary_on">Wrap at word boundaries, long words are not split</string>
+    <string name="pref_braille_word_wrap_summary_off">Wrap at the display width</string>
+    <string name="pref_os_license_summary">View open source license notices</string>
+    <string name="pref_braille_overlay_summary">Show braille content as an on-screen overlay</string>
+    <string name="pref_braille_overlay_tutorial_summary">Learn how to use the on-screen overlay</string>
+
+    <!-- Jetpack Compose 迁移试点屏（设备与连接）及可复用组件底座 -->
+    <string name="compose_settings_back">Back</string>
+    <string name="compose_settings_section_connection">Connection</string>
+    <string name="compose_settings_refresh">Double-tap to refresh connection status</string>
+    <string name="compose_settings_choose">Double-tap to choose</string>
+    <string name="compose_settings_protocol_dialog_title">Choose connection type</string>
+    <string name="compose_settings_cancel">Cancel</string>
+    <string name="compose_settings_on">On</string>
+    <string name="compose_settings_off">Off</string>
+    <string name="compose_settings_selected">Selected</string>
+    <string name="compose_settings_unselected">Not selected</string>
+
+    <!-- Device discovery and pairing. -->
+    <string name="compose_settings_discover_title">Find braille display</string>
+    <string name="compose_settings_discover_hint">Double-tap to scan for nearby unpaired displays</string>
+    <string name="compose_settings_discover_searching">Looking for nearby braille displays…</string>
+    <string name="compose_settings_discover_denied">Bluetooth scan permission missing; pair the display in system Bluetooth settings</string>
+    <string name="compose_settings_device_bonded">Paired, braille display</string>
+    <string name="compose_settings_device_unpaired">Not paired, braille display</string>
+    <string name="compose_settings_device_bonding">Pairing, braille display</string>
+    <string name="compose_settings_device_failed">Pairing failed, tap to retry</string>
+    <string name="compose_settings_device_timeout">Pairing timed out, tap to retry</string>
+    <string name="compose_settings_device_unknown">Unnamed device</string>
+    <string name="compose_settings_device_connect">Double-tap to connect</string>
+    <string name="compose_settings_device_pair">Double-tap to pair</string>
+    <string name="compose_settings_device_retry">Double-tap to retry pairing</string>
+
+    <!-- Disconnecting on demand. The done text has to say that automatic
+         reconnect is paused, otherwise a blind user cannot tell whether the
+         display will silently come back a moment later. -->
+    <string name="compose_settings_disconnect_title">Disconnect</string>
+    <string name="compose_settings_disconnect_hint">Double-tap to disconnect the current braille display</string>
+    <string name="compose_settings_disconnect_idle">No braille display connected</string>
+    <string name="compose_settings_disconnect_done">Disconnected. Automatic reconnect is paused; double-tap a device to connect again</string>
+
+    <!-- Bluetooth-internal transport. Automatic keeps the existing behaviour;
+         the explicit values let the user pin one path instead of letting the
+         fallback chain decide. -->
+    <string name="compose_settings_transport_title">Connection type</string>
+    <string name="compose_settings_transport_auto">Automatic (recommended)</string>
+    <string name="compose_settings_transport_hid">Standard HID (Bluetooth LE)</string>
+    <string name="compose_settings_transport_hid_usb">Standard HID (wired USB)</string>
+    <string name="compose_settings_transport_usb_serial">Wired USB serial</string>
+    <string name="compose_settings_transport_hid_classic">Classic Bluetooth HID</string>
+    <string name="compose_settings_transport_serial">Classic serial (SPP)</string>
+    <string name="compose_settings_transport_summary_hid">Standard HID only, no serial fallback; the link is handled by the system braille controller</string>
+    <string name="compose_settings_transport_summary_hid_usb">Wired USB HID only, no Bluetooth; plug the cable in and allow the USB prompt</string>
+    <string name="compose_settings_transport_summary_usb_serial">Wired USB serial only; plug the cable in and allow the USB prompt</string>
+    <string name="compose_settings_transport_summary_hid_classic">Classic Bluetooth HID is owned by the system input stack; this app cannot write to the display and only receives keys, so pick classic serial for two-way use</string>
+    <!-- 连接方式收敛成三项后的说明：自动 / 蓝牙 / 有线 USB。 -->
+    <string name="compose_settings_protocol_summary_auto">Auto: tries USB first, then Bluetooth if no USB display is found</string>
+    <string name="compose_settings_protocol_summary_bluetooth">Bluetooth only; a plugged-in cable is ignored</string>
+    <string name="compose_settings_protocol_summary_usb">Wired USB only; plug the cable in and allow the USB prompt</string>
+    <string name="compose_settings_transport_summary_serial">Classic serial only; keys are parsed by the brltty driver</string>
+
+    <!-- 第二批：按键与手势子屏。
+         开关状态由 stateDescription 播报，这两条摘要刻意不含 On./Off. 前缀，
+         避免读屏把同一个状态念两遍。 -->
+    <string name="compose_settings_open_hint">Double-tap to open</string>
+    <string name="compose_settings_gestures_summary_on">A slow press changes the volume by one step about 0.3 s after you release the key; a long press or a fast double press only runs the action below and never changes the volume. A slot set to None still behaves as an ordinary press.</string>
+    <string name="compose_settings_gestures_summary_off">Volume keys behave exactly as stock Android, including long-press continuous adjustment; no custom action runs.</string>
+
+    <!-- 第三批：盲文显示子屏 + 按语言两级全屏的多选方案列表（复刻谷歌 AddLanguageActivity / LocaleLanguageActivity） -->
+    <string name="compose_table_picker_title">Manage braille codes by language</string>
+    <string name="compose_table_group_auto">Automatic</string>
+    <string name="compose_table_group_generic"> (Generic)</string>
+    <string name="compose_table_group_special">Special purpose tables</string>
+    <string name="compose_table_group_legacy">Ancient and language-family tables</string>
+    <string name="compose_table_locale_pattern">%1$s (%2$s)</string>
+    <string name="compose_code_language_summary">%1$d codes, %2$d enabled%3$s</string>
+    <string name="compose_table_language_current">, current code is in this language</string>
+    <string name="compose_table_language_open_hint">Double-tap to open %1$s braille codes</string>
+    <string name="compose_table_loading">Reading braille tables</string>
+    <string name="compose_table_empty">No braille tables available yet</string>
+    <string name="compose_table_refresh_hint">Double-tap to reload tables</string>
+    <string name="compose_table_failed_title">Cannot load the braille scheme list</string>
+    <string name="compose_table_failed_summary">Check that the braille service is connected, then double-tap to reload.</string>
+    <string name="compose_table_loaded_count">%1$d braille scheme(s) loaded</string>
+    <string name="compose_code_eight_dot">%1$s 8-dot Computer Braille</string>
+    <string name="compose_code_summary_six">6-dot literary braille</string>
+    <string name="compose_code_summary_eight">8-dot computer braille</string>
+    <string name="compose_code_enabled">Enabled</string>
+    <string name="compose_code_disabled">Not enabled</string>
+    <string name="compose_code_current_suffix">, currently in use</string>
+    <string name="compose_code_current_title">Current code</string>
+    <string name="compose_code_current_hint">Double-tap to choose the current code</string>
+    <string name="compose_code_current_dialog">Choose current code</string>
+    <!-- 状态由 stateDescription 播报，这两条摘要刻意不含 On./Off. 前缀 -->
+    <string name="compose_settings_cursor_dots_summary_on">The cell at the cursor or focused item gets dots 7 and 8, and blinks while editing.</string>
+    <string name="compose_settings_cursor_dots_summary_off">No extra dots are added to the braille cells, and nothing blinks.</string>
+
+    <!-- 第四批：声音与行为子屏 + 音量调节对话框。
+         音效开关的摘要刻意不含 On./Off. 前缀，状态由 stateDescription 播报。 -->
+    <string name="compose_settings_sound_summary_on">Plays earcons for key, focus and scroll events</string>
+    <string name="compose_settings_sound_summary_off">All event earcons muted; braille output and speech are unaffected</string>
+    <string name="compose_settings_adjust_hint">Double-tap to adjust volume</string>
+    <string name="compose_settings_volume_decrease">Minus 1</string>
+    <string name="compose_settings_volume_increase">Plus 1</string>
+    <string name="compose_settings_confirm">OK</string>
+
+    <!-- 第五批：开发者选项子屏 + 日志查看 / 二次确认对话框 -->
+    <string name="compose_settings_log_action_hint">Double-tap to run this action</string>
+    <string name="compose_settings_log_level_locked">This diagnostic build has a fixed log level and cannot be changed here</string>
+    <string name="compose_settings_log_preview_hint">Showing only the most recent part of the log. Use copy or share for the full log.</string>
+    <string name="compose_settings_overlay_tutorial_disabled">Turn on the on-screen braille overlay first</string>
+
+    <!-- 第六批：稳定性与省电适配（保活自检） -->
+    <string name="stability_title">Stability and battery</string>
+    <string name="stability_section_status">Status</string>
+    <string name="stability_section_oem">Vendor settings</string>
+    <string name="stability_service_title">Foreground service</string>
+    <string name="stability_service_running">Running</string>
+        <string name="stability_issue_service_not_enabled">Braille service is not enabled: turn it on in Accessibility</string>
+<string name="stability_service_not_enabled">Service is not enabled yet: enable Braille service in Accessibility first</string>
+    <string name="stability_service_not_running">Not running. The braille display disconnects silently when the service is gone.</string>
+    <string name="stability_battery_title">Battery optimization</string>
+    <string name="stability_battery_unrestricted">Unrestricted: the system will not defer this app</string>
+    <string name="stability_battery_optimized">Optimized: the system may stop this app while the screen is off</string>
+    <string name="stability_open_battery">Allow background</string>
+    <string name="stability_background_title">Vendor background restriction</string>
+    <string name="stability_background_restricted">Restricted by the vendor power manager. Open the settings below and set this app to unrestricted.</string>
+    <string name="stability_background_ok">Not restricted</string>
+    <string name="stability_open_autostart">Open vendor settings</string>
+    <string name="stability_notification_title">Notifications</string>
+    <string name="stability_bluetooth_title">Bluetooth permission</string>
+    <string name="stability_granted">Granted</string>
+    <string name="stability_denied">Not granted</string>
+    <string name="stability_request_permission">Grant</string>
+    <string name="stability_summary_all_ok">All checks passed</string>
+    <string name="stability_summary_title">Overall</string>
+    <string name="stability_vendor_unknown">This device</string>
+    <string name="stability_vendor_title">This device</string>
+    <string name="stability_android17_note">Android 17 restricts background volume APIs: volume-key handling silently stops working when the service is not running.</string>
+    <string name="stability_no_settings_page">This device exposes no settings page for the app. Open Settings, find the app and set it to unrestricted manually.</string>
+    <string name="stability_permission_denied_notification">Notifications off</string>
+    <string name="stability_permission_denied_bluetooth">Bluetooth permission missing</string>
+    <string name="pref_category_stability_title">Stability and battery</string>
+    <string name="pref_category_stability_summary">Battery optimization, vendor background limits and permissions</string>
+    <string-array name="stability_vendor_steps">
+        <item>Settings - Apps - App management: find this braille app</item>
+        <item>Battery saver: set it to No restrictions</item>
+        <item>Autostart: turn the switch on</item>
+        <item>Recents: lock the card so clean-up does not kill it</item>
+        <item>Settings - Apps - App launch: turn off automatic management, allow autostart</item>
+        <item>Battery - More battery settings: allow background activity</item>
+        <item>Settings - Battery - App power management: allow background running</item>
+        <item>Settings - App management - Autostart: turn it on</item>
+        <item>Settings - Battery - High background power use: allow</item>
+        <item>iManager - App management - Autostart: turn it on</item>
+        <item>Settings - Battery - Background usage limits: add this app to Never sleeping apps</item>
+        <item>Device care: allow background activity for this app</item>
+    </string-array>
+
+    <!-- 实验功能：触觉图导出（默认关闭，见 TactileExperiment）。文案供 TalkBack 朗读。 -->
+    <string name="tactile_export_title">Tactile image export</string>
+    <string name="tactile_export_back">Back</string>
+    <string name="tactile_export_first_hint">Experimental feature: turn an image into a printable raised tactile picture.</string>
+    <string name="tactile_export_pick_image">Choose an image</string>
+    <string name="tactile_export_no_image">No image picked yet</string>
+    <string name="tactile_export_image_picked">Picked: %1$s</string>
+    <string name="tactile_export_section_mode">Raising mode</string>
+    <string name="tactile_mode_threshold">Threshold line art</string>
+    <string name="tactile_mode_threshold_desc">Marks darker than the threshold become raised lines; best for diagrams and text</string>
+    <string name="tactile_mode_grayscale">Grayscale height</string>
+    <string name="tactile_mode_grayscale_desc">Ink depth directly corresponds to raised height, for finer shading</string>
+    <string name="tactile_mode_edge">Outline edges</string>
+    <string name="tactile_mode_edge_desc">Detects outlines of a photo as raised lines</string>
+    <string name="tactile_export_threshold">Threshold</string>
+    <string name="tactile_export_threshold_value">Threshold: %1$d</string>
+    <string name="tactile_export_decrease">Minus 1</string>
+    <string name="tactile_export_increase">Plus 1</string>
+    <string name="tactile_export_section_page">Page size</string>
+    <string name="tactile_page_a4">A4 portrait, 210 x 297 mm</string>
+    <string name="tactile_page_a4_landscape">A4 landscape, 297 x 210 mm</string>
+    <string name="tactile_export_action_download">Save to Downloads</string>
+    <string name="tactile_export_action_other">Save to another location</string>
+    <string name="tactile_export_action_share">Share file</string>
+    <string name="tactile_export_exporting">Converting and saving, please wait…</string>
+    <string name="tactile_export_success_download">Saved to Downloads: %1$s, size %2$s</string>
+    <string name="tactile_export_success_other">Saved to another location: %1$s, size %2$s</string>
+    <string name="tactile_fail_source_large">Source image exceeds 32 MB; compress it before exporting</string>
+    <string name="tactile_fail_target_large">Target size exceeds 30 million pixels; shrink the page or lower the resolution</string>
+    <string name="tactile_fail_decode">Could not decode the image or the format is unsupported; try another image</string>
+    <string name="tactile_fail_permission">No write permission; check storage access or pick another location</string>
+    <string name="tactile_fail_unknown">Export failed: %1$s</string>
+    <string name="tactile_export_share_no_app">No app available to share with</string>
+    <string name="tactile_export_need_image">Pick an image first</string>
+    <string name="tactile_export_selected">Selected</string>
+    <string name="tactile_export_unselected">Not selected</string>
+
+    <!-- 点显图片：图片 → 分页点位直送盲文点显器。文案供 TalkBack 朗读。 -->
+    <string name="tactile_strip_title">Image to braille display</string>
+    <string name="tactile_strip_back">Back</string>
+    <string name="tactile_strip_first_hint">Experimental feature: pick an image and read it page by page on the braille display.</string>
+    <string name="tactile_strip_pick_image">Choose an image</string>
+    <string name="tactile_strip_no_image">No image picked yet</string>
+    <string name="tactile_strip_image_picked">Picked: %1$s</string>
+    <string name="tactile_strip_image_picked_size">Picked: %1$s, size %2$s</string>
+    <string name="tactile_strip_section_cells">Cells per line</string>
+    <string name="tactile_strip_cells_desc">How many braille cells fit on one line</string>
+    <string name="tactile_strip_cells_choice">%1$d cells per line</string>
+    <string name="tactile_strip_section_lines">Display lines</string>
+    <string name="tactile_strip_lines_value">Lines: %1$d</string>
+    <string name="tactile_strip_decrease">Minus 1</string>
+    <string name="tactile_strip_increase">Plus 1</string>
+    <string name="tactile_strip_section_dots">Dots per cell</string>
+    <string name="tactile_strip_dots_6">6-dot</string>
+    <string name="tactile_strip_dots_8">8-dot</string>
+    <string name="tactile_strip_prev">Previous page</string>
+    <string name="tactile_strip_next">Next page</string>
+    <string name="tactile_strip_first">First page</string>
+    <string name="tactile_strip_last">Last page</string>
+    <string name="tactile_strip_converting">Converting, please wait…</string>
+    <string name="tactile_strip_cover_hint">Cover. Press next to browse the graphics.</string>
+    <string name="tactile_strip_status_cover">Cover · %1$s</string>
+    <string name="tactile_strip_status_graphic">%1$s · %2$s</string>
+    <string name="tactile_strip_status_back">Back cover · %1$s</string>
+    <string name="tactile_strip_not_connected">Braille display not connected; page numbers only</string>
+    <string name="tactile_strip_connected">Braille display connected</string>
+    <string name="tactile_strip_fail_decode">Could not decode the image or the format is unsupported; try another image</string>
+    <string name="tactile_strip_need_image">Pick an image first</string>
+    <string name="tactile_strip_selected">Selected</string>
+    <string name="tactile_strip_unselected">Not selected</string>
+    <string name="tactile_strip_action_repick">Choose another image</string>
+    <string name="tactile_strip_entry">Image to braille display</string>
+
+    <!-- 数学公式转盲文（工作流 A） -->
+    <string name="math_title">Math formula to braille</string>
+    <string name="math_entry">Math formula to braille</string>
+    <string name="math_input_hint">MathML or controlled linear formula</string>
+    <string name="math_input_example">e.g. a^2+b^2=c^2, or paste &lt;math&gt;…&lt;/math&gt;</string>
+    <string name="math_convert">Convert</string>
+    <string name="math_push">Push to display</string>
+    <string name="math_copy">Copy braille</string>
+    <string name="math_converting">Converting…</string>
+    <string name="math_converted">Converted</string>
+    <string name="math_push_done">Pushed to display: %1$s</string>
+    <string name="math_copied">Braille copied to clipboard</string>
+    <string name="math_connected">display connected</string>
+    <string name="math_not_connected">display not connected</string>
+    <string name="math_need_input">Enter a formula first</string>
+    <string name="math_error">Conversion failed: %1$s</string>
+
+    <!-- Connection diagnostics page -->
+    <string name="conn_diag_title">Connection diagnostics</string>
+    <string name="conn_diag_section">Real-time connection status</string>
+    <string name="conn_diag_state_title">Connection state</string>
+    <string name="conn_diag_route_title">Current route</string>
+    <string name="conn_diag_route_usb">USB</string>
+    <string name="conn_diag_route_bluetooth">Bluetooth</string>
+    <string name="conn_diag_route_none">Not connected</string>
+    <string name="conn_diag_usb_count_title">USB devices</string>
+    <string name="conn_diag_usb_none_hint">The system detected no USB device. Check the cable, OTG adapter and port contact.</string>
+    <string name="conn_diag_device_title">Device</string>
+    <string name="conn_diag_permission_title">Permission</string>
+    <string name="conn_diag_permission_granted">Allowed</string>
+    <string name="conn_diag_permission_denied">Not allowed</string>
+    <string name="conn_diag_open_title">Open state</string>
+    <string name="conn_diag_open_active">Open</string>
+    <string name="conn_diag_open_inactive">Not open</string>
+    <string name="conn_diag_failure_title">Last connection failure</string>
+    <string name="conn_diag_failure_none">No failure recorded</string>
+    <string name="conn_diag_a11y_title">Accessibility service</string>
+    <string name="conn_diag_a11y_enabled">Enabled</string>
+    <string name="conn_diag_a11y_disabled">Disabled</string>
+    <string name="conn_diag_freeze_hint_title">Background note</string>
+    <string name="conn_diag_freeze_hint">If the app is frozen by the system, set its background management to manual; otherwise connection and refresh stop.</string>
+    <string name="conn_diag_refresh_title">Refresh</string>
+    <string name="conn_diag_refresh_hint">Re-read route, USB devices and permission state</string>
+    <string name="conn_diag_retry_title">Retry connection</string>
+    <string name="conn_diag_retry_hint">Reset reconnect attempts and try connecting the display now</string>
+    <string name="conn_diag_entry_title">Connection diagnostics</string>
+    <string name="conn_diag_entry_summary">Read route, USB enumeration, permission, open state and failure reason</string>
+    <!-- 侧载自检：按厂商适配的设备与权限引导 -->
+    <string name="selfcheck_title">Device and permission check</string>
+    <string name="selfcheck_summary">Accessibility, USB, autostart, battery and vendor-specific steps</string>
+    <string name="selfcheck_first_launch_hint">You can open Device and permission check to verify accessibility, USB, autostart and battery.</string>
+    <string name="selfcheck_summary_title">Overall</string>
+    <string name="selfcheck_all_ok">All checks passed</string>
+    <string name="selfcheck_summary_pending">%1$d item(s) need attention</string>
+    <string name="selfcheck_status_ok">OK</string>
+    <string name="selfcheck_status_need_action">Needs action</string>
+    <string name="selfcheck_status_unknown">Unavailable to read</string>
+    <string name="selfcheck_open_page">Open settings</string>
+    <string name="selfcheck_no_settings_page">No settings page available on this device. Find this app in Settings manually.</string>
+
+    <string name="selfcheck_vendor_xiaomi">Xiaomi HyperOS</string>
+    <string name="selfcheck_vendor_huawei">Huawei EMUI / HarmonyOS Android side</string>
+    <string name="selfcheck_vendor_honor">Honor MagicOS</string>
+    <string name="selfcheck_vendor_oppo">OPPO / OnePlus / realme ColorOS</string>
+    <string name="selfcheck_vendor_vivo">vivo / iQOO OriginOS</string>
+    <string name="selfcheck_vendor_samsung">Samsung One UI</string>
+    <string name="selfcheck_vendor_generic">This device</string>
+
+    <string name="selfcheck_target_service">Accessibility service</string>
+    <string name="selfcheck_target_usb">USB permission</string>
+    <string name="selfcheck_target_autostart">Autostart and background</string>
+    <string name="selfcheck_target_battery">Battery optimization</string>
+    <string name="selfcheck_target_lock">Lock in recent tasks</string>
+    <string name="selfcheck_target_otg">OTG connection</string>
+
+    <string name="selfcheck_body_service_never_enabled">Turn on this app\'s braille service. Find this app in system Accessibility and turn the switch on, then come back and tap re-check.</string>
+    <string name="selfcheck_body_service_restricted">The accessibility switch is blocked by restricted settings. App info → top-right three dots → Allow restricted settings → enter the lock-screen password, then reopen Accessibility and turn the service on. Come back and tap re-check.</string>
+    <string name="selfcheck_body_service_cleaned">The system may have turned it off after a restart or cleanup. Turn the service on again, and lock this app card in recent tasks. Come back and tap re-check.</string>
+    <string name="selfcheck_body_service_aapm">Possibly blocked by Advanced Protection; we cannot tell automatically. Check Settings for the install-unknown-apps switch and the verified accessibility tools list. This item stays marked unknown.</string>
+    <string name="selfcheck_body_usb">If the braille display is not recognized, check the default USB mode after connecting; do not choose charging only. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_usb_samsung">Check the default USB mode after connecting; do not choose charging only, otherwise the display cannot be enumerated. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_autostart_xiaomi">Security center → App management → Autostart, allow this app. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_autostart_huawei">Phone Manager → App launch management, turn off automatic management, and enable autostart, associated launch and background activity. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_autostart_honor">Settings → Apps → App launch, turn off Manage automatically, tick Run in background and continue. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_autostart_oppo">Phone Manager → Autostart management: allow autostart or associated launch (either one avoids app freezing), then allow background running. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_autostart_vivo">i Manager → Permission management → Autostart, allow this app. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_battery">Set this app to unrestricted in battery optimization (add it to the whitelist). Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_lock_common">Pull down this app card in recent tasks to lock it, so cleanup does not kill it. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_lock_vivo">Swipe down on this app card in the recent tasks list to lock it; this step must be done with a gesture in the background screen. Come back and tap re-check when done.</string>
+    <string name="selfcheck_body_otg_xiaomi">If the display disconnects mid-session, OTG may have turned itself off after about ten minutes idle: unplug and replug to reconnect. The OTG switch is in Settings → More settings → OTG.</string>
+
+    <!-- 最近的提示：耳标响过就没了，这里给一份可回看的文案历史。 -->
+    <string name="feedback_msg_connected">Braille display connected</string>
+    <string name="feedback_msg_disconnected">Braille display disconnected</string>
+    <string name="feedback_msg_command_failed">Command failed</string>
+    <string name="feedback_msg_unknown_command">Unknown command</string>
+    <string name="feedback_msg_grade_six">Switched to six-dot braille</string>
+    <string name="feedback_msg_grade_eight">Switched to eight-dot braille</string>
+    <string name="feedback_msg_history_prefix">Recent %1$d messages: </string>
+    <string name="feedback_msg_history_empty">No recent messages</string>
+    <string name="key_map_action_show_message_history">Read recent messages</string>
+
+    <!-- 点显器编辑类命令的结果播报（DisplayEditCommandHandler）。 -->
+    <string name="edit_done_select_all">Selected all</string>
+    <string name="edit_done_select_to_start">Selected to the beginning</string>
+    <string name="edit_done_select_to_end">Selected to the end</string>
+    <string name="edit_done_select_previous_character">Selected previous character</string>
+    <string name="edit_done_select_next_character">Selected next character</string>
+    <string name="edit_done_select_previous_word">Selected previous word</string>
+    <string name="edit_done_select_next_word">Selected next word</string>
+    <string name="edit_done_copy">Copied</string>
+    <string name="edit_done_cut">Cut</string>
+    <string name="edit_done_paste">Pasted</string>
+    <string name="edit_failed_need_text_field">No editable text field is focused, or it does not support this action</string>
+    <string name="braille_reader_err_office_broken">"This document could not be read; it may be damaged, password protected, or not a standard Office 97-2003 / ODF / RTF file"</string>
+    <string name="bookshelf_type_doc">Word 97-2003 document</string>
+    <string name="bookshelf_type_odt">OpenDocument document</string>
+    <string name="bookshelf_type_rtf">RTF document</string>
+    <string name="bookshelf_type_mobi">Kindle book</string>
+    <string name="braille_reader_translate_overflow">"This book is too long: only the first %1$d pages were translated. Please split it into several volumes to read the rest"</string>
+    <string name="braille_reader_err_source_too_large">"This book is about %1$d ten-thousand characters long and cannot be loaded at once. Please split it into several volumes with Calibre"</string>
+    <string name="braille_reader_err_mobi_invalid">"This is not a complete Kindle file, or its structure is damaged"</string>
+    <string name="braille_reader_err_mobi_drm">"This Kindle book has DRM protection and cannot be read. Please convert it to EPUB in Calibre first"</string>
+    <string name="braille_reader_warn_incomplete">"This book is incomplete, only the first part was read. Download it again for the rest"</string>
+    <string name="braille_reader_err_mobi_truncated">"This Kindle book is incomplete, probably not fully downloaded. Please download it again or convert it to EPUB in Calibre"</string>
+    <string name="braille_reader_err_mobi_compression">"This Kindle book uses an unknown compression method, so it cannot be read. Please convert it to EPUB in Calibre first"</string>
+    <string name="braille_reader_err_permission_lost">This book lost its file permission, often after an app update. Open the file once more from the file manager with "Open with" and pick the reader to restore access.</string>
+    <string name="braille_reader_err_pick_again">The file permission is gone. Pick this book again in the file list that opens next; reading resumes where you left off.</string>
+    <string name="braille_reader_err_umd_invalid">This is not a complete UMD file, or its structure is damaged</string>
+    <string name="braille_reader_err_umd_comic">This is a comic UMD with pictures only and no text, so it cannot be read</string>
+    <string name="braille_reader_err_umd_broken">The text of this UMD cannot be unpacked, most likely an encrypted edition. Please convert it to EPUB or TXT</string>
+    <string name="braille_reader_err_chm_invalid">This is not a complete CHM file, or its structure is damaged</string>
+    <string name="braille_reader_err_ppt_broken">The text of this slide deck cannot be read; it may be password protected or damaged. Please save it as PPTX or export it to PDF and try again</string>
+    <string name="braille_reader_err_chm_broken">The text of this CHM cannot be unpacked; it may be truncated or use an unsupported compression. Please use an HTML or TXT edition</string>
+</resources>

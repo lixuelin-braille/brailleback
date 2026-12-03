@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+  <!-- Required for haptic feedback. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <!-- 接收本应用未导出广播。androidx.core 在 API < 33 上会用
+       <applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION 做权限校验，
+       必须与宿主 applicationId 一致，否则 ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)
+       会抛 SecurityException。宿主为 com.linxi.brailleback。 -->
+  <uses-permission
+      android:name="com.linxi.brailleback.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      tools:node="merge" />
+
+  <application>
+    <!--
+      单注册合并：触屏盲文键盘不再单独注册为系统输入法。
+      BrailleIme 类保留，由唯一注册的 com.linxi.brailleback.BrailleIME
+      继承复用（见 BrailleIME.onCreateInputView / resolveTouchKeyboardMode）。
+      这里只保留设置页与手势教学 Activity、以及包替换广播接收器。
+      组件开关常量 BRAILLE_KEYBOARD 也已改指向 BrailleIME，
+      全项目只剩一个输入法服务声明。
+    -->
+
+    <activity
+        android:name="com.google.android.accessibility.brailleime.settings.BrailleImePreferencesActivity"
+        android:configChanges="keyboard|keyboardHidden"
+        android:exported="false"
+        android:label="@string/bb_port_ime_service_name"
+        android:launchMode="singleTop"
+        android:taskAffinity=""
+        android:theme="@style/SettingsTheme" />
+
+    <activity
+        android:name="com.google.android.accessibility.brailleime.settings.BrailleImeGestureActivity"
+        android:label="@string/braille_keyboard_gestures"
+        android:configChanges="keyboard|keyboardHidden"
+        android:exported="false"
+        android:theme="@style/BrailleImeTheme" />
+
+    <activity
+        android:name="com.google.android.accessibility.brailleime.settings.BrailleImeGestureCommandActivity"
+        android:exported="false"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout"
+        android:theme="@style/BrailleImeTheme" />
+
+    <receiver
+        android:name="com.google.android.accessibility.brailleime.MyPackageReplacedReceiver"
+        android:enabled="true"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+  </application>
+
+</manifest>

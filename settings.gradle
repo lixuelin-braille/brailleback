@@ -1,0 +1,40 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.aliyun.com/repository/gradle-plugin' }
+        maven { url = 'https://maven.aliyun.com/repository/google' }
+        maven { url = 'https://maven.aliyun.com/repository/public' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// 约定插件所在的本机构建（gradle/convention 见 build-logic/src/main/groovy/）。
+includeBuild('build-logic')
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        maven { url = 'https://maven.aliyun.com/repository/google' }
+        maven { url = 'https://maven.aliyun.com/repository/public' }
+        mavenCentral()
+    }
+}
+
+include ':brailleback'
+rootProject.name='Brailleback'
+include ':client'
+include ':libraries:utils'
+include ':libraries:compatutils'
+include ':service'
+
+// ---------------------------------------------------------------------------
+// TalkBack 屏幕盲文键盘移植（"桌面上打字"的六点/八点输入法）。
+// 目录 addon/ 下 6 个模块与林夕读屏的模块一一对应，包名与 JNI 符号均保持原样，
+// 这样 Android 侧 Java 类与 native 端的 Java_com_google_..._LouisTranslation_* 才能对上。
+// ---------------------------------------------------------------------------
+include ':addon:tbcompat'
+include ':addon:brailleinterfaces'
+include ':addon:brailletranslate'
+include ':addon:braillecommon'
+include ':addon:brailleimeanalytics'
+include ':addon:brailleime'

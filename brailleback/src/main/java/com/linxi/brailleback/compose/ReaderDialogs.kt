@@ -1,0 +1,392 @@
+/*
+ * Copyright (C) 2026 盲文服务 (Braille Service)
+ *
+ * 阅读器弹窗：目录 / 书签 / 删书签 / 跳页 / 跳到本页行 / 导出格式与版面 / 字号。
+ * 纯展示层：标题、条目、回调全部由 BrailleReaderScreen 与 Activity 喂进来。
+ */
+
+package com.linxi.brailleback.compose
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun ListDialog(
+    title: String,
+    labels: List<String>,
+    cancelLabel: String,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    descriptions: List<String> = emptyList(),
+    hint: String = "",
+    /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */
+    rowSelectable: Boolean = true,
+    /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */
+    focusIndex: Int = -1,
+) {
+    // 两级目录返回上一级时要把焦点放回刚才那一卷：读屏用户逐条滑着听，
+    // 列表重开却落回第一条，就等于每返回一次都要从头再听一遍。
+    val requesters = remember(labels) { labels.map { FocusRequester() } }
+    LaunchedEffect(labels, focusIndex) {
+        if (focusIndex in labels.indices) {
+            // 弹窗窗口要等一两帧才挂上去，太早 requestFocus 会抛；
+            // 等两帧再要焦点，退回的卷那一条才能被读屏直接念出来。
+            withFrameNanos { }
+            withFrameNanos { }
+            runCatching { requesters[focusIndex].requestFocus() }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            // 必须可滚动且限高：目录最多 300 条、体检清单最多 60 余条，
+            // 裸 Column 会超出弹窗高度被裁掉，读屏用户划不到被裁的那些条目。
+            // 与 FindHitsDialog 保持同一套写法（那里的限高已验证过）。
+            // 另注：material3 的 AlertDialog 自身不带滚动容器（反编译 AlertDialogKt
+            // 无 verticalScroll 调用），所以这里必须自己给。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                // 顶部建议：说清“想刻印或上点显器该选哪个”，不让人盲猜。
+                if (hint.isNotEmpty()) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    )
+                }
+                labels.forEachIndexed { index, label ->
+                    val description = descriptions.getOrNull(index).orEmpty()
+                    // 只读清单不挂点击：不产出「按了没反应」的按钮语义。
+                    val click = if (rowSelectable) {
+                        Modifier.combinedClickable(onClick = { onPick(index) })
+                    } else {
+                        Modifier
+                    }
+                    // 整行合并成一个焦点：TalkBack 一次读出“格式名 + 用途”，
+                    // 不拆成两个焦点，避免用户要滑两次才知道这条是干什么的。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(requesters[index])
+                            .semantics(mergeDescendants = true) {}
+                            .then(click)
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                        if (description.isNotEmpty()) {
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
+}
+
+@Composable
+internal fun BookmarksDialog(
+    dialog: ReaderDialog.Bookmarks,
+    labels: ReaderLabels,
+    onPick: (Int) -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            Column {
+                dialog.labels.forEachIndexed { index, label ->
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(onClick = { onPick(index) })
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onDelete) { Text(labels.delete) }
+                OutlinedButton(onClick = onClear) { Text(labels.clearAll) }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+@Composable
+internal fun CustomGeometryDialog(
+    dialog: ReaderDialog.ExportCustomGeometry,
+    labels: ReaderLabels,
+    onConfirm: (columns: Int, lines: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var columns by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            Column {
+                TextField(
+                    value = columns,
+                    onValueChange = { columns = it },
+                    placeholder = { Text("20–40") },
+                    singleLine = true,
+                )
+                TextField(
+                    value = lines,
+                    onValueChange = { lines = it },
+                    placeholder = { Text("20–28") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val c = columns.toIntOrNull()
+                val l = lines.toIntOrNull()
+                if (c != null && l != null) onConfirm(c, l)
+            }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+@Composable
+internal fun GotoDialog(
+    dialog: ReaderDialog.Goto,
+    labels: ReaderLabels,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text(dialog.hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 书内查找输入框。
+ *
+ * 用 TextField 的 label 而不是 placeholder 当说明：label 会并进输入框的
+ * 无障碍描述，读屏聚焦时能听到「要查找的词」；placeholder 只给眼睛看。
+ * 输入过程不额外播报（不逐字 announce），只在确认后由 Activity 报命中数。
+ */
+@Composable
+internal fun FindInputDialog(
+    dialog: ReaderDialog.FindInput,
+    labels: ReaderLabels,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(dialog.hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(input) }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 书内查找结果列表。
+ *
+ * 与 [ListDialog] 同一种行式布局（整行合并语义、逐条可聚焦），但多两个必须的按钮：
+ * 「上一处 / 下一处」让用户不必在长列表里逐条滑，也能连续走命中。
+ * 列表加垂直滚动并限高：一本书搜常用字可能几百条，不限高会把按钮挤出屏幕。
+ */
+@Composable
+internal fun FindHitsDialog(
+    dialog: ReaderDialog.FindHits,
+    labels: ReaderLabels,
+    onPick: (Int) -> Unit,
+    onStep: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                dialog.labels.forEachIndexed { index, label ->
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .combinedClickable(onClick = { onPick(index) })
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onStep(-1) }) { Text(labels.findPrev) }
+                OutlinedButton(onClick = { onStep(1) }) { Text(labels.findNext) }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 纯数字输入弹窗（跳到本页第 N 行）。
+ *
+ * 与 [GotoDialog] 分开：那边文案与「总页数」绑在一起，这里要的是本页行号范围。
+ */
+@Composable
+internal fun NumberInputDialog(
+    title: String,
+    hint: String,
+    okLabel: String,
+    cancelLabel: String,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text(hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(okLabel) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
+}
+
+/**
+ * 单一点击入口的按钮：点击前进/后退，长按逐行。
+ *
+ * 不用 OutlinedButton 再套 combinedClickable——那样一次点按会从两条路径各走一次，
+ * 翻页变成一次跳两页（真机上就像「翻页不对劲」）。这里 enabled 也交给
+ * combinedClickable，禁用时 TalkBack 与长按一起失效，语义与视觉一致。
+ */
+@Composable
+private fun ReaderButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (enabled) MaterialTheme.colorScheme.outline
+    else MaterialTheme.colorScheme.outlineVariant
+    val textColor = if (enabled) MaterialTheme.colorScheme.onSurface
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = textColor, style = MaterialTheme.typography.labelLarge)
+    }
+}

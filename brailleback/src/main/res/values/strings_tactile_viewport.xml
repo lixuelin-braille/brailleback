@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  单行视口模式文案（P0 扩展）。
+  独立于 strings.xml，键前缀 tactile_vp_，避免与既有三段式文案及并行工作流互相覆盖。
+-->
+<resources>
+    <string name="tactile_vp_overview">Overview</string>
+    <string name="tactile_vp_block_page">Block %1$d/%2$d, screen %3$d/%4$d</string>
+    <string name="tactile_vp_block_start">First screen of block</string>
+    <string name="tactile_vp_block_end">Last screen of block</string>
+    <string name="tactile_vp_first_block">First block reached</string>
+    <string name="tactile_vp_last_block">Last block reached</string>
+    <string name="tactile_vp_left_end">Left edge reached</string>
+    <string name="tactile_vp_right_end">Right edge reached</string>
+    <string name="tactile_vp_top_end">Top edge reached</string>
+    <string name="tactile_vp_bottom_end">Bottom edge reached</string>
+    <string name="tactile_vp_enter_detail">Open detail</string>
+    <string name="tactile_vp_back_overview">Back to overview</string>
+    <string name="tactile_vp_legend">Legend</string>
+    <string name="tactile_vp_legend_back">Back to image</string>
+    <!-- 图例超一屏：单行设备一行一屏，候选多时必须分页。 -->
+    <string name="tactile_vp_legend_prev">Legend: previous page</string>
+    <string name="tactile_vp_legend_next">Legend: next page</string>
+    <string name="tactile_vp_legend_page_label">Legend %1$d/%2$d</string>
+    <string name="tactile_vp_status_legend_page">Legend %1$d/%2$d · %3$s</string>
+    <string name="tactile_vp_legend_first_page">First legend page</string>
+    <string name="tactile_vp_legend_last_page">Last legend page</string>
+    <string name="tactile_vp_pan_left">Move left</string>
+    <string name="tactile_vp_pan_right">Move right</string>
+    <string name="tactile_vp_pan_up">Move up</string>
+    <string name="tactile_vp_pan_down">Move down</string>
+    <string name="tactile_vp_hint">Overview: move the selection, open detail, pan around, or return to the overview.</string>
+    <string name="tactile_vp_status_overview">Overview · %1$s</string>
+    <string name="tactile_vp_status_detail">%1$s · %2$s</string>
+    <string name="tactile_vp_status_legend">Legend · %1$s</string>
+    <string name="tactile_vp_norm_section">Stroke normalization</string>
+    <string name="tactile_vp_norm_desc">Only reinforce fragmented line art; intact outlines stay unchanged.</string>
+    <string name="tactile_vp_norm_auto">Automatic</string>
+    <string name="tactile_vp_norm_off">Off</string>
+    <string name="tactile_vp_norm_force">Force (debug)</string>
+    <string name="tactile_vp_g1_split">Multi-line: cover on first line</string>
+    <string name="tactile_vp_g1_desc">Graphic bands start on line 2; only available on multi-line devices.</string>
+    <!-- 设置简化：方数默认跟随点显器，其余项收进「高级设置」。 -->
+    <string name="tactile_vp_cells_follow">Cells per line: follows the display (%1$d cells)</string>
+    <string name="tactile_vp_advanced">Advanced settings</string>
+    <string name="tactile_vp_advanced_hint">Usually leave these alone: cells per line follow the display unless you pick one here, and the rest only matter for multi-line devices.</string>
+    <!-- 视口优先走点显器自身按键，这条提示只在连接后出现。 -->
+    <string name="tactile_vp_keys_hint">Use the display keys first: pan left/right keys move left/right, previous/next line keys move up/down, and the enter key opens or closes the legend. Pressing past the left or right edge continues on the previous or next line, so a display with only two keys can walk the whole picture. The buttons below are a backup.</string>
+</resources>

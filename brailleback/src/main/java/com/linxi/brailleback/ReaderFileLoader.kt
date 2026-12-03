@@ -1,0 +1,490 @@
+/*
+ * Copyright (C) 2026 盲文服务 (Braille Service)
+ *
+ * 阅读器文件读取：格式校验、URI 读流、解码分派、铺流收尾与重读。
+ * 同包扩展函数，状态字段仍留在 BrailleReaderActivity；不引入 DI 框架。
+ */
+
+package com.linxi.brailleback
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import android.widget.Toast
+import java.io.ByteArrayOutputStream
+
+/**
+ * 单次能装下的源文字上限（字符）。
+ *
+ * 翻译后的点位流不再按 2 字节/格存 String，长过 [COMPACT_STREAM_THRESHOLD] 就切到
+ * 一格一字节的紧凑流 + 两位一格的源下标（见 [BrailleCellStream]），所以真正的
+ * 限制变成了源文本身：2000 万字源文约 40MB，加盲文流 52MB、源下标 13MB，
+ * 合计 105MB 左右，256MB 堆的手机也装得下。
+ *
+ * 这里放到 2400 万字：再往上单本书的目录、搜索、导出都已经没有实际阅读价值，
+ * 提前说清楚「拆成几册」比装到一半崩掉好。
+ */
+private const val MAX_SOURCE_CHARS = 24_000_000
+
+internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
+        takeReadGrant(uri)
+        try {
+            loadBytes(uri, resetPosition = true, targetOffset = targetOffset)
+        } catch (e: Exception) {
+            Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+            if (e.isPermissionDenial()) {
+                pendingRecoverOffset = targetOffset
+                askForFileAgain()
+            }
+        }
+    }
+
+    /**
+     * 补一次持久化授权。
+     *
+     * 从书架「最近」重开时拿到的是当初记下的 content:// 地址，App 升级后
+     * 系统可能已经收回授权；这里再要一次（拿不到不报错，留给 [loadFailureText] 兜）。
+     */
+internal fun BrailleReaderActivity.takeReadGrant(uri: Uri) {
+        if (uri.scheme != "content") return
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            Log.i(BrailleReaderActivity.LOG_TAG, "take grant refused: ${e.message}")
+        }
+    }
+
+    /**
+     * 打开失败的提示语。
+     *
+     * 授权失效是**常事**（升级、清理、换机都会碰上），而它抛出来的是一句英文异常，
+     * 直接念给盲人用户听等于什么都没说；这种情形换成「怎么办」。
+     */
+internal fun BrailleReaderActivity.loadFailureText(e: Throwable): String {
+        val msg = e.message ?: ""
+        return if (e.isPermissionDenial()) {
+            getString(R.string.braille_reader_err_permission_lost)
+        } else {
+            getString(R.string.braille_reader_load_fail, msg)
+        }
+    }
+
+    /** 是不是「没权限读这个 uri」，而不是格式/内容问题。 */
+internal fun Throwable.isPermissionDenial(): Boolean {
+        val msg = message ?: ""
+        return this is SecurityException ||
+            msg.contains("Permission Denial") ||
+            msg.contains("EACCES") ||
+            msg.contains("ACTION_OPEN_DOCUMENT")
+    }
+
+    /**
+     * 读取并解码文件，重建阅读流。
+     *
+     * 按文件名后缀分派：`.bdo`/`.bdoc` 走二进制结构化解码，其余按文本解码。
+     * 解码后再做内容类型检测：已是盲文点位/ASCII 盲文的直接进入阅读流；
+     * 明眼文字（txt 电子书）则进入**翻译模式**——后台线程调用翻译服务
+     * 转成盲文点显（屏幕与点显器均显示盲文，与原书排版一致）。
+     *
+     * @param targetOffset 非 null 时流就绪后直接跳到该偏移（用于续读）；
+     *   null 则按 [resetPosition] 决定从 0 还是按比例保持。
+     */
+internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null) {
+        // 读文件 + 解码是 IO/CPU 密集操作（txt/bdo 可能数 MB），放在后台线程，
+        // 避免阻塞主线程导致打开大书时卡顿/ANR；UI 更新（startTranslation /
+        // setBrailleStream）回到主线程执行。失败时在主线程 Toast 提示。
+        Thread {
+            // 文件没下完时 mobi 只解出前半本：文本照常显示，但要当场说清楚，
+            // 否则用户读到结尾会以为书就到这儿。
+            var incomplete = false
+            val decoded: Pair<String, String?>? = try {
+                val name = displayNameOf(uri)
+                checkSupportedFormat(name)
+                val bytes = readAllBytes(uri)
+                // 阳光盲文图书馆电子书：正文是 PUA 私用区字符（U+E234～E273），
+                // 先按阳光 docx 解；命中 PUA 走盲文链路，EPUB/HTML/Markdown/普通
+                // Word 等明眼文字容器仍交提取器，再进翻译链路。
+                //
+                // 重排版宽取 mDisplayCells：连上点显器时它是驱动上报的
+                // numTextCells（实际文本列数，不含状态格；Metec 42 格 =
+                // 40 文本列 + 2 状态格）；未连接 / 未上报时兜底 DEFAULT_CELLS=40。
+                val sunshineRaw = BrailleFileDecoder.decodeSunshineDocx(bytes)
+                val text = when {
+                    sunshineRaw != null && BrailleFileDecoder.isSunshinePua(sunshineRaw) ->
+                        BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                    // 掌上书苑 UMD：zlib 块 + UTF-16LE 正文。
+                    UmdTextExtractor.supports(name) ->
+                        when (val extracted = UmdTextExtractor.extract(bytes)) {
+                            is UmdTextExtractor.Result.Success -> extracted.text
+                            is UmdTextExtractor.Result.Failure ->
+                                throw IllegalStateException(umdFailureMessage(extracted))
+                        }
+                    // Kindle 电子书：.mobi/.azw3/.prc，PalmDB + PalmDOC。
+                    // 放在 PDF 之前：它自己不可能是 ZIP，但签名判定最保险。
+                    MobiTextExtractor.supports(name) ->
+                        when (val extracted = MobiTextExtractor.extract(bytes)) {
+                            is MobiTextExtractor.Result.Success -> {
+                                incomplete = extracted.truncated
+                                extracted.text
+                            }
+                            is MobiTextExtractor.Result.Failure ->
+                                throw IllegalStateException(mobiFailureMessage(extracted))
+                        }
+                    // CHM：ITSF 容器 + LZX 块解压，取 htm/txt 正文。
+                    ChmTextExtractor.supports(name) ->
+                        when (val extracted = ChmTextExtractor.extract(bytes)) {
+                            is ChmTextExtractor.Result.Success -> extracted.text
+                            is ChmTextExtractor.Result.Failure ->
+                                throw IllegalStateException(chmFailureMessage(extracted))
+                        }
+                    // PDF 先走文字层：它自己也带 zip 结构（有些 PDF 是），
+                    // 不能落到下面的容器分派里。
+                    PdfTextExtractor.supports(name) ->
+                        when (val extracted = PdfTextExtractor.extract(bytes, this)) {
+                            is PdfTextExtractor.Result.Success -> extracted.text
+                            is PdfTextExtractor.Result.Failure ->
+                                throw IllegalStateException(pdfFailureMessage(extracted))
+                        }
+                    // 幻灯片：.ppt/.pps 走 POI HSLF，.pptx/.ppsx 走 zip+XML。
+                    // 取每页文字与备注，页码单独成行，便于按页定位。
+                    SlideTextExtractor.supports(name) ->
+                        when (val extracted = SlideTextExtractor.extract(bytes, name)) {
+                            is SlideTextExtractor.Result.Success -> extracted.text
+                            is SlideTextExtractor.Result.Failure ->
+                                throw IllegalStateException(slideFailureMessage(extracted))
+                        }
+                    // 老式办公文档：.doc（POI/HWPF）、.odt/.fodt（zip + XML）、.rtf（控制字剥离）。
+                    LegacyTextExtractor.supports(name) ->
+                        when (val extracted = LegacyTextExtractor.extract(bytes, name)) {
+                            is LegacyTextExtractor.Result.Success -> extracted.text
+                            is LegacyTextExtractor.Result.Failure ->
+                                throw IllegalStateException(legacyFailureMessage(extracted))
+                        }
+                    EbookTextExtractor.supports(name) ->
+                        when (val extracted = EbookTextExtractor.extract(bytes, name)) {
+                            is EbookTextExtractor.Result.Success -> extracted.text
+                            is EbookTextExtractor.Result.Failure ->
+                                throw IllegalStateException(ebookFailureMessage(extracted))
+                        }
+                    else ->
+                        when (val document =
+                                BrailleFileDecoder.decodeDocument(
+                                    bytes, name, textCells = mDisplayCells)) {
+                            is BrailleFileDecoder.DecodedDocument.Decoded -> document.text
+                            is BrailleFileDecoder.DecodedDocument.Failure ->
+                                throw IllegalStateException(loadFailureMessage(document))
+                        }
+                }
+                // 整部合集（几百章、上千万字）在 200MB 堆上装不下：建页表时必 OOM。
+                // 提前说清楚，让用户用 Calibre 拆成几册，别让进程直接崩。
+                if (text.length > MAX_SOURCE_CHARS) {
+                    throw IllegalStateException(
+                        getString(R.string.braille_reader_err_source_too_large,
+                            text.length / 10000))
+                }
+                text to name
+            } catch (e: Exception) {
+                // 打开失败只弹 Toast 的话，事后查日志什么都看不到；把栈留在日志里。
+                Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
+                if (!isFinishing) {
+                    runOnUiThread {
+                        Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                        if (e.isPermissionDenial()) {
+                            pendingRecoverOffset = targetOffset
+                            askForFileAgain()
+                        }
+                    }
+                }
+                null
+            }
+            if (decoded == null || isFinishing) {
+                return@Thread
+            }
+            val text = decoded.first
+            val name = decoded.second
+            Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
+            runOnUiThread {
+                // 记住这本书的 uri 与文件名：书签、翻译缓存、重新翻译都按它们定位。
+                mFileUri = uri
+                mFileName = name
+                // 缺页的提醒要抢在「翻译完成」之前说，否则会被后一句播报盖掉。
+                if (incomplete) {
+                    val warn = getString(R.string.braille_reader_warn_incomplete)
+                    announce(warn)
+                    Toast.makeText(this, warn, Toast.LENGTH_LONG).show()
+                }
+                // 后缀本身是电子盲文（.brf/.brl/.bdo/.bdoc）就直接读点位，不送翻译：
+                // 内容启发式只在后缀不表态时才用，因为部分 BRF 的 ASCII 组成
+                // 跟普通英文正文分不开，会被判成明眼文字白翻一遍。
+                val kind = BrailleFileDecoder.detectKind(text).let { detected ->
+                    if (detected == BrailleFileDecoder.ContentKind.TEXT &&
+                        BrailleFileDecoder.isBrailleFileName(name)) {
+                        BrailleFileDecoder.ContentKind.ASCII
+                    } else {
+                        detected
+                    }
+                }
+                when (kind) {
+                    BrailleFileDecoder.ContentKind.TEXT -> {
+                        mSourceText = text
+                        mSourceKind = ReaderSourceKind.TEXT
+                        startTranslation(text, name, uri, resetPosition, targetOffset)
+                    }
+                    BrailleFileDecoder.ContentKind.ASCII -> {
+                        mSourceText = ""
+                        mSourceKind = ReaderSourceKind.ASCII
+                        setBrailleStream(text, name, uri, resetPosition, targetOffset)
+                    }
+                    BrailleFileDecoder.ContentKind.BRAILLE -> {
+                        mSourceText = ""
+                        mSourceKind = ReaderSourceKind.BRAILLE
+                        setBrailleStream(text, name, uri, resetPosition, targetOffset)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * 解码失败的具体原因，翻成一句用户能听懂的话。
+     *
+     * 盲人用户看不到界面，只能听到这一句：必须说清是「文件空」「不是 bdo」
+     * 还是「内容太少」，而不是统一的「不是有效的盲文文档」。
+     */
+internal fun BrailleReaderActivity.loadFailureMessage(
+        failure: BrailleFileDecoder.DecodedDocument.Failure
+    ): String = when (failure) {
+        BrailleFileDecoder.DecodedDocument.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        BrailleFileDecoder.DecodedDocument.Failure.NotBwordArchive ->
+            getString(R.string.braille_reader_err_not_bword)
+        is BrailleFileDecoder.DecodedDocument.Failure.TooFewBrailleCells ->
+            getString(R.string.braille_reader_err_too_few, failure.cellCount)
+    }
+
+    /**
+     * 电子书容器提取失败的原因。和 bdo 的失败提示分开，用户听到的是
+     * 「不是 EPUB」「只有图片」这种能据此行动的话。
+     */
+internal fun BrailleReaderActivity.ebookFailureMessage(
+        failure: EbookTextExtractor.Result.Failure
+    ): String = when (failure) {
+        EbookTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        EbookTextExtractor.Result.Failure.NotEpub ->
+            getString(R.string.braille_reader_err_epub_invalid)
+        EbookTextExtractor.Result.Failure.NotWord ->
+            getString(R.string.braille_reader_err_word_invalid)
+        EbookTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+        EbookTextExtractor.Result.Failure.TooLarge ->
+            getString(R.string.braille_reader_err_too_large)
+    }
+
+    /**
+     * 老式办公文档（.doc / .odt / .rtf）提取失败的原因。
+     * 「读不出来」和「里面没字」是两种情况：前者要用户换文件或另存一份，
+     * 后者说明文件本身只有图片或空白。
+     */
+internal fun BrailleReaderActivity.legacyFailureMessage(
+        failure: LegacyTextExtractor.Result.Failure
+    ): String = when (failure) {
+        LegacyTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        LegacyTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+        LegacyTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_office_broken)
+    }
+
+    /**
+     * Kindle 电子书（.mobi / .azw3 / .prc）提取失败的原因。
+     * 压缩方式读不了与有 DRM 都不做兼容，直接让用户转 EPUB；损坏与「没正文」分开说。
+     */
+internal fun BrailleReaderActivity.mobiFailureMessage(
+        failure: MobiTextExtractor.Result.Failure
+    ): String = when (failure) {
+        MobiTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        MobiTextExtractor.Result.Failure.NotMobi ->
+            getString(R.string.braille_reader_err_mobi_invalid)
+        MobiTextExtractor.Result.Failure.Encrypted ->
+            getString(R.string.braille_reader_err_mobi_drm)
+        MobiTextExtractor.Result.Failure.CompressionUnsupported ->
+            getString(R.string.braille_reader_err_mobi_compression)
+        MobiTextExtractor.Result.Failure.Truncated ->
+            getString(R.string.braille_reader_err_mobi_truncated)
+        MobiTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
+     * UMD 提取失败的原因。漫画版与「加密/结构读不懂」要分开说：前者换格式就行，
+     * 后者得换来源。
+     */
+internal fun BrailleReaderActivity.umdFailureMessage(
+        failure: UmdTextExtractor.Result.Failure
+    ): String = when (failure) {
+        UmdTextExtractor.Result.Failure.NotUmd ->
+            getString(R.string.braille_reader_err_umd_invalid)
+        UmdTextExtractor.Result.Failure.Comic ->
+            getString(R.string.braille_reader_err_umd_comic)
+        UmdTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_umd_broken)
+        UmdTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
+     * 幻灯片提取失败的原因。纯图片幻灯片与「文件坏了」分开说：前者换资料，
+     * 后者换来源。
+     */
+    internal fun BrailleReaderActivity.slideFailureMessage(
+        failure: SlideTextExtractor.Result.Failure
+    ): String = when (failure) {
+        SlideTextExtractor.Result.Failure.EmptyFile ->
+            getString(R.string.braille_reader_err_empty)
+        SlideTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_ppt_broken)
+        SlideTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+    }
+
+    /**
+     * CHM 提取失败的原因：结构读不懂（老版本/加密/被截断）与「里面只有图」
+     * 分开说——后者换个文字版本的书就行。
+     */
+    internal fun BrailleReaderActivity.chmFailureMessage(
+        failure: ChmTextExtractor.Result.Failure
+    ): String = when (failure) {
+        ChmTextExtractor.Result.Failure.NotChm ->
+            getString(R.string.braille_reader_err_chm_invalid)
+        ChmTextExtractor.Result.Failure.Broken ->
+            getString(R.string.braille_reader_err_chm_broken)
+        ChmTextExtractor.Result.Failure.NoText ->
+            getString(R.string.braille_reader_err_no_text)
+        ChmTextExtractor.Result.Failure.TooLarge ->
+            getString(R.string.braille_reader_err_source_too_large, 9600)
+    }
+
+    /**
+     * PDF 提取失败的原因。扫描件与「文件坏了」要分开说：前者要用户换来源，
+     * 后者是文件问题，混成一句「打开失败」用户没法判断下一步。
+     */internal fun BrailleReaderActivity.pdfFailureMessage(
+        failure: PdfTextExtractor.Result.Failure
+    ): String = when (failure) {
+        PdfTextExtractor.Result.Failure.NotPdf ->
+            getString(R.string.braille_reader_err_pdf_invalid)
+        PdfTextExtractor.Result.Failure.Encrypted ->
+            getString(R.string.braille_reader_err_pdf_encrypted)
+        PdfTextExtractor.Result.Failure.NoTextLayer ->
+            getString(R.string.braille_reader_err_pdf_scanned)
+        PdfTextExtractor.Result.Failure.TooManyPages ->
+            getString(R.string.braille_reader_err_pdf_too_many_pages)
+    }
+
+    /**
+     * 设置盲文阅读流并完成收尾：记录最近打开、重建页表、刷新屏幕与点显器。
+     * 翻译模式翻译完成后也走这里，与非翻译路径完全一致。
+     */
+internal fun BrailleReaderActivity.setBrailleStream(
+        brailleText: String,
+        name: String?,
+        uri: Uri,
+        resetPosition: Boolean,
+        targetOffset: Int? = null,
+        isTranslated: Boolean = false,
+        cellSpans: List<CellSource>? = null,
+        notifyLoaded: Boolean = true,
+    ) {
+        val oldLength = mStream.length
+        mStream = BrailleFileDecoder.toReadingStream(brailleText)
+        mIsTranslated = isTranslated
+        mCellSpans = cellSpans
+        // 超大盲文文件（几十兆的 brf/bdo）也走紧凑流，String 版会直接吃掉几百兆。
+        // 必须等 mCellSpans 落位后再切：切档要连逐格源下标一起换。
+        compactStreamIfHuge()
+        // 换一本新内容：上一本的到头播报标记复位，别压住新书真正的文末播报。
+        mAnnouncedEnd = false
+        // 每进一次流记一条：同一本书若出现两条以上，说明真的重复解码/翻译了。
+        Log.d(BrailleReaderActivity.LOG_TAG, "stream set: len=${mStream.length} translated=$isTranslated " +
+            "reset=$resetPosition target=$targetOffset")
+        // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开
+        BookshelfActivity.recordRecent(this, uri.toString(),
+            name ?: uri.lastPathSegment ?: "file")
+        if (targetOffset != null) {
+            mOffset = targetOffset.coerceIn(0, maxOffset())
+        } else if (resetPosition) {
+            mOffset = 0
+        } else if (oldLength > 0) {
+            // 屏幕尺寸或点显器方数变化后按位置比例还原，保持阅读进度
+            mOffset = (mOffset * mStream.length / oldLength).coerceIn(0, maxOffset())
+        }
+        rebuildPageOffsets()
+        // 续读就是把 mOffset 落回上次停的那一方：点显器从这一方起推，屏上行滑块
+        // 也停在这一行。不再额外播报「已回到上次位置」，位置本身就在屏上。
+        showPage()
+        if (notifyLoaded) {
+            Toast.makeText(this, getString(R.string.braille_reader_loaded,
+                totalUnits()), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 拒绝明确不支持的格式，避免用户打开 Word/PDF 等得到一堆乱码却以为是 bug。
+     * 未列出的后缀（含无后缀）一律放行，按文本尝试解码。
+     */
+internal fun BrailleReaderActivity.checkSupportedFormat(name: String?) {
+        val ext = name?.substringAfterLast('.', "")?.lowercase() ?: return
+        if (ext in BrailleReaderActivity.UNSUPPORTED_EXT) {
+            throw IllegalStateException(
+                getString(R.string.braille_reader_unsupported_format, ext))
+        }
+    }
+
+    /** 取文件显示名（用于按后缀判断格式）；查询失败时回落到 URI 末段。 */
+internal fun BrailleReaderActivity.displayNameOf(uri: Uri): String? {
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    return cursor.getString(idx)
+                }
+            }
+        } catch (e: Exception) {
+            // 部分 provider 不支持查询，回落到 URI 末段
+        }
+        return uri.lastPathSegment
+    }
+
+internal fun BrailleReaderActivity.readAllBytes(uri: Uri): ByteArray {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+        throw IllegalStateException("cannot open $uri")
+    }
+
+    /** 翻译流的段落结构已固定，与屏幕尺寸无关：只需按新阅读单元重建页表。 */
+internal fun BrailleReaderActivity.reloadKeepingPosition() {
+        val uri = mFileUri ?: return
+        if (mIsTranslated) {
+            rebuildPageOffsets(keepPosition = true)
+            showPage()
+            return
+        }
+        try {
+            loadBytes(uri, resetPosition = false)
+        } catch (e: Exception) {
+            // 重读失败保留原有内容
+        }
+    }
+

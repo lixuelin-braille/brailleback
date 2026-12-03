@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+  <!-- Names of commands that are supported by BrailleBack and
+       in what order they are presented in the keyboard help -->
+  <string-array name="help_supportedCommands" translatable="false">
+    <item>CMD_NAV_PAN_RIGHT</item>
+    <item>CMD_NAV_PAN_LEFT</item>
+    <item>CMD_NAV_ITEM_NEXT</item>
+    <item>CMD_NAV_ITEM_PREVIOUS</item>
+    <item>CMD_NAV_LINE_NEXT</item>
+    <item>CMD_NAV_LINE_PREVIOUS</item>
+    <item>CMD_SCROLL_FORWARD</item>
+    <item>CMD_SCROLL_BACKWARD</item>
+    <item>CMD_NAV_TOP</item>
+    <item>CMD_NAV_BOTTOM</item>
+    <item>CMD_ROUTE</item>
+    <item>CMD_LONG_PRESS_ROUTE</item>
+    <item>CMD_ACTIVATE_CURRENT</item>
+    <item>CMD_LONG_PRESS_CURRENT</item>
+    <item>CMD_BRAILLE_KEY</item>
+    <item>CMD_GLOBAL_BACK</item>
+    <item>CMD_GLOBAL_HOME</item>
+    <item>CMD_GLOBAL_NOTIFICATIONS</item>
+    <item>CMD_GLOBAL_RECENTS</item>
+    <item>CMD_KEY_ENTER</item>
+    <item>CMD_KEY_DEL</item>
+    <item>CMD_KEY_FORWARD_DEL</item>
+    <item>CMD_SECTION_NEXT</item>
+    <item>CMD_SECTION_PREVIOUS</item>
+    <item>CMD_CONTROL_NEXT</item>
+    <item>CMD_CONTROL_PREVIOUS</item>
+    <item>CMD_LIST_NEXT</item>
+    <item>CMD_LIST_PREVIOUS</item>
+    <item>CMD_TOGGLE_INCREMENTAL_SEARCH</item>
+    <item>CMD_TOGGLE_BRAILLE_MENU</item>
+    <item>CMD_TOGGLE_BRAILLE_GRADE</item>
+    <item>CMD_HELP</item>
+  </string-array>
+
+  <!-- Command descriptions, shown on the help screen -->
+  <string-array name="help_commandDescriptions">
+    <item>Pan right</item>
+    <item>Pan left</item>
+    <item>Navigate to the next item</item>
+    <item>Navigate to the previous item</item>
+    <item>Navigate to the next line</item>
+    <item>Navigate to the previous line</item>
+    <item>Scroll forward</item>
+    <item>Scroll backward</item>
+    <item>Navigate to the top of the page</item>
+    <item>Navigate to the bottom of the page</item>
+    <item>Activate the item under the finger</item>
+    <item>Long press the item under the finger</item>
+    <item>Activate the current item</item>
+    <item>Long press the current item</item>
+    <item>Enter a braille character</item>
+    <item>Activate the back button</item>
+    <item>Activate the home button</item>
+    <item>Open the notifications window</item>
+    <item>Open the recent apps window</item>
+    <item>Activate the enter key when editing text</item>
+    <item>Delete backwards when editing text</item>
+    <item>Delete forwards when editing text</item>
+    <item>Navigate to next section in web content</item>
+    <item>Navigate to previous section in web content</item>
+    <item>Navigate to next link/control/form field in web content</item>
+    <item>Navigate to previous link/control/form field in web content</item>
+    <item>Navigate to next list in web content</item>
+    <item>Navigate to previous list in web content</item>
+    <item>Toggle search on screen mode</item>
+    <item>Toggle labeling menu</item>
+    <item>Toggle braille grade</item>
+    <item>Open the BrailleBack keyboard help</item>
+  </string-array>
+
+  <!-- The delimiters between individual keys in a key combination -->
+  <string name="help_keyBindingDelimiter">" + "</string>
+  <!-- Shown in the keyboard help screen.  Template for a key combination that needs to be pressed and held down for a moment (long press) -->
+  <string name="help_longPressTemplate">Long press <xliff:g id="key_list">%s</xliff:g></string>
+  <!-- Instructions displayed in the Key Bindings activity. Explains how to use key bindings with a Braille display. -->
+  <string name="key_bindings_instructions">Use navigation keys to move focus on the screen.\nUse the braille keys to enter text in an edit box.\nBelow is a full list of key commands supported by your device.</string>
+    <string name="key_bindings_no_physical_keys">This braille display has no physical keys. Use the routing keys, screen reader gestures, or the phone volume keys to operate.</string>
+  <!-- 按键试听：按一下键，屏上显示并读出声「这是哪个键、做什么」。 -->
+  <string name="key_probe_hint">Press any key on the braille display. This area shows and speaks which key it is and what it does. Keys do not run their action while you are here.</string>
+  <string name="key_probe_routing_key">Routing key</string>
+  <string name="key_probe_unknown">Unrecognised key: %1$s</string>
+  <string name="key_probe_spoken">%1$s, %2$s</string>
+  <string name="key_probe_spoken_unknown">Unrecognised key, %1$s</string>
+  <string name="key_probe_spoken_no_action">%1$s, no action assigned</string>
+  <string name="key_probe_raw_return_to_cursor">Return to cursor key</string>
+  <string name="key_probe_raw_cursor_tracking">Cursor tracking key</string>
+  <string name="key_probe_raw_attr_up">Previous highlighted line key</string>
+  <string name="key_probe_raw_attr_down">Next highlighted line key</string>
+<string name="key_probe_raw_help">Help key</string>
+<string name="key_probe_raw_home">Go to cursor key</string>
+<string name="key_probe_raw_back">Back to cursor key</string>
+  <string name="key_probe_raw_function_key">Function key %1$d</string>
+  <string name="key_probe_raw_unknown">Unlisted key (%1$s)</string>
+<string name="key_probe_braille_dots">Dots %1$s</string>
+<string name="key_probe_braille_dots_none">no dots</string>
+<string name="key_probe_dot_delimiter">, </string>
+
+  <!-- Customize display keys: press a key to assign it (TalkBack-style key learning) -->
+  <string name="custom_key_map_learn_entry">Press a key to assign</string>
+  <string name="custom_key_map_learn_title">Assign a key to %1$s</string>
+  <string name="custom_key_map_learn_hint">Press the key or key combination you want on the braille display.</string>
+  <string name="custom_key_map_learn_need_display">Connect a braille display first, then press a key to assign.</string>
+  <string name="custom_key_map_learn_not_physical">That was not a key on the braille display. Please press a physical key on the display.</string>
+  <string name="custom_key_map_learn_waiting">Waiting for a key</string>
+  <string name="custom_key_map_learn_captured">You pressed %1$s. It currently does: %2$s.</string>
+  <string name="custom_key_map_learn_unsupported">That key cannot be assigned. Routing keys, braille dots and unlisted keys have no stable command.</string>
+  <string name="custom_key_map_learn_not_remappable">That key is protected by the system. Try another key.</string>
+  <string name="custom_key_map_learn_not_remappable_spoken">%1$s, protected by the system, try another key</string>
+  <string name="custom_key_map_learn_no_default">no action</string>
+  <string name="custom_key_map_learn_saved">Saved: %1$s now performs %2$s. The old key %3$s is now set to no action.</string>
+  <string name="custom_key_map_learn_again">Press again</string>
+</resources>

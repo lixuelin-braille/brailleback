@@ -1,0 +1,831 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="service_description" msgid="3837907778560523486">"打开盲文提示后，用户的设备将会连接到已配对的蓝牙盲文显示屏，并以盲文形式呈现屏幕内容。盲文显示屏上的键可以用来导航屏幕、激活内容及输入文字。有关详情，请在连接后按显示屏上的空格键以及点 1、2、3（盲文中的字母 I）。"</string>
+    <string name="service_summary" msgid="8016336378969476112">"提供盲文输出"</string>
+    <string name="braille_ime_name" msgid="819430885692057322">"盲文硬件键盘"</string>
+    <string name="ime_label_separator">"："</string>
+    <string name="ime_setup_wizard_name" msgid="3001767325395835523">"盲文硬件键盘向导"</string>
+    <string name="ime_setup_need_enable_title" msgid="4607530771880167657">"启用盲文硬件键盘"</string>
+    <string name="ime_setup_need_enable_message" msgid="8737455883604029146">"要使用盲文硬件键盘，用户需要在输入法设置中启用盲文硬件键盘，然后将其设置为默认输入法。"</string>
+    <string name="ime_setup_skip" msgid="4399160517982183408">"跳过"</string>
+    <string name="ime_setup_need_enable_positive" msgid="7265430214257219110">"打开输入法设置"</string>
+    <string name="ime_setup_need_default_title" msgid="3966077707390872268">"设置默认输入法"</string>
+    <string name="ime_setup_need_default_message" msgid="1795926966023907502">"要使用盲文硬件键盘，用户需要将其设置为默认输入法。"</string>
+    <string name="ime_setup_need_default_positive" msgid="8994613547123179413">"打开输入法选择器"</string>
+    <string name="permlab_displayConnect" msgid="2251586694368462088">"连接到盲文显示屏"</string>
+    <string name="permdesc_displayConnect" msgid="3519598574125084994">"允许应用向盲文显示屏写入输出并从中读取键盘输入"</string>
+    <string name="type_emptygridview" msgid="4226780230155385397">"空网格"</string>
+    <string name="type_gridview" msgid="8453985146958342779">"网格"</string>
+    <string name="type_emptylistview" msgid="4497688410987085349">"空列表"</string>
+    <string name="type_listview" msgid="195039477703126884">"列表"</string>
+    <string name="type_emptyscrollview" msgid="8276432333933865406">"没有可滚动的内容"</string>
+    <string name="type_scrollview" msgid="800452819520995482">"可滚动的内容"</string>
+    <string name="type_edittext" msgid="4305739343129651595">"编辑框"</string>
+    <string name="type_image" msgid="3688576211222019626">"图片"</string>
+    <string name="type_button" msgid="3639574187835564558">"按钮"</string>
+    <string name="type_seekbar" msgid="979094491475615458">"搜索控件"</string>
+    <string name="type_quickcontact" msgid="5224329178093450337">"联系人"</string>
+    <string name="preferences_title" msgid="368535298674637475">"盲文提示偏好设置"</string>
+    <string name="permission_bluetooth_title">需要蓝牙权限</string>
+    <string name="permission_bluetooth_message">"要连接盲文点显器，brailleback盲文需要访问蓝牙。请在设置中授予权限。"</string>
+    <string name="pref_category_device_title" msgid="8644919099122845217">"设备与连接"</string>
+    <string name="pref_category_device_summary">"连接状态、连接方式与自动重连"</string>
+    <string name="pref_connection_status_title" msgid="8350285056432214602">"状态"</string>
+    <string name="pref_connection_protocol_title">"连接方式"</string>
+    <string name="pref_connection_protocol_auto_label">"自动"</string>
+    <string name="pref_connection_protocol_hid_label">"HID（新协议）"</string>
+    <string name="pref_connection_protocol_rfcomm_label">"蓝牙串口（旧协议）"</string>
+    <string name="pref_connection_protocol_bluetooth_label">"蓝牙"</string>
+    <string name="pref_connection_protocol_usb_label">"有线 USB"</string>
+    <string name="compose_settings_protocol_summary_auto">"自动：会先找 USB，找不到再找蓝牙"</string>
+    <string name="compose_settings_protocol_summary_bluetooth">"只走蓝牙，插着线也不改用 USB"</string>
+    <string name="compose_settings_protocol_summary_usb">"只走有线 USB，插线后要允许系统弹的 USB 授权"</string>
+    <string name="pref_key_bindings_title" msgid="1228004448435300774">"键盘帮助"</string>
+    <string name="pref_auto_connect_title">"自动连接盲文显示器"</string>
+    <string name="pref_auto_connect_summary">"启动、屏幕亮起、蓝牙开启或发现已配对点显器时自动连接；断线后短暂重试并等待设备回连"</string>
+    <string name="pref_setup_service_title">"启用盲文服务"</string>
+    <string name="pref_setup_service_summary">"服务未开启。点此打开系统无障碍设置启用；若提示“受限设置”，请点“更多”再点“允许受限设置”。"</string>
+    <string name="pref_setup_service_enabled">"服务已启用。"</string>
+    
+    
+    <!-- 屏幕盲文键盘（移植自 TalkBack brailleime）入口 -->
+    <string name="pref_braille_keyboard_title">"屏幕盲文键盘"</string>
+    <string name="pref_braille_keyboard_summary">用六点或八点在触摸屏上打字</string>
+    <string name="pref_braille_keyboard_need_service">请先开启盲文读屏服务</string>
+    
+    <string name="bookshelf_title">"书架"</string>
+    <string name="home_tab_reading_title">书籍阅读管理</string>
+    <string name="home_tab_settings_title">设置</string>
+    <string name="home_tab_toolbox_title">工具</string>
+    <string name="toolbox_title">工具箱</string>
+    <string name="toolbox_open_hint">进入</string>
+    <string name="toolbox_strip_summary">把图片分页送到盲文点显器上摸</string>
+    <string name="toolbox_math_summary">把数学公式转成盲文点位</string>
+    <string name="toolbox_export_summary">把图片做成可打印的触觉图（实验功能）</string>
+    <string name="home_tab_switched_announce">已切换到%1$s</string>
+
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    <string name="braille_reader_more">"更多"</string>
+    <string name="braille_reader_more_title">"更多"</string>
+    <string name="braille_reader_more_translate_desc">"重新翻译、停止翻译、清除本书缓存"</string>
+    <string name="braille_reader_more_font_desc">"当前 %1$d 号字"</string>
+    <string name="braille_reader_more_export_desc">"导出为 BRF、BRL 或文本"</string>
+    <string name="braille_reader_translate_menu">"翻译"</string>
+    <!-- 书内查找：只在明眼文字（TEXT 源）上出现，盲文文件没有原文可搜。 -->
+    <string name="braille_reader_find_menu">"查找"</string>
+    <string name="braille_reader_find_menu_desc">"在本书里查找一个词"</string>
+    <string name="braille_reader_find_title">"查找"</string>
+    <string name="braille_reader_find_hint">"要查找的词"</string>
+    <string name="braille_reader_find_empty">"请先输入要查找的词"</string>
+    <string name="braille_reader_find_results_title">"找到 %1$d 处"</string>
+    <string name="braille_reader_find_found_detail">"找到 %1$d 处，%2$s"</string>
+    <string name="braille_reader_find_not_found">"没有找到"</string>
+    <string name="braille_reader_find_truncated">"结果太多，只显示前 %1$d 处"</string>
+    <string name="braille_reader_find_hit">"第 %1$d 处，共 %2$d 处"</string>
+    <string name="braille_reader_find_hit_chapter">"第 %1$d 处，共 %2$d 处，%3$s"</string>
+    <string name="braille_reader_find_prev">"上一处"</string>
+    <string name="braille_reader_find_next">"下一处"</string>
+    <string name="braille_reader_find_first">"已经是第一处"</string>
+    <string name="braille_reader_find_last">"已经是最后一处"</string>
+    <string name="braille_reader_find_not_ready">"这一处还没翻译到，请稍后再试"</string>
+    <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
+    <string name="braille_reader_excerpt_menu">"摘录导出"</string>
+    <string name="braille_reader_excerpt_menu_desc">"把书签处的原文导出成一个文件"</string>
+    <string name="braille_reader_excerpt_empty">"还没有书签，先加一个再导出"</string>
+    <string name="braille_reader_excerpt_done">"已导出 %1$d 处摘录到 %2$s"</string>
+    <string name="braille_reader_excerpt_file_suffix">"摘录"</string>
+    <string name="braille_reader_excerpt_md_header">"# %1$s 摘录\n\n导出时间：%2$s\n\n共 %3$d 处摘录\n\n"</string>
+    <string name="braille_reader_excerpt_md_section">"## 摘录 %1$d · 第 %2$d 页\n\n%3$s\n\n"</string>
+    <string name="braille_reader_excerpt_md_unmapped">"## 摘录 %1$d · 第 %2$d 页\n\n（这段还没翻译到，未导出）\n\n"</string>
+    <string name="braille_reader_translate_menu_title">"翻译"</string>
+    <string name="braille_reader_translate_retry">"重新翻译"</string>
+    <string name="braille_reader_translate_retry_desc">"丢掉上次的结果，从头再翻一遍"</string>
+    <string name="braille_reader_translate_stop">"停止翻译"</string>
+    <string name="braille_reader_translate_stop_desc">"停在这里，已经翻好的部分照常读"</string>
+    <string name="braille_reader_translate_clear">"清除本书翻译缓存"</string>
+    <string name="braille_reader_translate_clear_desc">"删掉已存下的点位，下次打开重新翻"</string>
+    <string name="braille_reader_translate_stopped">"翻译已停止"</string>
+    <string name="braille_reader_translate_cache_cleared">"已清除本书翻译缓存"</string>
+    <string name="braille_reader_translate_no_text">"本书是盲文文件，无需翻译"</string>
+    <string name="braille_reader_translate_cached">"已用上次翻译结果"</string>    <string name="braille_reader_hint">"从书架选一本书开始阅读。ASCII 盲文会显示为 Unicode 盲文。"</string>
+    <string name="braille_reader_at_start">"已经是书的开头了。"</string>
+    <string name="braille_reader_at_end">"已经是书的末尾了。"</string>
+    <string name="braille_reader_translator_pending">"翻译服务启动中，先读原文"</string>
+    <string name="braille_reader_translator_unavailable">"翻译服务没启动，先按原文读"</string>
+    <string name="braille_reader_export_wait_translate">"正在翻译，翻完就自动打开导出。"</string>
+    <string name="braille_reader_export_need_translate">"导出需要盲文，但翻译服务还没就绪。现在按原文显示，等翻译可用后再导出。"</string>
+    <string name="braille_reader_open">"打开"</string>
+    <string name="braille_reader_prev">"上一页"</string>
+    <string name="braille_reader_next">"下一页"</string>
+    <string name="braille_reader_nav_hint">"长按翻页可逐行；双击滑块输页码"</string>
+    <string name="braille_reader_send">"发送点显"</string>
+    <string name="braille_reader_load_fail">"文件读取失败：%1$s"</string>
+    <string name="braille_reader_err_empty">"这个文件是空的"</string>
+    <string name="braille_reader_err_not_bword">"这个 .bdo/.bdoc 文件里找不到 Bword 记录"</string>
+    <string name="braille_reader_err_too_few">"这个 .bdo/.bdoc 文档只有 %1$d 方盲文，内容太少，读不了"</string>
+    <!-- EPUB/HTML/Markdown/Word 提取失败的三类原因：空的、不是有效容器、没有文字。 -->
+    <string name="braille_reader_err_epub_invalid">"不是有效的 EPUB 电子书（缺少 container.xml 或 OPF 清单）"</string>
+    <string name="braille_reader_err_word_invalid">"不是有效的 Word 文档（缺少 word/document.xml）"</string>
+    <string name="braille_reader_err_pdf_invalid">"这个 PDF 读不出来，可能已损坏或不是标准 PDF"</string>
+    <string name="braille_reader_err_pdf_encrypted">"这个 PDF 有密码，先去掉密码再导入"</string>
+    <string name="braille_reader_err_pdf_scanned">"这个 PDF 没有文字层（扫描件），取不出字"</string>
+    <string name="braille_reader_err_pdf_too_many_pages">"页数太多，超过了 3000 页上限"</string>
+    <string name="braille_reader_err_no_text">"文件里没有可读的文字（可能只有图片）"</string>
+    <string name="braille_reader_err_too_large">"文件体积过大，已停止解压（上限 128 MB）"</string>
+    <string name="braille_reader_translating">"开始翻译"</string>
+    <string name="braille_reader_translator_waiting">"正在启动盲文翻译服务…"</string>
+    <string name="braille_reader_translate_fail">"翻译失败，已显示原文；连接点显器可输出盲文"</string>
+    <string name="braille_reader_translate_partial">"已翻出前 %1$d 页，可以先读；剩下的在后台接着翻。"</string>
+    <string name="braille_reader_translate_done">"翻译结束"</string>
+    <string name="braille_reader_translate_partial_stop">"翻译在第 %1$d 段停下，已翻出的 %2$d 页可以先读。"</string>
+    <string name="braille_reader_restored">"已回到上次读到的第 %1$d 页，共 %2$d 页。"</string>
+    <string name="braille_reader_table_mismatch">"当前盲文表（%1$s）可能不支持本书的语言，翻译结果可能不正确；请在设置中选择中文盲文表"</string>
+    <string name="braille_reader_unsupported_format">"暂不支持 .%1$s 格式。可打开盲文文件（.bdo、.bdoc、.brf、.brl）、纯文本（.txt）、EPUB、HTML、Markdown 或 Word（.docx）"</string>
+    <string name="open_with_unnamed">"未命名"</string>
+    <string name="open_with_no_file">"没有收到要打开的文件，请回到文件管理器重新选择"</string>
+    <string name="open_with_failed">"无法把这个文件交给阅读器：%1$s"</string>
+    <string name="braille_reader_page">"第 %1$d / %2$d 页"</string>
+    <string name="braille_reader_page_cells">"第 %1$d / %2$d 页 · %3$d 方"</string>
+    <string name="braille_reader_loaded">"已加载，共 %1$d 页"</string>
+    <string name="braille_reader_toc">"目录"</string>
+    <string name="braille_reader_bookmark">"书签"</string>
+    <string name="braille_reader_goto">"跳页"</string>
+    <string name="braille_reader_no_content">"请先打开文件"</string>
+    <string name="braille_reader_first_page">"已经是第一页"</string>
+    <string name="braille_reader_last_page">"已经是最后一页"</string>
+    <string name="braille_reader_prev_page">"上一页"</string>
+    <string name="braille_reader_next_page">"下一页"</string>
+    <string name="braille_reader_toc_title">"目录"</string>
+    <string name="braille_reader_toc_group_item">"%1$s，共 %2$d 章"</string>
+    <string name="braille_reader_toc_back_to_volumes">"返回卷目录"</string>
+    <string name="braille_reader_toc_head">"开头"</string>
+    <string name="braille_reader_toc_item">"第%1$d-%2$d页"</string>
+    <string name="braille_reader_toc_item_preview">"第%1$d-%2$d页  %3$s"</string>
+    <string name="braille_reader_bookmarks_title">"书签"</string>
+    <string name="braille_reader_bm_item">"第%1$d页  %2$s"</string>
+    <string name="braille_reader_bm_added">"已添加书签：第 %1$d 页"</string>
+    <string name="braille_reader_bm_exists">"第 %1$d 页已在书签中"</string>
+    <string name="braille_reader_bm_empty">"还没有书签"</string>
+    <string name="braille_reader_bm_cleared">"已清除全部书签"</string>
+    <string name="braille_reader_bm_clear_all">"清除全部"</string>
+    <string name="braille_reader_bm_delete">"删除"</string>
+    <string name="braille_reader_bm_deleted">"书签已删除"</string>
+    <string name="braille_reader_goto_title">"跳到指定页"</string>
+    <string name="braille_reader_goto_hint">"1 - %1$d"</string>
+    <string name="braille_reader_page_only">"第 %1$d / %2$d 页"</string>
+    <string name="braille_reader_page_line">"第 %1$d 行 / 共 %2$d 行"</string>
+    <string name="braille_reader_page_line_title">"跳到本页指定行"</string>
+    <string name="braille_reader_page_line_action">"输入行号"</string>
+    <string name="braille_reader_page_line_hint">"1 - %1$d"</string>
+    <!-- 页码滑块：照系统桌面底部翻页提示的读法「第 1 页 共 7 页 滑块」 -->
+    <string name="braille_reader_page_scrubber">"第 %1$d 页 共 %2$d 页"</string>
+    <string name="braille_reader_page_scrubber_action">"输入页码"</string>
+    <string name="braille_reader_page_percent">"%1$d%%"</string>
+    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
+    <string name="bookshelf_progress_done">"已读完"</string>
+    <string name="bookshelf_item_desc_progress">%1$s，%2$s，上次打开 %3$s，%4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
+    <string name="braille_reader_font_size">"字号"</string>
+    <string name="braille_reader_font_size_title">"选择字号"</string>
+    <string name="braille_reader_font_size_item">"%1$d sp"</string>
+    <string name="braille_reader_source_position">"第 %1$d 段 / 共 %2$d 段"</string>
+    <string name="braille_reader_export">"导出为盲文"</string>
+    <string name="braille_reader_export_title">"选择导出格式"</string>
+    <string name="braille_reader_export_hint">"想刻印，或把书装进点显器，先选 BRF"</string>
+    <string name="braille_reader_export_fmt_brf">"BRF（ASCII 盲文）"</string>
+    <string name="braille_reader_export_fmt_brf_desc">"刻印机、能直接打开 BRF 的点显器和记事本设备用这个。按下面选的版面折行；7 点、8 点会被丢掉。"</string>
+    <string name="braille_reader_export_fmt_brl">"BRL（Unicode 盲文）"</string>
+    <string name="braille_reader_export_fmt_brl_desc">"真正的盲文字符，给认 Unicode 盲文的点显器和编辑器用。保留 7 点、8 点；不插分页符。"</string>
+    <string name="braille_reader_export_fmt_utf">"文本（Unicode 盲文）"</string>
+    <string name="braille_reader_export_fmt_utf_desc">"Unicode 盲文纯文本，一段一行，不折行。适合在手机、电脑上直接读或改，不适合刻印排版。"</string>
+    <string name="braille_reader_export_preparing">"正在导出，请稍候…"</string>
+    <string name="braille_reader_export_done">"已导出：%1$s"</string>
+    <string name="braille_reader_export_fail">"导出失败：无法写入所选位置，换一个文件夹再试"</string>
+    <string name="braille_reader_export_cancelled">"已取消导出"</string>
+    <string name="braille_reader_export_empty">"当前没有可导出的内容"</string>
+    <string name="braille_reader_export_warn_unmappable">"无法映射的点位：%1$d"</string>
+    <string name="braille_reader_export_warn_dropped">"明眼字符已丢弃：%1$d"</string>
+    <string name="braille_reader_export_warn_eightdot">"跳过 %1$d 个含 7/8 点的格子"</string>
+    <string name="braille_reader_audit_title">"导出体检"</string>
+    <string name="braille_reader_audit_close">"知道了"</string>
+    <string name="braille_reader_audit_summary">"体检发现 %1$d 类问题，共 %2$d 条"</string>
+    <string name="braille_reader_audit_item">"第 %1$d 条，共 %2$d 条，第 %3$d 页第 %4$d 行，%5$s"</string>
+    <string name="braille_reader_audit_item_line">"第 %1$d 条，共 %2$d 条，第 %3$d 行，%4$s"</string>
+    <string name="braille_reader_audit_item_noline">"第 %1$d 条，共 %2$d 条，%3$s"</string>
+    <string name="braille_reader_audit_omitted">"其余 %1$d 条已省略"</string>
+    <string name="braille_reader_audit_skipped">"这次体检没做完，没法确认有没有排版问题"</string>
+    <string name="braille_reader_export_geometry_title">"选择版面（每行方数 × 每页数行）"</string>
+    <string name="braille_reader_export_geometry_follow">"按点显器：%1$d 方 × %2$d 行（跟随设备）"</string>
+    <string name="braille_reader_export_geometry_hint_connected">"已连接点显器，设备上报 %1$d 方，可以按它排版"</string>
+    <string name="braille_reader_export_geometry_hint_offline">"未连接点显器，只能选固定版面；连上点显器就能按设备方数排版"</string>
+    <string name="braille_reader_export_wrap_word">"折行方式：按词断（当前），点按改为按方数硬切"</string>
+    <string name="braille_reader_export_wrap_cell">"折行方式：按方数硬切（当前），点按改为按词断"</string>
+    <string name="braille_reader_export_wrap_word_announce">"已改成按词断：行尾停在词与词之间的空方，词不会被劈开"</string>
+    <string name="braille_reader_export_wrap_cell_announce">"已改成按方数硬切：每行填满，行尾可能劈开词或音节"</string>
+    <string name="braille_reader_export_geometry_item">"%1$d 方 × %2$d 行"</string>
+    <string name="braille_reader_export_geometry_custom">"自定义…"</string>
+    <string name="braille_reader_export_geometry_preview">"每行 %1$d 方、每页 %2$d 行、共 %3$d 页"</string>
+    <string name="braille_reader_export_custom_columns">"每行方数（20–40）"</string>
+    <string name="braille_reader_export_custom_lines">"每页数行（20–28）"</string>
+    <string name="pref_chinese_segmentation_title">"中文分词"</string>
+    <string name="pref_chinese_segmentation_summary">"翻译前将中文文本按词拆分（推荐）"</string>
+    <string name="pref_category_braille_title" msgid="2900211401917503360">"盲文显示"</string>
+    <string name="pref_category_braille_summary">"盲文表、换行、光标点位与中文分词"</string>
+    <string name="pref_category_braille_type_title">"盲文类型"</string>
+    <string name="pref_category_volume_title">"音量键"</string>
+    <string name="pref_category_behavior_title">"显示行为"</string>
+    <string name="pref_braille_type_title" msgid="830832481671746224">"盲文类型"</string>
+    <string name="pref_six_dot_braille_table_title" msgid="4612604998154279310">"书面盲文表格"</string>
+    <string name="pref_eight_dot_braille_table_title" msgid="1960546664278216814">"计算机盲文表格"</string>
+    <string name="pref_braille_word_wrap_title" msgid="6481878403472323874">"启用文字换行功能"</string>
+    <string name="pref_braille_table_title">"盲文表"</string>
+    <string name="table_name_eight_dot">"%1$s（八点）"</string>
+    <string name="pref_cursor_dots_title">"显示光标点"</string>
+    <string name="pref_cursor_dots_summary_on">"已开启。光标和焦点所在的那一格会加上第 7、8 点，编辑时闪烁。"</string>
+    <string name="pref_cursor_dots_summary_off">"已关闭。盲文格上不会多出额外点位，也不会闪烁。"</string>
+    <string name="pref_braille_contracted_mode_title">缩写模式</string>
+    <string name="pref_motion_mode_title">运动模式</string>
+    <string name="pref_quiet_navigation_title">仅盲文移动（不朗读）</string>
+    <string name="pref_quiet_navigation_summary_on">移动盲文时只更新点显器，不同步读屏焦点，读屏不会朗读</string>
+    <string name="pref_quiet_navigation_summary_off">移动盲文时同步读屏焦点，读屏会朗读</string>
+    <string name="pref_pause_behavior_title">暂停行为</string>
+    <string name="pref_pause_behavior_clear_label">清空点显</string>
+    <string name="pref_pause_behavior_keep_label">保留内容</string>
+    <string name="pref_idle_clear_title">闲置时清空点显</string>
+    <string name="pref_idle_clear_off_label">关闭</string>
+    <string name="pref_idle_clear_1min_label">1分钟</string>
+    <string name="pref_idle_clear_3min_label">3分钟</string>
+    <string name="pref_idle_clear_5min_label">5分钟</string>
+
+    <string name="pref_motion_mode_summary_on">已开启。快速滑动时合并点显刷新，停下来才刷新。本模式默认关闭，需要时再手动开启。</string>
+    <string name="pref_motion_mode_summary_off">已关闭。每次更新立即刷新点显。这是默认状态。</string>
+
+    <string name="pref_volume_gestures_enabled_title">音量键手势</string>
+    <string name="pref_volume_gestures_enabled_summary_on">已开启。慢一点的普通按压在松手约 0.3 秒后调一格音量；长按和快速双击只执行下方设定的动作，不会改变音量。设为「关闭」的槽位仍按普通按压调音量。</string>
+    <string name="pref_volume_gestures_enabled_summary_off">已关闭。音量键完全交还系统，可长按连续调音量，不执行任何自定义动作。</string>
+    <string name="pref_volume_long_press_up_title">长按音量上键</string>
+    <string name="pref_volume_long_press_down_title">长按音量下键</string>
+    <string name="pref_volume_double_press_title">快速双击音量键（同一键）</string>
+    <string name="pref_volume_action_none_label">关闭</string>
+    <string name="pref_volume_action_pause_label">暂停/继续点显</string>
+    <string name="pref_volume_action_grade_label">切换缩写模式</string>
+    <string name="pref_volume_action_bluetooth_label">切换盲文显示器蓝牙连接</string>
+    <string name="pref_sound_category_title">音效反馈</string>
+    <string name="pref_sound_category_summary">音效开关与音量</string>
+
+
+    <string name="pref_braille_contracted_mode_summary_on">使用缩写（二级）盲文</string>
+    <string name="pref_braille_contracted_mode_summary_off">使用正常（一级）盲文</string>
+    <string name="connstate_not_connected" msgid="3876972842771373901">"未连接"</string>
+    <string name="connstate_connected" msgid="7552950461156525524">"已连接"</string>
+    <string name="connstate_error" msgid="8717968034812924474">"不可用"</string>
+    <string name="pref_braille_type_six_dot_label" msgid="1083263483756364123">"书面盲文"</string>
+    <string name="pref_braille_type_eight_dot_label" msgid="5837018272969076058">"计算机盲文"</string>
+    <string name="pref_braille_table_default_label" msgid="1462752739972207613">"自动（<xliff:g id="TABLE_NAME">%1$s</xliff:g>）"</string>
+    <string name="pref_braille_table_default_none_label" msgid="1448225003385606644">"自动（无）"</string>
+    <string name="pref_category_miscellaneous_title" msgid="1296461419739225100">"其他"</string>
+    <string name="pref_category_miscellaneous_summary">"高级选项与许可证"</string>
+    <string name="pref_category_developer_title" msgid="7276576143816692867">"开发者选项"</string>
+    <string name="pref_category_developer_summary">"日志级别、日志导出与屏幕叠加层"</string>
+    <string name="pref_category_braille_overlay_title" msgid="1947056854402684698">"屏幕叠加层"</string>
+    <string name="pref_braille_overlay_title" msgid="1490370457319373830">"在屏幕上显示盲文输出"</string>
+    <string name="pref_braille_overlay_tutorial_title" msgid="6443284526953091708">"打开教程"</string>
+    <string name="pref_os_license_title" msgid="1569318864930820110">"开放源代码许可"</string>
+    <string name="pref_log_level_label" msgid="3161296593165404029">"日志输出级别"</string>
+    <string name="pref_view_log_title">"查看调试日志"</string>
+    <string name="pref_view_log_summary">"显示日志文件，可分享或复制以反馈问题"</string>
+    <string name="pref_share_log_title">"分享日志"</string>
+    <string name="pref_share_log_summary">"直接把当前日志发送到其他应用"</string>
+    <string name="pref_copy_log_title">"复制日志"</string>
+    <string name="pref_copy_log_summary">"把当前日志复制到剪贴板"</string>
+    <string name="pref_clear_log_title">"清除调试日志"</string>
+    <string name="pref_clear_log_summary">"删除已保存的全部日志文件"</string>
+    <string name="debug_log_view_title">"调试日志"</string>
+    <string name="debug_log_empty">"暂无日志记录"</string>
+    <string name="debug_log_share">"分享"</string>
+    <string name="debug_log_copy">"复制日志"</string>
+    <string name="debug_log_copied">"日志已复制到剪贴板"</string>
+    <string name="debug_log_copy_fail">"复制日志失败"</string>
+    <string name="debug_log_copy_truncated">"已复制最近 %1$d 行；仅包含最近 256 KB 日志，完整历史已省略"</string>
+    <string name="debug_log_share_truncated">"仅分享最近 256 KB 日志，完整历史已省略"</string>
+    <string name="debug_log_clear_confirm">"确定清除全部调试日志？"</string>
+    <string name="debug_log_cleared">"调试日志已清除"</string>
+    <string name="debug_log_share_fail">"没有可用的应用分享日志"</string>
+    <string name="debug_log_share_no_receiver">"没有可用的应用分享日志"</string>
+    <string name="debug_log_share_uri_denied">"接收方拒绝访问日志文件（权限问题）"</string>
+    <string name="debug_log_share_bad_argument">"分享参数无效"</string>
+    <string name="debug_log_share_write_failed">"临时日志文件写入失败"</string>
+    <string name="debug_log_share_unknown">"分享失败"</string>
+    <string name="debug_log_share_fallback">"分享失败（%1$s），已复制最近 %2$d 行到剪贴板，请粘贴到聊天里发送"</string>
+    <string name="debug_log_export_ok">"成功"</string>
+    <string name="debug_log_export_status">"上次导出：%1$s"</string>
+    <string name="key_bindings_title" msgid="7481545872884477026">"盲文提示键盘帮助"</string>
+    <string name="display_connected" msgid="2008600513914815101">"BrlBack 已打开"</string>
+    <string name="shutting_down" msgid="1303701310644298807">"BrlBack 已关闭"</string>
+    <string name="braille_keyboard_active" msgid="7094321134174837395">"盲文提示键盘已启用"</string>
+    <string name="tap_to_switch_ime" msgid="8521400813452643324">"点按切换到默认键盘"</string>
+    <string name="table_name_grade" msgid="6813487904718787264">"<xliff:g id="LOCALE_NAME">%1$s</xliff:g> - <xliff:g id="GRADE_NUMBER">%2$d</xliff:g> 级"</string>
+    <string name="table_name_variant" msgid="1753521407107091535">"<xliff:g id="LOCALE_NAME">%1$s</xliff:g>（<xliff:g id="VARIANT">%2$s</xliff:g>）"</string>
+    <string name="table_name_variant_grade" msgid="6026910493807098640">"<xliff:g id="LOCALE_NAME">%1$s</xliff:g>（<xliff:g id="VARIANT">%2$s</xliff:g>）- <xliff:g id="GRADE_NUMBER">%3$d</xliff:g> 级"</string>
+    <string name="overlay_pan_left_button" msgid="3970960598254323366">"向左平移"</string>
+    <string name="overlay_pan_right_button" msgid="6982590158653468102">"向右平移"</string>
+    <string name="overlay_tutorial_title" msgid="323686269924134028">"叠加层教程"</string>
+    <string name="overlay_tutorial_finish_button" msgid="8190984135613253372">"完成"</string>
+    <string name="overlay_tutorial_introduction" msgid="732693451088628629">"盲文叠加层能模拟可刷新的盲文显示屏，并可将盲文单元格以及相应的文本显示在硬件显示屏上。我们建议您先启用 TalkBack 和触摸浏览模式，然后再继续使用该功能。"</string>
+    <string name="overlay_tutorial_accessibility_settings_button" msgid="7614097829221431291">"无障碍设置"</string>
+    <string name="overlay_tutorial_pan" msgid="6845897761664313491">"您可以通过按文本旁边的某个平移按钮，平移盲文显示屏。"</string>
+    <string name="overlay_tutorial_routing_keys" msgid="4226607385598426316">"显示屏上可能会一次显示多个元素。您可以通过点按文本中的某个盲文单元格，点击其中一个元素。此操作相当于按盲文显示屏上的某个路选键。"</string>
+    <string name="overlay_tutorial_moving" msgid="6583235883700027279">"如果叠加层覆盖了屏幕上的其他元素，那么您可以将其移开。长按叠加层，然后拖动。当您松开手指时，该叠加层将对准屏幕顶部或底部。"</string>
+    <string name="overlay_tutorial_dialog_title" msgid="4114032130535945266">"显示叠加层教程"</string>
+    <string name="overlay_tutorial_dialog_message" msgid="8623281534692086379">"我们建议您在使用屏幕叠加层功能之前先查看相关教程。"</string>
+    <string name="search_result_prefix" msgid="404457595813397708">"搜到："</string>
+    <string name="search_dialog_label" msgid="1816668691365362442">"搜索：<xliff:g id="SEARCH_QUERY">%1$s</xliff:g>"</string>
+    <string name="search_tutorial_title" msgid="1035979397405903476">"“在屏幕上搜索”教程"</string>
+    <string name="search_tutorial_instructions_general" msgid="6818519646574055310">"在屏幕上搜索可让您通过输入部分文字说明，快速跳转至屏幕上相应的内容。在您输入文字说明时，焦点会自动移至下一个匹配的内容。"</string>
+    <string name="search_tutorial_instructions_specific" msgid="6238171239009571192">"使用 <xliff:g id="NEXT_KEY_COMMAND">%1$s</xliff:g> 可移至下一个结果，使用 <xliff:g id="PREVIOUS_KEY_COMMAND">%2$s</xliff:g> 可移至上一个结果。按 <xliff:g id="ENTER_KEY_COMMAND">%3$s</xliff:g> 可退出搜索模式并使焦点保留在搜索结果上。按 <xliff:g id="TOGGLE_SEARCH_KEY_COMMAND">%4$s</xliff:g> 可返回到上一个焦点内容。"</string>
+    <string name="search_tutorial_checkbox" msgid="3804049570909695877">"不再显示此教程"</string>
+    <string name="search_tutorial_close_button" msgid="6374344909522290237">"继续"</string>
+    <string name="menu_item_label_add" msgid="7171209255969707579">"添加自定义标签"</string>
+    <string name="menu_item_label_edit" msgid="3009644363444552176">"修改自定义标签"</string>
+    <string name="menu_item_label_remove" msgid="6836749636921226607">"删除自定义标签"</string>
+    <string name="menu_item_update_talkback" msgid="5549071241261625208">"不支持自定义标签，请更新话语 TalkBack"</string>
+
+    <string name="bookshelf_empty">书架为空，点「导入」添加盲文书</string>
+
+    <string name="bookshelf_import">导入</string>
+
+    <string name="bookshelf_open">打开</string>
+
+    <string name="bookshelf_rename">重命名</string>
+
+    <string name="bookshelf_delete">删除</string>
+
+    <string name="bookshelf_clear">清空书架</string>
+
+    <string name="bookshelf_cleared">已清空书架</string>
+
+    <string name="bookshelf_deleted">已从书架移除</string>
+
+    <string name="bookshelf_delete_confirm">确定从书架删除《%1$s》吗？</string>
+
+    <string name="bookshelf_clear_confirm">确定清空书架全部 %1$d 本书吗？此操作不可恢复。</string>
+
+    <string name="bookshelf_type_brf">BRF 盲文文件</string>
+
+    <string name="bookshelf_type_bdo">BDO 盲文文件</string>
+
+    <string name="bookshelf_type_txt">文本文档</string>
+    <string name="bookshelf_type_epub">EPUB 电子书</string>
+    <string name="bookshelf_type_html">网页文档</string>
+    <string name="bookshelf_type_md">Markdown 文档</string>
+    <string name="bookshelf_type_pdf">"PDF 文档"</string>
+    <string name="bookshelf_type_docx">Word 文档</string>
+
+    <string name="bookshelf_type_unknown">文件</string>
+
+    <string name="bookshelf_item_desc">%1$s，%2$s，上次打开 %3$s</string>
+
+    <string name="bookshelf_item_desc_no_time">%1$s，%2$s</string>
+
+    <string name="pref_braille_reader_title">盲文阅读器</string>
+    <string name="pref_sound_enabled_summary_off">已关闭音效反馈</string>
+    <string name="pref_sound_enabled_summary_on">已开启音效反馈</string>
+    <string name="pref_sound_enabled_title">启用音效</string>
+    <string name="pref_sound_volume_summary">50</string>
+    <string name="pref_sound_volume_title">音效音量</string>
+    <string name="sound_editor_volume">音效音量：%1$d</string>
+    <string name="sound_name_actionable_focus">可点击焦点</string>
+    <string name="sound_name_add_success">追加复制</string>
+    <string name="sound_name_chime_down">结束使用系统手势</string>
+    <string name="sound_name_chime_up">暂时使用系统手势</string>
+    <string name="sound_name_complete">执行失败</string>
+    <string name="sound_name_copy_success">复制</string>
+    <string name="sound_name_custom_actions">操作</string>
+    <string name="sound_name_ding_focus">叮-聚焦</string>
+    <string name="sound_name_double_click">双击</string>
+    <string name="sound_name_emoji">Emoji表情</string>
+    <string name="sound_name_focus">不可点击焦点</string>
+    <string name="sound_name_gesture_begin">手势开始</string>
+    <string name="sound_name_gesture_end">手势完成</string>
+    <string name="sound_name_hyperlink">文本链接</string>
+    <string name="sound_name_image_caption">图标识别</string>
+    <string name="sound_name_key">键盘</string>
+    <string name="sound_name_loading">识别中</string>
+    <string name="sound_name_long_clicked">长按</string>
+    <string name="sound_name_recognize_complete">识别完成</string>
+    <string name="sound_name_screen_lock">锁屏</string>
+    <string name="sound_name_screenshot">截屏</string>
+    <string name="sound_name_scroll_tone">滚动</string>
+    <string name="sound_name_silence">静音</string>
+    <string name="sound_name_tick">点击</string>
+    <string name="sound_name_toast">气泡通知</string>
+    <string name="sound_name_view_entered">无焦点框</string>
+    <string name="sound_name_window_navigation">窗口导航</string>
+    <string name="sound_name_window_state">窗口改变</string>
+    <string name="sound_scheme_apple">苹果</string>
+    <string name="sound_scheme_default">天坦默认</string>
+    <string name="sound_scheme_tatans">天坦</string>
+
+    <!-- 盲文显示器按键自定义：设置入口与编辑页 -->
+    <string name="pref_custom_key_map_title">自定义按键</string>
+    <string name="pref_custom_key_map_summary">把点显器上的按键改成其它动作</string>
+    <string name="custom_key_map_title">自定义按键</string>
+    <string name="custom_key_map_instructions">选择一个按键，再指定它要执行的动作，修改后立即生效。光标路由键、盲文点位键，以及返回、主屏幕等系统键不允许被改掉；但可以把其它按键改成返回等系统动作。嫌某个键难按时，可以把它设为「无动作」——按了不再有任何反应。</string>
+    <string name="custom_key_map_instructions_title">使用说明</string>
+    <string name="custom_key_map_category_title">可自定义的按键</string>
+    <string name="custom_key_map_default_action">保持默认（不修改）</string>
+    <string name="custom_key_map_dialog_title">为「%1$s」选择动作</string>
+    <string name="custom_key_map_current_summary">当前：%1$s；默认：%2$s</string>
+    <string name="custom_key_map_device_key">实际按键：%1$s</string>
+    <string name="custom_key_map_no_device">连接点显器后，这里会显示每个动作对应的实际按键名。</string>
+    <string name="custom_key_map_conflict">提示：有 %1$d 组按键被设为同一动作。</string>
+    <string name="custom_key_map_saved">已保存：%1$s 现在执行「%2$s」</string>
+    <string name="custom_key_map_reset_title">恢复全部默认</string>
+    <string name="custom_key_map_reset_summary">清除所有自定义按键映射</string>
+    <string name="custom_key_map_reset_confirm_title">恢复全部默认？</string>
+    <string name="custom_key_map_reset_confirm_message">所有自定义按键都会恢复为出厂动作，此操作不可撤销。</string>
+    <string name="custom_key_map_reset_done">已恢复全部默认按键</string>
+
+    <!-- 设置页重规划：主屏分组与平级子屏（两层导航） -->
+    <string name="pref_category_start_title">开始使用</string>
+    <string name="pref_category_settings_title">设置分类</string>
+    <string name="pref_category_features_title">功能与内容</string>
+    <string name="pref_category_keys_title">按键与手势</string>
+    <string name="pref_category_keys_summary">点显器按键说明、自定义映射与音量键快捷操作</string>
+    <string name="pref_category_sound_behavior_title">声音与行为</string>
+    <string name="pref_category_sound_behavior_summary">音效反馈、暂停与闲置清除、运动模式</string>
+    <string name="pref_category_display_keys_title">点显器按键</string>
+    <string name="pref_category_log_title">日志</string>
+    <string name="pref_connection_status_summary">正在读取连接状态</string>
+    <string name="pref_key_bindings_summary">查看点显器各按键的默认操作，需先连接设备</string>
+    <string name="pref_braille_word_wrap_summary_on">按词换行，长单词不会被拆开</string>
+    <string name="pref_braille_word_wrap_summary_off">按点显器宽度直接换行</string>
+    <string name="pref_os_license_summary">查看开放源代码许可声明</string>
+    <string name="pref_braille_overlay_summary">在屏幕上叠加显示盲文内容</string>
+    <string name="pref_braille_overlay_tutorial_summary">了解屏幕叠加层的使用方法</string>
+
+    <!-- Jetpack Compose 迁移试点屏（设备与连接）及可复用组件底座 -->
+    <string name="compose_settings_back">返回</string>
+    <string name="compose_settings_section_connection">连接</string>
+    <string name="compose_settings_refresh">双击刷新连接状态</string>
+    <string name="compose_settings_choose">双击选择</string>
+    <string name="compose_settings_protocol_dialog_title">选择连接方式</string>
+    <string name="compose_settings_cancel">取消</string>
+    <string name="compose_settings_on">已开启</string>
+    <string name="compose_settings_off">已关闭</string>
+    <string name="compose_settings_selected">已选中</string>
+    <string name="compose_settings_unselected">未选中</string>
+
+    <!-- 设备发现与配对：未配对状态写进朗读文本，不只靠图标或颜色区分。 -->
+    <string name="compose_settings_discover_title">查找点显器</string>
+    <string name="compose_settings_discover_hint">双击扫描附近未配对的点显器</string>
+    <string name="compose_settings_discover_searching">正在查找附近的点显器……</string>
+    <string name="compose_settings_discover_denied">缺少蓝牙扫描权限，请在系统蓝牙设置中配对设备</string>
+    <string name="compose_settings_device_bonded">已配对，点显器</string>
+    <string name="compose_settings_device_unpaired">未配对，点显器</string>
+    <string name="compose_settings_device_bonding">正在配对，点显器</string>
+    <string name="compose_settings_device_failed">配对失败，可重试</string>
+    <string name="compose_settings_device_timeout">配对超时，可重试</string>
+    <string name="compose_settings_device_unknown">未命名设备</string>
+    <string name="compose_settings_device_connect">双击连接</string>
+    <string name="compose_settings_device_pair">双击配对</string>
+    <string name="compose_settings_device_retry">双击重试配对</string>
+    <string name="compose_settings_disconnect_title">断开连接</string>
+    <string name="compose_settings_disconnect_hint">双击断开当前点显器</string>
+    <string name="compose_settings_disconnect_idle">当前没有连接的点显器</string>
+    <string name="compose_settings_disconnect_done">已断开。自动重连已暂停，双击设备列表里的设备可重新连接</string>
+    <string name="compose_settings_transport_title">连接方式</string>
+    <string name="compose_settings_transport_auto">自动（推荐）</string>
+    <string name="compose_settings_transport_hid">标准 HID（蓝牙低功耗）</string>
+    <string name="compose_settings_transport_hid_usb">标准 HID（USB 有线）</string>
+    <string name="compose_settings_transport_usb_serial">USB 有线串口</string>
+    <string name="compose_settings_transport_hid_classic">经典蓝牙 HID</string>
+    <string name="compose_settings_transport_serial">经典串口（SPP）</string>
+    <string name="compose_settings_transport_summary_hid">只用标准 HID，不回落串口；链路由系统盲文控制器负责</string>
+    <string name="compose_settings_transport_summary_hid_usb">只走 USB 有线 HID，不试蓝牙；需要插线，并在系统弹窗里允许 USB 授权</string>
+    <string name="compose_settings_transport_summary_usb_serial">只走 USB 线加经典串口驱动；需要插线，并在系统弹窗里允许 USB 授权</string>
+    <string name="compose_settings_transport_summary_hid_classic">经典蓝牙 HID 由系统输入系统接管，本 App 写不进点显器、只能收到按键；需要双向使用请改选经典串口</string>
+    <string name="compose_settings_transport_summary_serial">只用经典串口；按键由 brltty 驱动解析</string>
+
+    <!-- 第二批：按键与手势子屏。
+         开关状态由 stateDescription 播报，这两条摘要刻意不含「已开启。/已关闭。」前缀，
+         避免读屏把同一个状态念两遍。 -->
+    <string name="compose_settings_open_hint">双击打开</string>
+    <string name="compose_settings_gestures_summary_on">慢一点的普通按压在松手约 0.3 秒后调一格音量；长按和快速双击只执行下方设定的动作，不会改变音量。设为「关闭」的槽位仍按普通按压调音量。</string>
+    <string name="compose_settings_gestures_summary_off">音量键完全交还系统，可长按连续调音量，不执行任何自定义动作。</string>
+
+    <!-- 第三批：盲文显示子屏 + 按语言两级全屏的多选方案列表（复刻谷歌 AddLanguageActivity / LocaleLanguageActivity） -->
+    <string name="compose_table_picker_title">按语言管理盲文方案</string>
+    <string name="compose_table_group_auto">自动选择</string>
+    <string name="compose_table_group_generic">（通用）</string>
+    <string name="compose_table_group_special">特殊用途表</string>
+    <string name="compose_table_group_legacy">古代与语族表</string>
+    <string name="compose_table_locale_pattern">%1$s（%2$s）</string>
+    <string name="compose_code_language_summary">共 %1$d 个方案，已启用 %2$d 个%3$s</string>
+    <string name="compose_table_language_current">，当前方案在此语言</string>
+    <string name="compose_table_language_open_hint">双击打开 %1$s 的盲文方案</string>
+    <string name="compose_table_loading">正在读取盲文表</string>
+    <string name="compose_table_empty">尚未读取到盲文表</string>
+    <string name="compose_table_refresh_hint">双击重新读取盲文表</string>
+    <string name="compose_table_failed_title">读不到盲文方案清单</string>
+    <string name="compose_table_failed_summary">请确认盲文服务已连接后双击重试</string>
+    <string name="compose_table_loaded_count">已加载 %1$d 个盲文方案</string>
+    <string name="compose_code_eight_dot">%1$s八点计算机盲文</string>
+    <string name="compose_code_summary_six">六点文学盲文</string>
+    <string name="compose_code_summary_eight">八点计算机盲文</string>
+    <string name="compose_code_enabled">已启用</string>
+    <string name="compose_code_disabled">未启用</string>
+    <string name="compose_code_current_suffix">，当前正在使用</string>
+    <string name="compose_code_current_title">当前方案</string>
+    <string name="compose_code_current_hint">双击选择当前方案</string>
+    <string name="compose_code_current_dialog">选择当前方案</string>
+    <!-- 状态由 stateDescription 播报，这两条摘要刻意不含「已开启。/已关闭。」前缀 -->
+    <string name="compose_settings_cursor_dots_summary_on">光标和焦点所在的那一格会加上第 7、8 点，编辑时闪烁。</string>
+    <string name="compose_settings_cursor_dots_summary_off">盲文格上不会多出额外点位，也不会闪烁。</string>
+
+    <!-- 第四批：声音与行为子屏 + 音量调节对话框。
+         音效开关的摘要刻意不含「已开启。/已关闭。」前缀，状态由 stateDescription 播报。 -->
+    <string name="compose_settings_sound_summary_on">按键、焦点、滚动等事件会播放提示音</string>
+    <string name="compose_settings_sound_summary_off">所有事件提示音静音，点显与朗读不受影响</string>
+    <string name="compose_settings_adjust_hint">双击调整音量</string>
+    <string name="compose_settings_volume_decrease">减 1</string>
+    <string name="compose_settings_volume_increase">加 1</string>
+    <string name="compose_settings_confirm">确定</string>
+
+    <!-- 第五批：开发者选项子屏 + 日志查看 / 二次确认对话框 -->
+    <string name="compose_settings_log_action_hint">双击执行</string>
+    <string name="compose_settings_log_level_locked">此诊断包已固定日志级别，无法在这里修改</string>
+    <string name="compose_settings_log_preview_hint">这里只显示最近一部分日志；完整日志请用复制或分享</string>
+    <string name="compose_settings_overlay_tutorial_disabled">需要先开启屏幕叠加层</string>
+
+
+    <!-- 第六批：稳定性与省电适配（保活自检） -->
+    <string name="stability_title">稳定性与省电</string>
+    <string name="stability_section_status">状态</string>
+    <string name="stability_section_oem">厂商设置</string>
+    <string name="stability_service_title">前台服务</string>
+    <string name="stability_service_running">正在运行</string>
+        <string name="stability_issue_service_not_enabled">盲文服务还没启用：去系统「无障碍」里打开</string>
+<string name="stability_service_not_enabled">服务还没启用：先在系统「无障碍」里启用盲文服务</string>
+    <string name="stability_service_not_running">没有运行。服务一旦消失，点显器会静默断开。</string>
+    <string name="stability_battery_title">电池优化</string>
+    <string name="stability_battery_unrestricted">不受限制：系统不会推迟本应用</string>
+    <string name="stability_battery_optimized">受优化：息屏后系统可能停掉本应用</string>
+    <string name="stability_open_battery">设为不受限制</string>
+    <string name="stability_background_title">厂商后台限制</string>
+    <string name="stability_background_restricted">已被厂商省电策略限制。打开下面的设置页，把本应用设为「无限制」。</string>
+    <string name="stability_background_ok">未受限</string>
+    <string name="stability_open_autostart">打开厂商设置</string>
+    <string name="stability_notification_title">通知权限</string>
+    <string name="stability_bluetooth_title">蓝牙权限</string>
+    <string name="stability_granted">已授权</string>
+    <string name="stability_denied">未授权</string>
+    <string name="stability_request_permission">去授权</string>
+    <string name="stability_summary_all_ok">各项检查都正常</string>
+    <string name="stability_summary_title">总览</string>
+    <string name="stability_vendor_unknown">这台设备</string>
+    <string name="stability_vendor_title">这台设备</string>
+    <string name="stability_android17_note">Android 17 起后台调音量受限制：服务没在跑时，音量键会静默失效。</string>
+    <string name="stability_no_settings_page">这台机器没有提供应用设置页。请手动打开系统设置，找到本应用并设为无限制。</string>
+    <string name="stability_permission_denied_notification">通知已关闭</string>
+    <string name="stability_permission_denied_bluetooth">蓝牙权限缺失</string>
+    <string name="pref_category_stability_title">稳定性与省电</string>
+    <string name="pref_category_stability_summary">电池优化、厂商后台限制与权限</string>
+    <string-array name="stability_vendor_steps">
+        <item>设置 → 应用 → 应用管理，找到盲文服务</item>
+        <item>点「省电策略」，选「无限制」</item>
+        <item>同一页打开「自启动」开关</item>
+        <item>最近任务里给应用加锁，防止一键清理把它清掉</item>
+        <item>设置 → 应用 → 应用启动管理，关闭自动管理后允许自启动</item>
+        <item>电池 → 更多电池设置，允许后台活动</item>
+        <item>设置 → 电池 → 应用耗电管理，允许后台运行</item>
+        <item>设置 → 应用管理 → 自启动，打开开关</item>
+        <item>设置 → 电池 → 后台高耗电，允许</item>
+        <item>i管家 → 应用管理 → 自启动，打开开关</item>
+        <item>设置 → 电池 → 后台使用限制，把本应用加入「从不休眠的应用」</item>
+        <item>设备保护里允许本应用后台活动</item>
+    </string-array>
+
+    <!-- 实验功能：触觉图导出（默认关闭，见 TactileExperiment）。 -->
+    <string name="tactile_export_title">触觉图导出</string>
+    <string name="tactile_export_back">返回</string>
+    <string name="tactile_export_first_hint">实验功能：把图片导出成可触摸的凸起图。</string>
+    <string name="tactile_export_pick_image">选择图片</string>
+    <string name="tactile_export_no_image">还没有选择图片</string>
+    <string name="tactile_export_image_picked">已选择：%1$s</string>
+    <string name="tactile_export_section_mode">抬升方式</string>
+    <string name="tactile_mode_threshold">阈值线稿</string>
+    <string name="tactile_mode_threshold_desc">比阈值更深的墨色变成凸起线条，适合示意图和带字图片</string>
+    <string name="tactile_mode_grayscale">灰度层次</string>
+    <string name="tactile_mode_grayscale_desc">墨色深浅直接对应凸起高度，层次更细</string>
+    <string name="tactile_mode_edge">轮廓边缘</string>
+    <string name="tactile_mode_edge_desc">把照片的轮廓检测成凸线</string>
+    <string name="tactile_export_threshold">阈值</string>
+    <string name="tactile_export_threshold_value">阈值：%1$d</string>
+    <string name="tactile_export_decrease">减 1</string>
+    <string name="tactile_export_increase">加 1</string>
+    <string name="tactile_export_section_page">页面尺寸</string>
+    <string name="tactile_page_a4">A4 竖版，210 × 297 毫米</string>
+    <string name="tactile_page_a4_landscape">A4 横版，297 × 210 毫米</string>
+    <string name="tactile_export_action_download">保存到下载目录</string>
+    <string name="tactile_export_action_other">另存到其他位置</string>
+    <string name="tactile_export_action_share">分享文件</string>
+    <string name="tactile_export_exporting">正在转换并保存，请稍候…</string>
+    <string name="tactile_export_success_download">已保存到下载目录，文件名 %1$s，大小 %2$s</string>
+    <string name="tactile_export_success_other">已保存到其他位置，文件名 %1$s，大小 %2$s</string>
+    <string name="tactile_fail_source_large">源图片超过 32 MB，请先压缩后再导出</string>
+    <string name="tactile_fail_target_large">目标尺寸超过 3000 万像素，请缩小页面或降低精度</string>
+    <string name="tactile_fail_decode">图片解码失败或格式不支持，请换一张图片</string>
+    <string name="tactile_fail_permission">没有写入权限，请检查存储权限或换一个保存位置</string>
+    <string name="tactile_fail_unknown">导出失败：%1$s</string>
+    <string name="tactile_export_share_no_app">没有可用来分享的应用</string>
+    <string name="tactile_export_need_image">请先选择一张图片</string>
+    <string name="tactile_export_selected">已选中</string>
+    <string name="tactile_export_unselected">未选中</string>
+
+    <!-- 点显图片：图片 → 分页点位直送盲文点显器。 -->
+    <string name="tactile_strip_title">图片转点显</string>
+    <string name="tactile_strip_back">返回</string>
+    <string name="tactile_strip_first_hint">实验功能：选择一张图片，分页送到点显器上触摸浏览。</string>
+    <string name="tactile_strip_pick_image">选择图片</string>
+    <string name="tactile_strip_no_image">还没有选择图片</string>
+    <string name="tactile_strip_image_picked">已选择：%1$s</string>
+    <string name="tactile_strip_image_picked_size">已选择：%1$s，大小 %2$s</string>
+    <string name="tactile_strip_section_cells">一行方数</string>
+    <string name="tactile_strip_cells_desc">一行多少方</string>
+    <string name="tactile_strip_cells_choice">%1$d 方一行</string>
+    <string name="tactile_strip_section_lines">点显屏行数</string>
+    <string name="tactile_strip_lines_value">行数：%1$d</string>
+    <string name="tactile_strip_decrease">减 1</string>
+    <string name="tactile_strip_increase">加 1</string>
+    <string name="tactile_strip_section_dots">点数</string>
+    <string name="tactile_strip_dots_6">6 点</string>
+    <string name="tactile_strip_dots_8">8 点</string>
+    <string name="tactile_strip_prev">上一页</string>
+    <string name="tactile_strip_next">下一页</string>
+    <string name="tactile_strip_first">首页</string>
+    <string name="tactile_strip_last">末页</string>
+    <string name="tactile_strip_converting">正在转换，请稍候…</string>
+    <string name="tactile_strip_cover_hint">封面，按下一页开始查看图形</string>
+    <string name="tactile_strip_status_cover">封面 · %1$s</string>
+    <string name="tactile_strip_status_graphic">%1$s · %2$s</string>
+    <string name="tactile_strip_status_back">封底 · %1$s</string>
+    <string name="tactile_strip_not_connected">点显未连接，仅显示页码</string>
+    <string name="tactile_strip_connected">点显已连接</string>
+    <string name="tactile_strip_fail_decode">图片解码失败或格式不支持，请换一张图片</string>
+    <string name="tactile_strip_need_image">请先选择一张图片</string>
+    <string name="tactile_strip_selected">已选中</string>
+    <string name="tactile_strip_unselected">未选中</string>
+    <string name="tactile_strip_action_repick">换一张图</string>
+    <string name="tactile_strip_entry">图片转点显</string>
+
+    <!-- 数学公式转盲文（工作流 A） -->
+    <string name="math_title">数学公式转盲文</string>
+    <string name="math_entry">数学公式转盲文</string>
+    <string name="math_input_hint">MathML 或受控线性公式</string>
+    <string name="math_input_example">示例：a^2+b^2=c^2，或粘贴 &lt;math&gt;…&lt;/math&gt;</string>
+    <string name="math_convert">转换</string>
+    <string name="math_push">推到点显</string>
+    <string name="math_copy">复制盲文</string>
+    <string name="math_converting">转换中…</string>
+    <string name="math_converted">转换完成</string>
+    <string name="math_push_done">已推送到点显器：%1$s</string>
+    <string name="math_copied">盲文已复制到剪贴板</string>
+    <string name="math_connected">点显已连接</string>
+    <string name="math_not_connected">点显未连接</string>
+    <string name="math_need_input">请先输入公式</string>
+    <string name="math_error">转换失败：%1$s</string>
+
+    <!-- 连接诊断页 -->
+    <string name="conn_diag_title">连接诊断</string>
+    <string name="conn_diag_section">实时连接状态</string>
+    <string name="conn_diag_state_title">连接状态</string>
+    <string name="conn_diag_route_title">当前路由</string>
+    <string name="conn_diag_route_usb">USB</string>
+    <string name="conn_diag_route_bluetooth">蓝牙</string>
+    <string name="conn_diag_route_none">未连接</string>
+    <string name="conn_diag_usb_count_title">USB 设备</string>
+    <string name="conn_diag_usb_none_hint">系统未检测到 USB 设备，请检查数据线、OTG 转接头与接口接触。</string>
+    <string name="conn_diag_device_title">设备</string>
+    <string name="conn_diag_permission_title">授权状态</string>
+    <string name="conn_diag_permission_granted">已授权</string>
+    <string name="conn_diag_permission_denied">未授权</string>
+    <string name="conn_diag_open_title">打开状态</string>
+    <string name="conn_diag_open_active">已打开</string>
+    <string name="conn_diag_open_inactive">未打开</string>
+    <string name="conn_diag_failure_title">最近一次连接失败原因</string>
+    <string name="conn_diag_failure_none">暂无失败记录</string>
+    <string name="conn_diag_a11y_title">无障碍服务</string>
+    <string name="conn_diag_a11y_enabled">已启用</string>
+    <string name="conn_diag_a11y_disabled">未启用</string>
+    <string name="conn_diag_freeze_hint_title">后台提示</string>
+    <string name="conn_diag_freeze_hint">若应用被系统后台冻结，请把后台管理改为手动管理，否则连接与刷新都会停摆。</string>
+    <string name="conn_diag_refresh_title">刷新</string>
+    <string name="conn_diag_refresh_hint">重新读取路由、USB 设备与授权状态</string>
+    <string name="conn_diag_retry_title">重试连接</string>
+    <string name="conn_diag_retry_hint">清零重连计数，立刻再尝试连接点显器</string>
+    <string name="conn_diag_entry_title">连接诊断</string>
+    <string name="conn_diag_entry_summary">读取路由、USB 枚举、授权、打开状态与失败原因</string>
+    <!-- 侧载自检：按厂商适配的设备与权限引导 -->
+    <string name="selfcheck_title">设备与权限自检</string>
+    <string name="selfcheck_summary">无障碍、USB、自启动、电池与厂商独有步骤</string>
+    <string name="selfcheck_first_launch_hint">可在「设备与权限自检」里检查无障碍、USB、自启动与电池。</string>
+    <string name="selfcheck_summary_title">总览</string>
+    <string name="selfcheck_all_ok">各项检查都正常</string>
+    <string name="selfcheck_summary_pending">有 %1$d 项需要处理</string>
+    <string name="selfcheck_status_ok">正常</string>
+    <string name="selfcheck_status_need_action">需要处理</string>
+    <string name="selfcheck_status_unknown">读不到状态</string>
+    <string name="selfcheck_open_page">打开设置</string>
+    <string name="selfcheck_no_settings_page">这台机器没有提供对应设置页。请手动打开系统设置，找到本应用处理。</string>
+
+    <string name="selfcheck_vendor_xiaomi">小米 HyperOS</string>
+    <string name="selfcheck_vendor_huawei">华为 EMUI / 鸿蒙兼容 Android 侧</string>
+    <string name="selfcheck_vendor_honor">荣耀 MagicOS</string>
+    <string name="selfcheck_vendor_oppo">OPPO / 一加 / realme ColorOS</string>
+    <string name="selfcheck_vendor_vivo">vivo / iQOO OriginOS</string>
+    <string name="selfcheck_vendor_samsung">三星 One UI</string>
+    <string name="selfcheck_vendor_generic">这台设备</string>
+
+    <string name="selfcheck_target_service">无障碍服务</string>
+    <string name="selfcheck_target_usb">USB 权限</string>
+    <string name="selfcheck_target_autostart">自启动与后台</string>
+    <string name="selfcheck_target_battery">电池优化</string>
+    <string name="selfcheck_target_lock">多任务加锁</string>
+    <string name="selfcheck_target_otg">OTG 连接</string>
+
+    <string name="selfcheck_body_service_never_enabled">请开启本应用的盲文服务。在系统无障碍列表里找到本应用并打开开关，做完回来点重新检查。</string>
+    <string name="selfcheck_body_service_restricted">无障碍开关被受限设置挡住。应用信息 → 右上角三点 → 允许受限设置 → 输入锁屏密码，再回来开启；做完回来点重新检查。</string>
+    <string name="selfcheck_body_service_cleaned">重启或清理后台后，系统可能已把它关掉。请重新开启，并在多任务界面给本应用加锁；做完回来点重新检查。</string>
+    <string name="selfcheck_body_service_aapm">疑似被系统高级保护模式拦截，无法自动判定。到系统设置检查「安装未知应用」开关与已验证无障碍工具名单，本项保持读不到。</string>
+    <string name="selfcheck_body_usb">点显器没被识别时，检查连接后的 USB 默认用途，不要选仅充电；做完回来点重新检查。</string>
+    <string name="selfcheck_body_usb_samsung">检查连接后的 USB 默认用途，不要选仅充电，否则枚举不到点显器；做完回来点重新检查。</string>
+    <string name="selfcheck_body_autostart_xiaomi">安全中心 → 应用管理 → 自启动，允许本应用；做完回来点重新检查。</string>
+    <string name="selfcheck_body_autostart_huawei">手机管家 → 应用启动管理，关闭自动管理，打开自启动、关联启动、后台活动；做完回来点重新检查。</string>
+    <string name="selfcheck_body_autostart_honor">设置 → 应用 → 应用启动，关闭自动管理，勾选后台运行并继续；做完回来点重新检查。</string>
+    <string name="selfcheck_body_autostart_oppo">手机管家 → 自启动管理，允许自启动或关联启动（两个任开一个即免速冻），再允许后台运行；做完回来点重新检查。</string>
+    <string name="selfcheck_body_autostart_vivo">i 管家 → 权限管理 → 自启动，允许本应用；做完回来点重新检查。</string>
+    <string name="selfcheck_body_battery">把本应用设为电池优化不限制（加入白名单）；做完回来点重新检查。</string>
+    <string name="selfcheck_body_lock_common">在多任务界面下拉本应用卡片加锁，防止一键清理把它清掉；做完回来点重新检查。</string>
+    <string name="selfcheck_body_lock_vivo">在多任务卡片列表里按住本应用卡片下滑加锁；这一步只能用手势在后台界面完成；做完回来点重新检查。</string>
+    <string name="selfcheck_body_otg_xiaomi">点显器中途断开，可能是 OTG 闲置约十分钟自动关闭：拔插一次重新连接；OTG 开关在设置 → 更多设置 → OTG 里打开。</string>
+
+    <!-- 最近的提示：耳标响过就没了，这里给一份可回看的文案历史。 -->
+    <string name="feedback_msg_connected">点显器已连接</string>
+    <string name="feedback_msg_disconnected">点显器已断开</string>
+    <string name="feedback_msg_command_failed">命令失败</string>
+    <string name="feedback_msg_unknown_command">未知命令</string>
+    <string name="feedback_msg_grade_six">已切换到六点盲文</string>
+    <string name="feedback_msg_grade_eight">已切换到八点盲文</string>
+    <string name="feedback_msg_history_prefix">最近 %1$d 条消息：</string>
+    <string name="feedback_msg_history_empty">暂无消息</string>
+    <string name="key_map_action_show_message_history">朗读最近消息</string>
+
+    <!-- 点显器编辑类命令的结果播报（DisplayEditCommandHandler）。 -->
+    <string name="edit_done_select_all">已全选</string>
+    <string name="edit_done_select_to_start">已选到开头</string>
+    <string name="edit_done_select_to_end">已选到末尾</string>
+    <string name="edit_done_select_previous_character">已选中上一个字</string>
+    <string name="edit_done_select_next_character">已选中下一个字</string>
+    <string name="edit_done_select_previous_word">已选中上一个词</string>
+    <string name="edit_done_select_next_word">已选中下一个词</string>
+    <string name="edit_done_copy">已复制</string>
+    <string name="edit_done_cut">已剪切</string>
+    <string name="edit_done_paste">已粘贴</string>
+    <string name="edit_failed_need_text_field">没有正在编辑的文本框，或该文本框不支持此操作</string>
+    <string name="braille_reader_err_office_broken">"这个文档读不出来，可能已损坏、有密码，或不是标准的 Office 97-2003 / ODF / RTF 文件"</string>
+    <string name="bookshelf_type_doc">Word 97-2003 文档</string>
+    <string name="bookshelf_type_odt">OpenDocument 文档</string>
+    <string name="bookshelf_type_rtf">RTF 文档</string>
+    <string name="bookshelf_type_mobi">Kindle 电子书</string>
+    <string name="braille_reader_translate_overflow">"这本书太长，只译出了前 %1$d 页。后面的内容请拆成几册再读"</string>
+    <string name="braille_reader_err_source_too_large">"这本书约 %1$d 万字，一次装不下。请用 Calibre 拆成几册再读"</string>
+    <string name="braille_reader_err_mobi_invalid">"这不是完整的 Kindle 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_mobi_drm">"这本 Kindle 书有 DRM 加密，读不了。请先用 Calibre 转成 EPUB"</string>
+    <string name="braille_reader_warn_incomplete">"这本书文件不完整，只读到前面一部分，重新下载能读全"</string>
+    <string name="braille_reader_err_mobi_truncated">"这本 Kindle 书文件不完整，可能没下载完。请重新下载，或用 Calibre 转成 EPUB"</string>
+    <string name="braille_reader_err_mobi_compression">"这本 Kindle 书用了无法识别的压缩方式，读不了。请先用 Calibre 转成 EPUB"</string>
+    <!-- 文件授权失效（多为 App 升级后系统收回 content:// 授权）：
+         对盲人用户不能说英文异常，必须一句话说清怎么恢复。 -->
+    <string name="braille_reader_err_permission_lost">"这本书的文件授权已失效，可能是升级后系统收回了。请在文件管理器里找到这个文件，用「用其他应用打开」选一次灵犀读屏，重新打开后就会恢复。"</string>
+    <string name="braille_reader_err_pick_again">"这本书的授权丢了。接下来会弹出文件列表，请在里面重新选中这本书，选完自动接着上次的位置读。"</string>
+    <string name="braille_reader_err_umd_invalid">"这不是完整的 UMD 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_umd_comic">"这是漫画版 UMD，里面只有图片没有文字，读不了"</string>
+    <string name="braille_reader_err_umd_broken">"这本 UMD 的正文解不开，多半是加密版，请换成 EPUB 或 TXT"</string>
+    <string name="braille_reader_err_chm_invalid">"这不是完整的 CHM 文件，或结构已损坏"</string>
+    <string name="braille_reader_err_ppt_broken">"这个幻灯片的文字取不出来，可能加了密码或文件损坏，请另存成 PPTX 或导出成 PDF 再试"</string>
+    <string name="braille_reader_err_chm_broken">"这本 CHM 的正文解不开，可能被截断或用了不支持的压缩方式，请换成 HTML 或 TXT 版"</string>
+</resources>

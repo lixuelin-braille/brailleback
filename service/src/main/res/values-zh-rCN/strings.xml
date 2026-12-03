@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="connprog_trying" msgid="7797192234223253644">"正在查找：<xliff:g id="DISPLAY_NAME">%s</xliff:g>"</string>
+    <string name="connprog_initializing" msgid="5044079965458505762">"正在初始化：<xliff:g id="DISPLAY_NAME">%s</xliff:g>"</string>
+    <string name="connprog_failed_to_initialize" msgid="8415918957583060436">"初始化失败：<xliff:g id="DISPLAY_NAME">%s</xliff:g>"</string>
+    <string name="connprog_no_devices" msgid="2532622651138767831">"没有已识别的配对设备"</string><string name="connprog_trying_hid">"正在通过 HID 协议连接……"</string>
+<string name="connprog_trying_rfcomm">"正在通过蓝牙串口(RFCOMM)协议连接……"</string><string name="connprog_hid_failed">"HID 协议连接失败"</string>
+<string name="connprog_hid_unavailable">"HID 协议不可用（需要 Android 15 及以上）"</string>
+<string name="connprog_hid_classic_system_only">"已选经典蓝牙 HID：这条链路由系统输入系统接管，本应用无法写入点显器；要双向使用请改选经典串口"</string>
+<string name="connprog_hid_waiting_controller">"正在等待 HID 控制器……"</string>
+<string name="connprog_hid_controller_unavailable">"HID 控制器暂未就绪，正在自动重试；若长时间无响应，请关闭再重新开启 brailleback盲文 无障碍服务"</string>
+<string name="connprog_hid_not_found">"系统未识别到盲文 HID 显示器：请先把显示器切到 HID 模式，再在系统蓝牙中删除旧配对并重新配对"</string>
+<string name="connprog_hid_failed_code">"HID 协议连接失败（错误码 %1$d）"</string>
+<string name="pref_connection_protocol_bluetooth_label">"蓝牙连接"</string>
+<string name="pref_connection_protocol_usb_label">"USB 连接"</string>
+<string name="connprog_trying_usb">"正在通过 USB 有线连接……"</string>
+<string name="connprog_usb_failed">"USB 有线连接失败：%1$s"</string>
+<string name="pref_connection_protocol_usbhid_label">"USB HID 有线（Android 15 以上）"</string>
+<string name="connprog_trying_usb_hid">"正在通过 USB HID 有线连接……"</string>
+<string name="connprog_usb_hid_unavailable">"USB HID 有线连接需要 Android 15 或更高版本，并启用本无障碍服务"</string>
+<string name="connprog_usb_hid_not_found">"未检测到 USB HID 有线盲文显示器，请连接设备后重试"</string>
+<string name="connprog_usb_hid_permission_denied">"USB 权限被拒绝，请在弹窗中允许后重新连接"</string>
+<string name="connprog_usb_hid_failed">"USB HID 有线连接失败（错误码 %1$d）"</string>
+    <string name="connprog_auto_usb_switched">"检测到 USB 点显器，已切换到 USB"</string>
+    <string name="connprog_auto_waiting_display">"尚未找到点显器：请插入 USB 线，或开启蓝牙点显器"</string>
+    <!-- 前台保活通知：无障碍服务未开启时，点显器连接靠它保持。 -->
+    <string name="display_keepalive_channel">"点显器连接"</string>
+    <string name="display_keepalive_title">"点显器连接保持中"</string>
+    <string name="display_keepalive_text">"退出界面后点显器仍保持连接；在系统里强制停止应用会断开"</string>
+</resources>
+
+

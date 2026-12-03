@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+  <string-array name="help_commandDescriptions">
+    <item msgid="618606498966330378">"向右平移"</item>
+    <item msgid="992384288929754258">"向左平移"</item>
+    <item msgid="2311009411708911700">"导航到下一项"</item>
+    <item msgid="4868322620432152139">"导航到上一项"</item>
+    <item msgid="713256521059720189">"导航到下一行"</item>
+    <item msgid="7111316948614107646">"导航到上一行"</item>
+    <item msgid="1092717670413169154">"向前滚动"</item>
+    <item msgid="2672802569950877806">"向后滚动"</item>
+    <item msgid="6858389246595464611">"导航至页面顶部"</item>
+    <item msgid="6077703163925348890">"导航至页面底部"</item>
+    <item msgid="880847480793051862">"激活手指触摸的内容"</item>
+    <item msgid="2643484595828025643">"长按手指触摸的内容"</item>
+    <item msgid="2225564744515622940">"激活当前内容"</item>
+    <item msgid="2039335960797511513">"长按当前内容"</item>
+    <item msgid="5703473744103522479">"输入盲文字符"</item>
+    <item msgid="397805118186944475">"激活返回按钮"</item>
+    <item msgid="2057979808256674943">"激活主屏幕按钮"</item>
+    <item msgid="3851017077578326256">"打开通知窗口"</item>
+    <item msgid="7100928240716386910">"打开“最近使用的应用”窗口"</item>
+    <item msgid="1288748126248312152">"编辑文本时激活 Enter 键"</item>
+    <item msgid="6030744298808090187">"编辑文本时向后删除内容"</item>
+    <item msgid="4072293104009433677">"编辑文本时向前删除内容"</item>
+    <item msgid="5307038145607249298">"导航至网页内容中的下一个部分"</item>
+    <item msgid="8804572703982019495">"导航至网页内容中的上一个部分"</item>
+    <item msgid="5442875833766760122">"导航至网页内容中的下一个链接/控件/表单字段"</item>
+    <item msgid="65542415754308243">"导航至网页内容中的上一个链接/控件/表单字段"</item>
+    <item msgid="8658175115960567526">"导航至网页内容中的下一个列表"</item>
+    <item msgid="561134957068368670">"导航至网页内容中的上一个列表"</item>
+    <item msgid="4431278105955644176">"切换“在屏幕上搜索”模式"</item>
+    <item msgid="1541653246718288681">"切换标签菜单"</item>
+    <item msgid="3873494647942879428">"切换盲文等级"</item>
+    <item msgid="6558794813691083806">"打开盲文提示键盘帮助"</item>
+  </string-array>
+    <string name="help_keyBindingDelimiter" msgid="1140579260785499060">" + "</string>
+    <string name="help_longPressTemplate" msgid="5028857601567358274">"长按 <xliff:g id="KEY_LIST">%s</xliff:g>"</string>
+    <string name="key_bindings_instructions" msgid="123530902329533100">"使用导航键在屏幕上移动焦点。"\n"使用盲文键在编辑框中输入文字。"\n"以下是您的设备支持的键命令完整列表。"</string>
+    <string name="key_bindings_no_physical_keys">当前点显器没有实体按键，只能用触摸点、读屏手势或手机音量键操作。</string>
+    <string name="key_probe_hint">在点显器上按任意键，这里会显示并读出这个键是什么、做什么用。试听期间按键不会真的执行动作。</string>
+    <string name="key_probe_routing_key">触摸点</string>
+    <string name="key_probe_unknown">未识别的按键：%1$s</string>
+    <string name="key_probe_spoken">%1$s，%2$s</string>
+    <string name="key_probe_spoken_unknown">未识别的按键，%1$s</string>
+    <string name="key_probe_spoken_no_action">%1$s，没有对应动作</string>
+    <string name="key_probe_raw_return_to_cursor">回到光标键</string>
+    <string name="key_probe_raw_cursor_tracking">光标跟踪键</string>
+    <string name="key_probe_raw_attr_up">上一强调行键</string>
+    <string name="key_probe_raw_attr_down">下一强调行键</string>
+    <string name="key_probe_raw_help">帮助键</string>
+    <string name="key_probe_raw_home">光标归位键</string>
+    <string name="key_probe_raw_back">返回光标键</string>
+    <string name="key_probe_raw_function_key">功能键 %1$d</string>
+    <string name="key_probe_raw_unknown">未登记按键（%1$s）</string>
+    <string name="key_probe_braille_dots">点位 %1$s</string>
+    <string name="key_probe_braille_dots_none">未识别点位</string>
+    <string name="key_probe_dot_delimiter">、</string>
+
+  <!-- 自定义键位：按一下键来指定（对照 TalkBack 的按键学习） -->
+  <string name="custom_key_map_learn_entry">按一下键来指定</string>
+  <string name="custom_key_map_learn_title">为「%1$s」指定按键</string>
+  <string name="custom_key_map_learn_hint">请在点显器上按下想绑定的键或组合键。</string>
+  <string name="custom_key_map_learn_need_display">请先连接点显器，再按键指定。</string>
+  <string name="custom_key_map_learn_not_physical">这不是点显器上的按键，请按点显器上的实体键。</string>
+  <string name="custom_key_map_learn_waiting">等待按键</string>
+  <string name="custom_key_map_learn_captured">你按了 %1$s，它现在是：%2$s。</string>
+  <string name="custom_key_map_learn_unsupported">这个键不能绑定。触摸点、盲文点位和未登记按键没有稳定的命令。</string>
+  <string name="custom_key_map_learn_not_remappable">这个键受系统保护，不能改。换一个键试试。</string>
+  <string name="custom_key_map_learn_not_remappable_spoken">%1$s，受系统保护，请换一个键</string>
+  <string name="custom_key_map_learn_no_default">没有动作</string>
+  <string name="custom_key_map_learn_saved">已保存：%1$s 现在是「%2$s」，原来的键 %3$s 已设为无动作。</string>
+  <string name="custom_key_map_learn_again">重按</string>
+</resources>
