@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
-"""生成 zhcn-cbs-ext.ctb：在 zhcn-cbs.ctb 之上补齐《通用规范汉字表》8105 中缺失的字。
+"""生成 zhcn-cbs-ext.ctb：通用盲文全表（8105 · 全标调）。
 
-原理
-----
-《国家通用盲文方案》是拼音制：任何汉字只要有读音，就能按「声母 + 韵母 + 声调」推出点位，
-所以补字不需要新的逐字表，只需要读音 + 规则。读音取 Unicode Unihan 的 kMandarin（逐字带调拼音），
-声调一律显式标注（阴平 1、阳平 2、上声 3、去声 23，轻声不标），不做省调。
+与 zhcn-cbs.ctb 的关系
+----------------------
+点位体系、声母/韵母、简写与多音节词规则（always）全部沿用原表，一个不改；唯一区别是
+**每个汉字都显式带声调**（阴平 1、阳平 2、上声 3、去声 23，轻声不标），不再做原表那种
+"常用音节省调"。因此本表是独立完整表，不 include 原表（liblouis 里重复 sign 是前者优先，
+include + 覆盖行做不到覆盖，只会被原表压住）。
 
-为什么单独一张表
-----
-zhcn-cbs.ctb 与 Google 读屏的 Chinese Common Braille 表一一对应，不能改；
-扩展放在 zhcn-cbs-ext.ctb，用 `include zhcn-cbs.ctb` 继承原有全部点位、简写和多音节词规则，
-只追加原表没有的字，保证同一个字在两表里点位完全一致。
-
-限制
-----
-liblouis 本仓构建为 16 位 widechar（WIDECHARS_ARE_UCS4 未开），`\\x` 只能写 4 位十六进制，
-`\\y`（5 位）会直接编译报错。因此扩展 B 区及以后（U+10000 以上）的 196 个规范字暂不写入。
-要覆盖这批字，需要把 liblouis 改成 UCS4 构建，再放开本脚本的 ORD_LIMIT。
+补齐范围
+--------
+《通用规范汉字表》8105 中 BMP 内的全部汉字：原表 7191 + 补 1010。
+读音取 Unicode Unihan `kMandarin`（逐字带调拼音），多音字取第一读音。
+扩展 B 区及以后（U+10000 以上）的 196 个规范字写不进：本仓 liblouis 是 16 位 widechar
+（WIDECHARS_ARE_UCS4 未开），`\\x` 只吃 4 位十六进制，`\\y` 会直接编译报错。
 
 用法
 ----
@@ -66,7 +62,7 @@ BASEMAP = {'ā': 'a', 'á': 'a', 'ǎ': 'a', 'à': 'a', 'ē': 'e', 'é': 'e', 'ě
 TONE_DOT = {1: '1', 2: '2', 3: '3', 4: '23'}
 
 
-def unihan():
+def unihan_text():
     if not os.path.exists(UNIHAN_CACHE) or os.path.getsize(UNIHAN_CACHE) < 7000000:
         print('下载 Unihan.zip ...')
         urllib.request.urlretrieve(UNIHAN_URL, UNIHAN_CACHE)
@@ -75,7 +71,7 @@ def unihan():
 
 def load_unihan():
     tghz, mandarin = set(), {}
-    for line in unihan().splitlines():
+    for line in unihan_text().splitlines():
         if line.startswith('#'):
             continue
         f = line.split('\t')
@@ -89,16 +85,6 @@ def load_unihan():
     return tghz, mandarin
 
 
-def load_signs():
-    signs = {}
-    with open(CBS, encoding='utf-8', errors='ignore') as f:
-        for line in f:
-            m = re.match(r'^\s*sign\s+\\x([0-9A-Fa-f]+)\s+([0-9]+(?:-[0-9]+)*)$', line)
-            if m:
-                signs[chr(int(m.group(1), 16))] = m.group(2)
-    return signs
-
-
 def parse_pinyin(py):
     py = py.strip().split()[0]
     tone, base = 0, []
@@ -109,6 +95,13 @@ def parse_pinyin(py):
         else:
             base.append(c)
     return ''.join(base).replace('ü', 'v'), tone
+
+
+def tone_of(ch, mandarin):
+    py = mandarin.get(ch)
+    if not py:
+        return 0
+    return parse_pinyin(py)[1]
 
 
 def syllable_dots(s):
@@ -134,10 +127,10 @@ def syllable_dots(s):
     raise KeyError(s)
 
 
-HEADER = """# liblouis: Chinese Common Braille Scheme - 通用规范汉字表 8105 扩展
+HEADER = """# liblouis: Chinese Common Braille Scheme - 通用盲文全表（8105 · 全标调）
 #
-#-index-name: Mandarin, mainland China, common braille scheme (8105)
-#-display-name: Chinese common braille, extended to 8105 TGHZ characters
+#-index-name: Mandarin, mainland China, common braille scheme, fully toned
+#-display-name: Chinese common braille, 8105 characters, every character toned
 #+language:cmn-Hans
 #+region:cmn-CN
 #+type:literary
@@ -146,21 +139,48 @@ HEADER = """# liblouis: Chinese Common Braille Scheme - 通用规范汉字表 81
 #+direction:forward
 #
 # 本文件由 tools/gen_cbs_ext.py 生成，请勿手改。
-# 在原 zhcn-cbs.ctb 之上，按《国家通用盲文方案》拼音规则补齐通用规范汉字表中缺失的字；
-# 声调一律显式标注（阴平 1 阳平 2 上声 3 去声 23，轻声不标），不做省调。
-# 原表所有字、简写与多音节词规则均通过 include 原样继承，点位与本表不冲突。
 #
+# 与 zhcn-cbs.ctb 的关系：
+#   点位体系、声母/韵母写法、简写与多音节词规则（always）全部沿用原表，一个不变；
+#   区别只有一处 —— 每个汉字都显式带声调（阴平 1 阳平 2 上声 3 去声 23，轻声不标），
+#   不再做原表那种「常用音节省调」。同一个字读起来会比原表多 0~1 方。
+#   因此本表是独立完整表，不 include 原表：liblouis 里重复 sign 是「先定义的赢」，
+#   include + 覆盖行做不到覆盖，只会被原表压住。
+#
+# 覆盖：《通用规范汉字表》8105 中 BMP 内的全部汉字（原表 7191 + 补 1010）。
 # 未纳入：扩展 B 区及以后（U+10000 以上）的 %d 个规范字 —— 本仓 liblouis 为 16 位 widechar
 # （WIDECHARS_ARE_UCS4 未开），`\\x` 只能写 4 位十六进制，`\\y` 会编译报错。
 #
-include zhcn-cbs.ctb
 
 """
+
+BODY_SKIP = ('#-', '#+')
 
 
 def build():
     tghz, mandarin = load_unihan()
-    signs = load_signs()
+    base_lines = open(CBS, encoding='utf-8', errors='ignore').read().splitlines()
+
+    body, signs, retoned, no_tone = [], {}, 0, 0
+    for line in base_lines:
+        s = line.strip()
+        if s.startswith(BODY_SKIP):
+            continue
+        m = re.match(r'^sign\s+\\x([0-9A-Fa-f]+)\s+([0-9]+(?:-[0-9]+)*)$', s)
+        if m:
+            ch = chr(int(m.group(1), 16))
+            dots = m.group(2)
+            signs[ch] = dots
+            tone = tone_of(ch, mandarin)
+            if tone and not dots.endswith('-' + TONE_DOT[tone]):
+                dots = dots + '-' + TONE_DOT[tone]
+                retoned += 1
+            elif not tone:
+                no_tone += 1
+            body.append('sign \\x%04X %s' % (ord(ch), dots))
+        else:
+            body.append(line)
+
     missing = sorted(tghz - set(signs))
     rows, skipped, failed = [], [], []
     for ch in missing:
@@ -180,8 +200,11 @@ def build():
         if tone:
             dots += '-' + TONE_DOT[tone]
         rows.append((ch, dots))
-    text = HEADER % len(skipped) + ''.join('sign \\x%04X %s\n' % (ord(ch), dots) for ch, dots in rows)
-    return text, len(missing), len(rows), skipped, failed
+
+    text = (HEADER % len(skipped)
+            + '\n'.join(body).rstrip() + '\n\n'
+            + ''.join('sign \\x%04X %s\n' % (ord(ch), dots) for ch, dots in rows))
+    return text, len(missing), len(rows), skipped, failed, retoned, no_tone, len(signs)
 
 
 def main():
@@ -189,9 +212,9 @@ def main():
     ap.add_argument('--check', action='store_true', help='只比对现有文件，不写盘')
     args = ap.parse_args()
 
-    text, total_missing, generated, skipped, failed = build()
-    print('规范表缺口 %d，生成 %d 条，扩展区跳过 %d，失败 %d'
-          % (total_missing, generated, len(skipped), len(failed)))
+    text, total_missing, generated, skipped, failed, retoned, no_tone, base_chars = build()
+    print('原表汉字 %d，补字 %d（规范表缺口 %d，扩展区跳过 %d，失败 %d），新加声调 %d，轻声不标 %d'
+          % (base_chars, generated, total_missing, len(skipped), len(failed), retoned, no_tone))
     if failed:
         print('失败样本：', failed[:10])
 
