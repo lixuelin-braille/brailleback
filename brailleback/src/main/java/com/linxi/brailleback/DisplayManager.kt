@@ -363,9 +363,74 @@ class DisplayManager(
         when (effectiveEvent.command) {
             BrailleInputEvent.CMD_NAV_PAN_LEFT -> panLeft()
             BrailleInputEvent.CMD_NAV_PAN_RIGHT -> panRight()
+            // K1/K3（本机上报为上一行/下一行，code=1/2）在服务侧就地翻屏，
+            // 不下发给导航模式。做法与用户版 brailleback 一致：
+            //   用户版 DisplayManager.onInputEvent 把这两个命令直接接到 panLeft/panRight。
+            // 不下发的原因：DefaultNavigationMode 里 lineNext 等于「向右平移一屏直到溢出」，
+            // 在长正文里按一下就直接触发 overflow → 跳到下一个可聚焦节点（换到另一条消息），
+            // 用户看到的是「按 K3 焦点跑了」，而不是往下看内容。
+            // 走到本类的 panLeft/panRight 后，一按 = 整行（整屏）上下翻；
+            // 只有翻到头、真的没有更多内容时才回调 overflow，才会换焦点。
+            // 例外：正在盲文输入法里编辑正文时不拦，交回导航模式做光标/候选词移动，
+            // 否则打字时这两个键就没法选候选、挪光标了。
+            BrailleInputEvent.CMD_NAV_LINE_PREVIOUS ->
+                if (shouldPanLineKeys()) panLeft() else sendMappedEvent(effectiveEvent)
+            BrailleInputEvent.CMD_NAV_LINE_NEXT ->
+                if (shouldPanLineKeys()) panRight() else sendMappedEvent(effectiveEvent)
             else -> sendMappedEvent(effectiveEvent)
         }
     }
+
+    /**
+     * 这两个键要不要在服务侧就地翻屏。
+     *
+     * 只对「Metec 三键机」成立：键表 mt/bd1_3 把 Up→上一行、Down→下一行，
+     * 也就是这台机器上的 K1/K3。判定看的是当前点显器真实上报的键位表
+     * （某个绑定的键名里有 Up 且命令是上一行、另一个有 Down 且命令是下一行），
+     * 不是机型名，所以：
+     * - 六键 Metec（LeftUp/LeftDown…）、Seika（K1..K8）、其它点显器一律不匹配，
+     *   照原样下发给导航模式，不会因为这台机器的定制而改变。
+     * - 换成同类三键机（同一张键表）时行为一致。
+     * 输入法编辑态也不拦：那时这两个键要用来挪光标、选候选词。
+     */
+    /** 只记一次：这台设备的键表到底走没走进地翻屏分支，日志里要能一眼看出来。 */
+    private var panLineKeyProbeLogged = false
+
+    private fun shouldPanLineKeys(): Boolean {
+        if (isEditingWithIme()) {
+            return false
+        }
+        val props = display?.displayProperties ?: return false
+        var upOnPreviousLine = false
+        var downOnNextLine = false
+        for (binding in props.keyBindings) {
+            when (binding.command) {
+                BrailleInputEvent.CMD_NAV_LINE_PREVIOUS ->
+                    if (binding.keyNames.contains("Up")) upOnPreviousLine = true
+                BrailleInputEvent.CMD_NAV_LINE_NEXT ->
+                    if (binding.keyNames.contains("Down")) downOnNextLine = true
+            }
+        }
+        if (upOnPreviousLine && downOnNextLine) {
+            if (!panLineKeyProbeLogged) {
+                panLineKeyProbeLogged = true
+                LogUtils.event("DisplayManager",
+                        "K1/K3 就地翻屏：已启用（键表里有 Up/Down 行键）")
+            }
+            return true
+        }
+        if (!panLineKeyProbeLogged) {
+            panLineKeyProbeLogged = true
+            LogUtils.event("DisplayManager",
+                    "K1/K3 就地翻屏：未启用（键表里没有 Up/Down 行键，保持原样下发）")
+        }
+        return false
+    }
+
+    /** 正文可编辑且输入法展开：这时 K1/K3 归输入法用于光标与候选词。 */
+    private fun isEditingWithIme(): Boolean =
+            currentContent.isEditable()
+                && context.imeNavigationMode?.isImeOpen() == true
 
     /** 单层查表替换命令码；白名单保证源命令不带位置/点位参数，argument 原样保留。 */
     private fun applyCustomKeyMap(event: BrailleInputEvent): BrailleInputEvent? {
