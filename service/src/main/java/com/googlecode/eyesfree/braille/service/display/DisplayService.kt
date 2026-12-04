@@ -107,6 +107,13 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         internal const val DISCOVERY_SESSION_DURATION = 30000L
         internal const val DISCOVERY_RESTART_DELAY = 300L
         /**
+         * USB 插入后的开串口稳定期。设备从低功耗唤醒时会重新枚举，
+         * 广播发出那一刻端点往往还在收尾：立刻打开会拿到 error 71 /
+         * error 108，随后驱动重启失败。900 ms 覆盖这段收尾，代价只是
+         * 唤醒后多等不到一秒。
+         */
+        internal const val USB_ATTACH_SETTLE_MILLIS = 900L
+        /**
          * Hidden but stable system broadcast sent when the input stack registers a
          * new device. A Braille HID display shows up here after the Bluetooth HID
          * profile connects, which is usually later than the user's protocol choice.
@@ -209,7 +216,8 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                         cancelAutoReconnect()
                     }
                 } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
-                    // 插线即时重算路由：AUTO 过幂等判据后再切，手动档沿用既有口径。
+                    // 插线先过稳定期再连：设备复位/重新枚举的尾巴还没收，
+                    // 这一毫秒开串口会被 error 71 / error 108 立刻打死。
                     handleUsbAttached()
                 } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                     ConnectionDiagnostics.emit(
@@ -218,7 +226,10 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                     )
                     // 拔线清掉切换幂等状态：重新插上属于一次新的连接周期。
                     mAutoSwitchState = AutoSwitchGuard.State.IDLE
-                    if (mUsbConnection != null || mHidConnectionIsUsb) {
+                    // 作废还在稳定期里等着的连接，避免设备走了才去开串口。
+                    mUsbAttachSeq += 1
+                    if (mUsbConnection != null || mHidConnectionIsUsb
+                            || mConnectPending) {
                         Timber.i("USB device detached; disconnecting display")
                         disconnectBraille()
                     }
@@ -366,6 +377,12 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
     /** AUTO 档切换的幂等状态：同设备 60 秒冷却、重复 attach 不重复切。 */
     @Volatile
     internal var mAutoSwitchState: AutoSwitchGuard.State = AutoSwitchGuard.State.IDLE
+
+    /**
+     * attach 稳定期的序号。每收到一次插拔广播就自增，稳定期结束时代号
+     * 不等就直接作废，避免同一轮复位里的多次枚举排出一串重复连接。
+     */
+    internal var mUsbAttachSeq = 0
 
     /** True while this service owns the current Bluetooth discovery session. */
     internal var mDiscoverySessionActive = false

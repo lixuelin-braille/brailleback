@@ -353,6 +353,8 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         val busy = isConnectionActive() || mConnectPending
                 || mWaitingForHidController || !isScreenInteractive()
         if (blocked || busy) {
+            // 别静默返回：失败后重连被自己的残留状态挡住时，这里必须留痕。
+            Timber.i("Auto reconnect blocked (blocked=%s busy=%s)", blocked, busy)
             return false
         }
         // Wired retries even with Bluetooth off; auto with a display plugged
@@ -749,6 +751,24 @@ private const val EXTRA_INPUT_DEVICE_ID = "deviceId"
         )
         // 插拔路径上开 10 秒逐秒枚举窗口，捕获「枚举到又消失」的瞬时掉线。
         UsbEnumerationProbe.startWindow(this, "usb-attached")
+        // 设备从低功耗唤醒时会重新枚举，广播这一刻端点还在收尾；先等稳定期
+        // 再碰串口，否则必拿 error 71 / error 108。序号用来作废旧事件。
+        val seq = ++mUsbAttachSeq
+        mHandler.postDelayed({
+            if (seq != mUsbAttachSeq) {
+                Timber.i("USB attach settle superseded; skip stale connect")
+                return@postDelayed
+            }
+            if (!isUsbBrailleDeviceAttached()) {
+                Timber.i("USB attach settle ended without a device; skip connect")
+                return@postDelayed
+            }
+            handleUsbAttachedSettled()
+        }, DisplayService.USB_ATTACH_SETTLE_MILLIS)
+    }
+
+    /** 稳定期结束后的路由与连接决策。 */
+    private fun DisplayService.handleUsbAttachedSettled() {
         val protocol = getConnectionProtocol()
         val transport = ConnectionTransportPolicy.current(this)
         val auto = ConnectionProtocolPolicy.AUTO == protocol &&

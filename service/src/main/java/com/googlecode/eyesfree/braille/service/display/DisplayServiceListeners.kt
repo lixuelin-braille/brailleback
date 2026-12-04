@@ -88,6 +88,9 @@ fun DisplayService.createUsbListener(): UsbDisplayConnection.Listener =
         }
         mHandler.setConnectionProgress(
                 getString(R.string.connprog_usb_failed, reason))
-        scheduleAutoReconnectIfNeeded()
+        // 失败也走正常释放路径：置断开、通知客户端、排下一次重连。
+        // 过去这里只清自己的字段，DisplayManager 与连接状态都停在「已连接」，
+        // 重连判据被自己的残留状态挡住，之后再没人试过。
+        mHandler.onDisplayDisconnected()
     }
 }

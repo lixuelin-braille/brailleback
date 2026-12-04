@@ -572,6 +572,15 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         mHandler.removeCallbacks(mInputPollRunnable)
         mHandler.removeCallbacks(mPermissionPollRunnable)
         unregisterPermissionReceiver()
+        // 失败时也要把死掉的串口句柄收掉：留着它再重开，下一次连接
+        // 只会拿到同一个已经 shutdown 的端点（error 108）。
+        val dt = mDriverThread
+        mDriverThread = null
+        if (dt != null) {
+            mScope.launch {
+                dt.stop()
+            }
+        }
         mHandler.post(object : Runnable {
             override fun run() {
                 mListener.onUsbConnectFailed(this@UsbDisplayConnection, reason)
