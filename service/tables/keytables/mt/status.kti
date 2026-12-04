@@ -16,7 +16,9 @@
 # This software is maintained by Dave Mielke <dave@mielke.cc>.
 ###############################################################################
 
-# 左状态键 = 暂停盲文输出，右状态键 = 恢复盲文输出。
+# 两个状态键都是切换：按一下暂停（清屏），再按一下恢复（写回最后一屏）。
+# 之所以两个键绑不同命令（CHRLT/CHRRT），是为了让左右键各自都能单独触发，
+# 不依赖另一个键是否好按——实测左键偶有接触不良，右键正常。
 # 载波用 CHRLT/CHRRT：这两个 brltty 标准命令原本没有物理键绑定，
 # App 的 brlttyCommandMap 把它们映射成 CMD_NAV_ITEM_PREVIOUS/NEXT，
 # DisplayService 在广播前接住这两个命令做暂停/恢复，不再下发给导航模式。
