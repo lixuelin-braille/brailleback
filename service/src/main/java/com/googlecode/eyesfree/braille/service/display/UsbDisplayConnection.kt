@@ -94,6 +94,18 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         private const val DRIVER_FALLBACK_DELAY_MILLIS = 300L
 
         /**
+         * 旧驱动线程尚未退出时，推迟创建新驱动的间隔。
+         *
+         * brltty 的原生状态是整个进程一份：初始化会覆盖全局驱动、销毁设备表。
+         * 两个实例同时读或销毁，会在原生里踩空（SIGSEGV）。所以创建前必须确认
+         * 前面那个已经真的结束，宁可慢一点也不能并跑。
+         */
+        private const val START_DRIVER_RETRY_MILLIS = 250L
+
+        /** 最多等这么久（6 × 250ms）；再等不到就放弃并报失败，交给上层退避重试。 */
+        private const val START_DRIVER_MAX_RETRIES = 6
+
+        /**
          * Device name of the last device the system prompt was shown for.
          * The prompt is only shown again after the device is re-attached or
          * the user opens the app, which proves somebody can answer it.
@@ -154,6 +166,9 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
     private var mDriverCandidates: List<String>? = null
     private var mDriverIndex = 0
     private var mPermissionPollCount = 0
+
+    /** 因旧驱动线程未退出而推迟创建新驱动的次数。 */
+    private var mStartDriverWaits = 0
     /** 宽限期内被压住的请求，宽限结束后补一次。 */
     private var mPromptAfterGrace = false
     private var mPermissionReceiver: BroadcastReceiver? = null
@@ -453,6 +468,25 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         if (mDisconnecting || mFailed) {
             return
         }
+        // 原生驱动状态是进程级单份：旧线程还活着时再初始化，会覆盖全局结构，
+        // 旧线程随后的读或销毁就会踩空。这里先确认没有残留实例，再往下走。
+        val alive = DriverThread.aliveInstanceCount()
+        if (alive > 0) {
+            mStartDriverWaits += 1
+            if (mStartDriverWaits <= START_DRIVER_MAX_RETRIES) {
+                LogUtils.event(LOG_TAG,
+                        "Driver start deferred: %d old thread(s) alive (wait %d/%d)",
+                        alive, mStartDriverWaits, START_DRIVER_MAX_RETRIES)
+                mHandler.postDelayed({ startDriver() }, START_DRIVER_RETRY_MILLIS)
+                return
+            }
+            LogUtils.e(this,
+                    "Giving up: %d old driver thread(s) still alive after %d waits",
+                    alive, START_DRIVER_MAX_RETRIES)
+            fail("previous braille driver did not stop")
+            return
+        }
+        mStartDriverWaits = 0
         val serial = safeSerialNumber(device)
         val parameter = UsbBrailleDevice.buildParameter(
                 serial, device.getVendorId(), device.getProductId())
@@ -540,6 +574,8 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         }
         mDisconnecting = true
         mSilentPermissionWait = false
+        // 这一轮连接结束了，等待计数归零；否则下次连线的重试预算会被上次耗尽。
+        mStartDriverWaits = 0
         LogUtils.i(this, "Disconnecting USB braille display")
         mHandler.removeCallbacks(mInputPollRunnable)
         mHandler.removeCallbacks(mPermissionPollRunnable)

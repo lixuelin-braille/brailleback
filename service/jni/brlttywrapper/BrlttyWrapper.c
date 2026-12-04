@@ -126,6 +126,15 @@ static jint cmdLongPressRoute = -1;
 static jint cmdRawDeviceCommand = -1;
 static jlong nativeData;
 
+/*
+ * brltty 的驱动状态是进程级单份：初始化会覆盖全局驱动和设备表，销毁会释放它们。
+ * 这个标志记录「是否还有一次 brltty_initialize 没被 brltty_destroy 收掉」。
+ *
+ * 注意不能用 nativeData 判断：每次 new BrlttyWrapper 都会 initNative 并覆盖
+ * nativeData，所以它永远指向最新对象，看不出旧的驱动还活着。
+ */
+static volatile int brlttyActive = 0;
+
 static jclass class_BrlttyWrapper;
 static jclass class_BrailleKeyBinding;
 static jclass class_BluetoothDeviceEntry;
@@ -252,11 +261,25 @@ jboolean JNIMETHOD(startNative)(JNIEnv* env, jobject thiz, jstring driverCode,
   jboolean result = JNI_FALSE;
   LOGI("Starting braille driver");
   NativeData *nat = (NativeData*) nativeData;
-  nat->bluetoothAndroidConnection.timeoutFactor = timeoutFactor;
   if (!nat) {
     LOGE("Trying to start a destroyed object");
-    goto out;
+    return JNI_FALSE;
   }
+  /*
+   * 最后一道护栏：上一次的 brltty 还没被销毁时拒绝再次初始化。
+   *
+   * brltty_initialize 会直接覆盖全局驱动并 forgetDevices()，而旧的读线程
+   * 仍持有已被释放的设备对象——它下一次读或销毁就会踩空（SIGSEGV）。
+   * 上层在重建驱动前也会等旧线程退出，这里再挡一次，保证即使那边漏了，
+   * 也只是这次连接失败，不会把进程弄崩。
+   */
+  if (brlttyActive) {
+    LOGE("Refusing to start: previous braille driver still initialised");
+    logMessage(LOG_NOTICE,
+               "Refusing to start: previous braille driver still initialised");
+    return JNI_FALSE;
+  }
+  nat->bluetoothAndroidConnection.timeoutFactor = timeoutFactor;
   const char *driverCodeChars =
       (*env)->GetStringUTFChars(env, driverCode, NULL);
   if (!driverCodeChars) {
@@ -285,6 +308,7 @@ jboolean JNIMETHOD(startNative)(JNIEnv* env, jobject thiz, jstring driverCode,
     goto releaseTablesDirChars;
   }
   LOGI("Braille driver initialized");
+  brlttyActive = 1;
   result = JNI_TRUE;
 releaseTablesDirChars:
   (*env)->ReleaseStringUTFChars(env, tablesDir, tablesDirChars);
@@ -297,14 +321,17 @@ out:
 }
 
 /*
- * 纯诊断：原生驱动是否仍处于已初始化状态（nativeData 非空）。
+ * 原生驱动是否仍处于已初始化状态。
  *
  * Java 侧的 stop() 只保证「发了停止消息并等了 1 秒」，并不保证驱动真的销毁。
- * 调用方在重建驱动前读一次这个值，若仍为 true，说明旧的 nativeData 还在，
- * 此时 startNative 会直接覆盖全局状态，而旧读线程仍持有已释放的设备对象。
+ * 调用方在重建驱动前读一次这个值，若仍为 true，说明 brltty 的全局状态还在，
+ * 此时 startNative 会直接覆盖它，而旧读线程仍持有已释放的设备对象。
+ *
+ * 以 brlttyActive 为准，不看 nativeData：后者每次 initNative 都会被覆盖，
+ * 永远指向最新对象，判断不出旧的驱动是否还活着。
  */
 jboolean JNIMETHOD(isInitializedNative)(JNIEnv* env, jobject thiz) {
-  return (nativeData != 0) ? JNI_TRUE : JNI_FALSE;
+  return brlttyActive ? JNI_TRUE : JNI_FALSE;
 }
 
 jboolean JNIMETHOD(setLogLevelNative)(JNIEnv* env, jobject thiz, jstring level) {
@@ -328,9 +355,12 @@ void JNIMETHOD(stopNative)(JNIEnv* env, jobject thiz) {
   NativeData *nat = (NativeData*) nativeData;
   if (nat == NULL) {
     LOGE("Driver already stopped");
+    /* 对象没了就肯定没有活着的驱动；不清这个闩会永久拒绝后续所有连接。 */
+    brlttyActive = 0;
     return;
   }
   brltty_destroy();
+  brlttyActive = 0;
   nativeData = 0;
   bluetoothAndroidSetConnection(NULL);
   usbAndroidSetContext(NULL);

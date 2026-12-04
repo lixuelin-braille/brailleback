@@ -275,11 +275,11 @@ class BrlttyWrapper(
     private external fun stopNative()
 
     /**
-     * 原生驱动是否仍处于已初始化状态。纯诊断用。
+     * 原生驱动是否仍处于已初始化状态。
      *
-     * [stop] 只意味着已发出销毁请求；如果这里仍返回 true，说明全局的
-     * nativeData 还没释放，此时再 [start] 会覆盖它，而旧的读线程仍持有
-     * 已经释放的设备对象。
+     * [stop] 只意味着已发出销毁请求；如果这里仍返回 true，说明 brltty 的全局
+     * 状态还没被销毁，此时再 [start] 会覆盖它，而旧的读线程仍持有已经释放的
+     * 设备对象。连接层据此判断能不能立刻重建驱动。
      */
     fun isInitialized(): Boolean = isInitializedNative()
 

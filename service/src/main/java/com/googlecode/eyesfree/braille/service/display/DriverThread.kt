@@ -38,10 +38,11 @@ class DriverThread(
 
     companion object {
         /**
-         * 纯诊断：当前存活的驱动线程数。
+         * 当前存活的驱动线程数。
          *
          * 正常任何时候都不应超过 1。大于 1 意味着旧线程还没退出、新驱动
          * 已经起来，此时原生全局状态会被覆盖，旧线程下一次读就会踩空。
+         * 连接层在重建驱动前先看这个数，不为 0 就推迟。
          */
         private val ALIVE_INSTANCES = AtomicInteger(0)
 
