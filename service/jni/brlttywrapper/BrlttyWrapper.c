@@ -296,6 +296,17 @@ out:
   return result;
 }
 
+/*
+ * 纯诊断：原生驱动是否仍处于已初始化状态（nativeData 非空）。
+ *
+ * Java 侧的 stop() 只保证「发了停止消息并等了 1 秒」，并不保证驱动真的销毁。
+ * 调用方在重建驱动前读一次这个值，若仍为 true，说明旧的 nativeData 还在，
+ * 此时 startNative 会直接覆盖全局状态，而旧读线程仍持有已释放的设备对象。
+ */
+jboolean JNIMETHOD(isInitializedNative)(JNIEnv* env, jobject thiz) {
+  return (nativeData != 0) ? JNI_TRUE : JNI_FALSE;
+}
+
 jboolean JNIMETHOD(setLogLevelNative)(JNIEnv* env, jobject thiz, jstring level) {
   if (!level) {
     return JNI_FALSE;

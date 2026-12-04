@@ -35,6 +35,20 @@ class DriverThread(
     private val inputEventListener: OnInputEventListener
 ) {
     private val LOG_TAG = DriverThread::class.java.simpleName
+
+    companion object {
+        /**
+         * 纯诊断：当前存活的驱动线程数。
+         *
+         * 正常任何时候都不应超过 1。大于 1 意味着旧线程还没退出、新驱动
+         * 已经起来，此时原生全局状态会被覆盖，旧线程下一次读就会踩空。
+         */
+        private val ALIVE_INSTANCES = AtomicInteger(0)
+
+        /** 供连接层在重建驱动前打点，确认没有残留的旧线程。 */
+        fun aliveInstanceCount(): Int = ALIVE_INSTANCES.get()
+    }
+
     private val STOP_WAIT_MILLIS: Long = 1000
     /** Wake up the handler thread to poll for input from the device. */
     private val MSG_READ = 1
@@ -74,6 +88,8 @@ class DriverThread(
 
     /** 只报一次 onDriverFailed，避免重连过程中反复触发。 */
     private val driverFailureNotified = AtomicBoolean(false)
+    /** 存活计数只允许减一次，避免重复 stop 把计数减成负数。 */
+    private val stopAccounted = AtomicBoolean(false)
 
     /** 最近一次成功写入的时刻（uptime），停滞判定的基准。 */
     @Volatile private var lastSuccessAt = SystemClock.uptimeMillis()
@@ -247,6 +263,8 @@ class DriverThread(
         }
         mHandlerThread.start()
         mHandler = DriverHandler(mHandlerThread.looper)
+        val alive = ALIVE_INSTANCES.incrementAndGet()
+        LogUtils.event(LOG_TAG, "Driver thread created; alive instances=%d", alive)
     }
 
     /**
@@ -302,6 +320,11 @@ class DriverThread(
                     LOG_TAG,
                     "*** Driver thread takes very long to terminate -- giving up waiting ***"
                 )
+                // 这一行是崩溃链的关键证据：线程没退出，原生状态也就没销毁，
+                // 上层若此刻重建驱动，就会覆盖全局状态并让旧线程踩空。
+                LogUtils.event(LOG_TAG,
+                        "STOP TIMEOUT: thread still alive, nativeInitialized=%b, alive instances=%d",
+                        mBrlttyWrapper.isInitialized(), ALIVE_INSTANCES.get())
             }
         } catch (ex: InterruptedException) {
             Log.e(LOG_TAG, "Joining with queueThread interrupted.")
@@ -347,6 +370,14 @@ class DriverThread(
         telemetryThread.interrupt()
         mBrlttyWrapper.stop()
         mHandler.looper.quit()
+        // 只在真正走到这里（线程自己执行了销毁）时记账，因此这个数字能区分
+        // 「线程已退出」和「只是 stop() 超时返回」两种情况。
+        if (stopAccounted.compareAndSet(false, true)) {
+            val alive = ALIVE_INSTANCES.decrementAndGet()
+            LogUtils.event(LOG_TAG,
+                    "Driver thread finished; alive instances=%d nativeInitialized=%b",
+                    alive, mBrlttyWrapper.isInitialized())
+        }
     }
 
     /**

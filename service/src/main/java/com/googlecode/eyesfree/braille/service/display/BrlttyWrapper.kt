@@ -274,6 +274,18 @@ class BrlttyWrapper(
     @Suppress("unused")
     private external fun stopNative()
 
+    /**
+     * 原生驱动是否仍处于已初始化状态。纯诊断用。
+     *
+     * [stop] 只意味着已发出销毁请求；如果这里仍返回 true，说明全局的
+     * nativeData 还没释放，此时再 [start] 会覆盖它，而旧的读线程仍持有
+     * 已经释放的设备对象。
+     */
+    fun isInitialized(): Boolean = isInitializedNative()
+
+    @Suppress("unused")
+    private external fun isInitializedNative(): Boolean
+
     private external fun writeWindowNative(pattern: ByteArray): Boolean
 
     private external fun readCommandNative(): Int

@@ -458,6 +458,10 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
                 serial, device.getVendorId(), device.getProductId())
         LogUtils.i(this, "Starting brltty USB driver=" + mDriverCode
                 + " parameter=" + parameter)
+        // 诊断：重建驱动前必须看到 0。大于 0 说明旧线程尚未退出，新的 startNative
+        // 会覆盖原生全局状态，旧线程下一次读就会踩空（findItem 空指针）。
+        LogUtils.event(LOG_TAG, "Starting driver; alive driver threads=%d",
+                DriverThread.aliveInstanceCount())
         try {
             mDriverThread = DriverThread(NoOpOutputStream(),
                     DeviceFinder.DeviceInfo.forUsb(mDriverCode, parameter),
@@ -550,6 +554,10 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         // DriverThread.stop() joins up to 1s; never block the main thread.
         mScope.launch {
             dt.stop()
+            // 诊断：stop 返回后线程仍存活，说明 join 超时放行了，紧接着的重连
+            // 就是「双实例」的现场。
+            LogUtils.event(LOG_TAG, "Driver stop returned; alive threads=%d",
+                    DriverThread.aliveInstanceCount())
             notifyDisconnected()
         }
     }

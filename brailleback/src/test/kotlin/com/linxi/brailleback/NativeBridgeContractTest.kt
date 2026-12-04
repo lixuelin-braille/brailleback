@@ -69,6 +69,8 @@ class NativeBridgeContractTest {
         "classInitNative",
         "getUsbDriverTableNative",
         "getBluetoothDriverTableNative",
+        // 重建驱动前判断旧的原生驱动是否还没销毁，与 C 侧 isInitializedNative 对应。
+        "isInitializedNative",
     )
 
     @Test
