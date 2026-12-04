@@ -78,6 +78,12 @@ class DriverThread(
     /** 最近一次成功写入的时刻（uptime），停滞判定的基准。 */
     @Volatile private var lastSuccessAt = SystemClock.uptimeMillis()
 
+    /**
+     * 是否正卡在一次原生写调用里。写入口先把 writeBuffer 取空再调底层，
+     * 所以单看 writeBuffer 为空分不清「没内容」和「写调用卡住」这两种情况。
+     */
+    @Volatile private var writeInFlight = false
+
     private val mHandler: Handler
     private val mHandlerThread: HandlerThread
 
@@ -131,7 +137,11 @@ class DriverThread(
                 statLastBeatUptime = now
             }
             val idle = SystemClock.uptimeMillis() - lastExecutedAt
-            val pending = requested - statExecuted
+            // requested - executed 会把被合并掉的帧（只保留最新一帧）永久算成「还在等」，
+            // 空闲时这个差值不归零，于是停 10 秒就被误判成死链。真正待写的工作只有
+            // 「缓冲里还有一帧」或「写调用正卡在底层没返回」这两类。
+            val hasPendingWork = synchronized(this) { writeBuffer != null } || writeInFlight
+            val pending = if (hasPendingWork) maxOf(1, requested - statExecuted) else 0
             if (pending > 0 && idle > STALL_WARN_MILLIS) {
                 LogUtils.w(this@DriverThread,
                     "window refresh stalled: %d request(s) waiting, " +
@@ -309,7 +319,12 @@ class DriverThread(
             return false
         }
         val startedAt = SystemClock.uptimeMillis()
-        val ok = mBrlttyWrapper.writeWindow(buffer)
+        writeInFlight = true
+        val ok = try {
+            mBrlttyWrapper.writeWindow(buffer)
+        } finally {
+            writeInFlight = false
+        }
         val elapsed = SystemClock.uptimeMillis() - startedAt
         statExecuted += 1
         if (ok) {
