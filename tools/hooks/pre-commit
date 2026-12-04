@@ -1,0 +1,59 @@
+#!/bin/sh
+# 提交守卫（pre-commit）：拦截阳光资料与超大文件。
+# 规则与放行方式见 docs/179-提交规则与资料隔离.md
+#
+# 一次性放行：SKIP_COMMIT_GUARD=1 git commit -m "..."
+# 调整大文件阈值（单位 KB）：COMMIT_GUARD_MAX_KB=4096 git commit -m "..."
+
+if [ "${SKIP_COMMIT_GUARD:-0}" = "1" ]; then
+	echo "[commit-guard] SKIP_COMMIT_GUARD=1，已跳过检查（请确认确有必要）" >&2
+	exit 0
+fi
+
+max_kb=${COMMIT_GUARD_MAX_KB:-8192}
+max_bytes=$((max_kb * 1024))
+
+staged=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$staged" ]; then
+	exit 0
+fi
+
+hits=""
+OldIFS=$IFS
+IFS='
+'
+for f in $staged; do
+	[ -z "$f" ] && continue
+
+	# 规则 1：阳光读屏/编辑器的词库与逆向资料不入库
+	case "$f" in
+	*阳光* | *逆向* | *sunshine* | *sun_word*)
+		hits="$hits
+  [阳光资料] $f"
+		continue
+		;;
+	esac
+
+	# 规则 2：单个文件超过阈值（默认 8 MiB）
+	size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+	if [ "$size" -gt "$max_bytes" ]; then
+		hits="$hits
+  [大文件 $((size / 1024)) KB] $f"
+	fi
+done
+IFS=$OldIFS
+
+if [ -n "$hits" ]; then
+	echo "" >&2
+	echo "提交被 commit-guard 拦下，以下文件不符合提交规则：" >&2
+	printf '%s\n' "$hits" >&2
+	echo "" >&2
+	echo "处理办法：" >&2
+	echo "  1) git restore --staged <文件>   # 移出暂存区" >&2
+	echo "  2) 研究类资料请放到仓库外，例如 D:\\软件\\阳光研究" >&2
+	echo "  3) 确需提交大文件，先确认它是构建必需资产，再改 .gitignore 或提高阈值" >&2
+	echo "  4) 万不得已放行一次：SKIP_COMMIT_GUARD=1 git commit ..." >&2
+	exit 1
+fi
+
+exit 0
