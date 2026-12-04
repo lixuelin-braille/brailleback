@@ -690,6 +690,14 @@
          grade="1"
          fileName="zhcn-cbs.ctb" />
 
+    <!-- CHINESE_CHINA_COMMON_8105：在原 zhcn-cbs 之上按拼音规则补到通用规范汉字表 8105（BMP 内） -->
+    <table
+         id="zhcn-cbs-ext"
+         locale="zh_CN"
+         dots="6"
+         grade="1"
+         fileName="zhcn-cbs-ext.ctb" />
+
     <!-- CHINESE_TAIWAN -->
     <table
          id="google-chinese-taiwan"
