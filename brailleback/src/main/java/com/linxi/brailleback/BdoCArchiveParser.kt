@@ -49,7 +49,12 @@ object BdoCArchiveParser {
     fun parse(bytes: ByteArray): ParseResult {
         if (bytes.isEmpty()) return ParseResult.EmptyInput
         val markers = findMarkers(bytes)
-        if (markers.isEmpty()) return ParseResult.NoRecords
+        if (markers.isEmpty()) {
+            // 中国盲文图书馆有一部分新版 .bdo 是把老字节流按 Windows-1251 解码后
+            // 又存成 UTF-16LE 的变体，老标记 \xff\xfe\xff 已经变成 «яюя»（4F 04 4E 04 4F 04）。
+            // 老逻辑一行不动，只在找不到老标记时再试这一次。
+            return parseWideVariant(bytes) ?: ParseResult.NoRecords
+        }
         val records = ArrayList<String>()
         var totalCells = 0
         for (i in markers.indices) {
@@ -125,5 +130,68 @@ object BdoCArchiveParser {
             sb.append(if (v == PUA_VALUE_MAX) '\u2800' else (0x2800 + (v - 0x33)).toChar())
         }
         return sb.toString()
+    }
+
+    /**
+     * 新版 UTF-16LE 变体：标记 `4F 04 4E 04 4F 04`（«яюя»），
+     * 每一方 4 字节 `[v, 00, 32, 04]`（U+0432 «в» + 低字节），
+     * 记录长度是标记后第 6、7 字节的 16 位小端。
+     *
+     * 转换链路：老字节流按 Windows-1251 解码（0xFF→U+044F、0xFE→U+044E、
+     * 0xE2→U+0432）再以 UTF-16LE 重存，所以「标记的三个字母」和「盲文方
+     * 的高字节」两处指纹都变宽了。解出来的仍是同一套 Unicode 盲文，
+     * 排版、分页、点显全部复用老管线。
+     */
+    private fun parseWideVariant(bytes: ByteArray): ParseResult? {
+        val markers = findWideMarkers(bytes)
+        if (markers.isEmpty()) return null
+        val records = ArrayList<String>()
+        var totalCells = 0
+        for (i in markers.indices) {
+            val m = markers[i]
+            val next = if (i + 1 < markers.size) markers[i + 1] else bytes.size
+            if (m + 8 > bytes.size) continue
+            val len = (bytes[m + 6].toInt() and 0xFF) or
+                ((bytes[m + 7].toInt() and 0xFF) shl 8)
+            val end = minOf(m + 8 + 4 * len, next)
+            val values = ArrayList<Int>()
+            var k = m + 8
+            while (k + 3 < end) {
+                val v = bytes[k].toInt() and 0xFF
+                if ((bytes[k + 1].toInt() and 0xFF) == 0 &&
+                    (bytes[k + 2].toInt() and 0xFF) == 0x32 &&
+                    (bytes[k + 3].toInt() and 0xFF) == 0x04 &&
+                    v in PUA_VALUE_MIN..PUA_VALUE_MAX
+                ) {
+                    values.add(v)
+                }
+                k += 4
+            }
+            totalCells += values.size
+            records.add(if (values.isEmpty()) "" else valuesToBraille(values))
+        }
+        if (totalCells < MIN_VALID_BRAILLE) return null
+        return ParseResult.Decoded(records.joinToString("\n"), totalCells)
+    }
+
+    /** 查找所有宽字符标记 `4F 04 4E 04 4F 04`（不重叠）。 */
+    private fun findWideMarkers(bytes: ByteArray): List<Int> {
+        val markers = ArrayList<Int>()
+        var i = 0
+        while (i + 5 < bytes.size) {
+            if ((bytes[i].toInt() and 0xFF) == 0x4F &&
+                (bytes[i + 1].toInt() and 0xFF) == 0x04 &&
+                (bytes[i + 2].toInt() and 0xFF) == 0x4E &&
+                (bytes[i + 3].toInt() and 0xFF) == 0x04 &&
+                (bytes[i + 4].toInt() and 0xFF) == 0x4F &&
+                (bytes[i + 5].toInt() and 0xFF) == 0x04
+            ) {
+                markers.add(i)
+                i += 6
+            } else {
+                i++
+            }
+        }
+        return markers
     }
 }

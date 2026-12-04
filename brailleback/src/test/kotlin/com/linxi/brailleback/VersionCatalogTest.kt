@@ -22,9 +22,9 @@ import java.util.Properties
 class VersionCatalogTest {
 
     private companion object {
-        const val EXPECTED_VERSION_NAME = "1.0"
-        const val EXPECTED_VERSION_CODE = 34
-        const val PREVIOUS_VERSION_CODE = 33
+        const val EXPECTED_VERSION_NAME = "1.2.2"
+        const val EXPECTED_VERSION_CODE = 47
+        const val PREVIOUS_VERSION_CODE = 46
     }
 
     /** Gradle 单测的 cwd 可能是仓库根，也可能是 brailleback/ 模块目录。 */

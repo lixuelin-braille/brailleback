@@ -135,6 +135,9 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         private const val ROUTE_HID = 2
         private const val ROUTE_READ_THREAD = 4
 
+        /** 状态键消抖窗：一次按键会连报按下与松开两条事件，窗内的后一条不算新的一次。 */
+        private const val PAUSE_KEY_DEBOUNCE_MS = 800L
+
         @JvmStatic
         private fun routeName(route: Int): String {
             return when (route) {
@@ -169,12 +172,11 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                     mHandler.unscheduleDisconnect()
                     autoConnectBraille()
                 } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
-                    // Disconnect the display after the screen goes off, but
-                    // wait a bit since it takes some time to reconnect, which
-                    // is going to be frustrating if the screen went off
-                    // accidentally.
+                    // 熄屏后不再断开点显器。原逻辑 7 秒后主动断开，
+                    // 随后回落到 HID 又连不上（-7），就再也回不来，
+                    // 表现成"锁屏就掉、亮屏也不恢复"。读屏用户熄屏正是
+                    // 使用点显器的时候（12-04 15:12:24 现场）。
                     stopDiscoverySession("screen off")
-                    mHandler.scheduleDisconnect(SCREEN_OFF_DISCONNECT_DELAY)
                 } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(
                                 action)) {
                     connectFromBroadcastIntent(intent)
@@ -642,32 +644,14 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                 Log.e(LOG_TAG, "null dot patterns")
                 return
             }
+            if (mOutputPaused) {
+                // 暂停期间照收不照发：留最后一帧，恢复时原样写回。
+                mPausedFrame = patterns.copyOf()
+                return
+            }
             // Route output to the HID connection when it is the active path
             // (HID uses HidDisplayConnection instead of ReadThread).
-            val usbConnection = mUsbConnection
-            if (usbConnection != null) {
-                recordDots(patterns, ROUTE_USB)
-                usbConnection.writeWindow(patterns)
-                return
-            }
-            val hidConnection = mHidConnection
-            if (hidConnection != null) {
-                recordDots(patterns, ROUTE_HID)
-                hidConnection.writeWindow(patterns)
-                return
-            }
-            val localReadThread = mReadThread
-            if (localReadThread == null) {
-                recordDots(patterns, ROUTE_NONE)
-                return
-            }
-            val localDriverThread = localReadThread.getDriverThread()
-            if (localDriverThread == null) {
-                recordDots(patterns, ROUTE_NONE)
-                return
-            }
-            recordDots(patterns, ROUTE_READ_THREAD)
-            localDriverThread.writeWindow(patterns)
+            routeDots(patterns)
         }
 
         override fun poll() {
@@ -687,10 +671,133 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         }
     }
 
+    /**
+     * 状态键暂停开关是否武装：只对这台 Metec 40+2 点显器成立。
+     *
+     * 判定看的是点显器真实上报的键表——键表里有 StatusKey.1/StatusKey.2 两个
+     * 状态键、且分别绑到「上一项/下一项」命令，也就是本次改过的 mt/status.kti。
+     * 没有状态格的 40 格机（bd1_3 表）、六键机、Seika、HID 设备都不匹配，
+     * 按键照原样广播，行为和出厂一致。
+     */
+    @Volatile
+    private var mPauseKeyArmed = false
+
+    /** 输出是否被状态键暂停；暂停期间收到的帧不写硬件，只留最后一帧。 */
+    @Volatile
+    private var mOutputPaused = false
+
+    /** 暂停前的最后一帧，恢复时原样写回，用户立刻看到原来那屏。 */
+    private var mPausedFrame: ByteArray? = null
+
+    /** 上一次被认下的状态键时刻，用来吃掉同一次按键的松开事件。 */
+    private var mLastPauseKeyAt = 0L
+
+    /** 当前点显器的正文方数：暂停清屏按这个宽度铺空方，不能用没赋过值的 mDisplayProperties。 */
+    private var mPauseTextCells = 0
+
+    private fun isStatusKeyTable(properties: BrailleDisplayProperties?): Boolean {
+        val bindings = properties?.keyBindings ?: return false
+        var leftPauses = false
+        var rightResumes = false
+        for (binding in bindings) {
+            when (binding.command) {
+                BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS ->
+                    if (binding.keyNames.contains("StatusKey.1")) leftPauses = true
+                BrailleInputEvent.CMD_NAV_ITEM_NEXT ->
+                    if (binding.keyNames.contains("StatusKey.2")) rightResumes = true
+            }
+        }
+        return leftPauses && rightResumes
+    }
+
+    /**
+     * 状态键切换暂停/恢复盲文输出，做法照 NVDA MetecBD 驱动：两个状态键都是开关，
+     * 按一下暂停、再按一下恢复（这台机器上左状态键常常不上报，两个都能用才保险）。
+     *
+     * 暂停必须卡在硬件写入这一层，而不是只冻服务侧文字输出：阅读器是另一条
+     * 客户端，自己直接 displayDots 铺点位，只有在这一层拦才能一起停住。
+     *
+     * @return true 表示这一下已被暂停开关吃掉，不再广播给各客户端。
+     */
+    fun handleOutputPauseKey(event: BrailleInputEvent?): Boolean {
+        if (event == null || !mPauseKeyArmed) {
+            return false
+        }
+        if (event.command != BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS &&
+                event.command != BrailleInputEvent.CMD_NAV_ITEM_NEXT) {
+            return false
+        }
+        // 点显器把「按下」和「松开」各报一条，不消抖就会暂停完立刻恢复，看着像没反应。
+        val now = SystemClock.elapsedRealtime()
+        if (now - mLastPauseKeyAt < PAUSE_KEY_DEBOUNCE_MS) {
+            Timber.i("输出暂停：忽略同一次按键的重复上报（%d ms）", now - mLastPauseKeyAt)
+            return true
+        }
+        mLastPauseKeyAt = now
+        mOutputPaused = !mOutputPaused
+        if (mOutputPaused) {
+            val cells = mPauseTextCells
+            Timber.i("输出暂停：已暂停（清屏 %d 方）", cells)
+            if (cells > 0) {
+                routeDots(ByteArray(cells))
+            }
+        } else {
+            val frame = mPausedFrame
+            Timber.i("输出暂停：已恢复（写回 %d 方）", frame?.size ?: 0)
+            frame?.let { routeDots(it) }
+        }
+        return true
+    }
+
+    /** 真正把一帧点位写进硬件；USB / HID / brltty 三条路径的分派与 displayDots 一致。 */
+    private fun routeDots(patterns: ByteArray) {
+        val usbConnection = mUsbConnection
+        if (usbConnection != null) {
+            recordDots(patterns, ROUTE_USB)
+            usbConnection.writeWindow(patterns)
+            return
+        }
+        val hidConnection = mHidConnection
+        if (hidConnection != null) {
+            recordDots(patterns, ROUTE_HID)
+            hidConnection.writeWindow(patterns)
+            return
+        }
+        val localReadThread = mReadThread
+        if (localReadThread == null) {
+            recordDots(patterns, ROUTE_NONE)
+            return
+        }
+        val localDriverThread = localReadThread.getDriverThread()
+        if (localDriverThread == null) {
+            recordDots(patterns, ROUTE_NONE)
+            return
+        }
+        recordDots(patterns, ROUTE_READ_THREAD)
+        localDriverThread.writeWindow(patterns)
+    }
+
     /*package*/ fun onDisplayConnected(
         properties: BrailleDisplayProperties?) {
+        armPauseKeysFor(properties)
         mHandler.onDisplayConnected(properties)
         promoteDisplayForeground()
+    }
+
+    /**
+     * 按当前点显器的键表决定状态键暂停开关是否武装。
+     *
+     * USB、蓝牙两条连接路径各自直接调 mHandler.onDisplayConnected，
+     * 所以两条都要先过这里，不能只写在 onDisplayConnected 里。
+     */
+    /*package*/ fun armPauseKeysFor(properties: BrailleDisplayProperties?) {
+        mPauseKeyArmed = isStatusKeyTable(properties)
+        mOutputPaused = false
+        mPausedFrame = null
+        mLastPauseKeyAt = 0L
+        mPauseTextCells = properties?.numTextCells ?: 0
+        Timber.i("状态键暂停：判定=%s（bindings=%d，正文=%d 方）", mPauseKeyArmed,
+                properties?.keyBindings?.size ?: -1, mPauseTextCells)
     }
 
     /** Records one displayDots delivery for the refresh telemetry. */
