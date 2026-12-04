@@ -284,7 +284,14 @@ class DisplayClient(context: Context) : Display {
         }
         val localConnection = mConnection
         if (localConnection != null) {
-            mContext.unbindService(localConnection)
+            try {
+                mContext.unbindService(localConnection)
+            } catch (e: IllegalArgumentException) {
+                // 连接已被系统释放（服务进程重启过一次，或 shutdown 被调了两遍）。
+                // 不接住这个异常会直接炸掉宿主进程：无障碍服务每重连一次就崩一次，
+                // 现场表现就是「跟几次就停、点显一直吊在最后一屏、进程反复被杀」。
+                Log.w(LOG_TAG, "unbindService: connection already released", e)
+            }
             mConnection = null
         }
     }
