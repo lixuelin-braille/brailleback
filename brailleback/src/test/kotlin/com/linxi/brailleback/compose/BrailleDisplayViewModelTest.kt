@@ -75,6 +75,10 @@ class BrailleDisplayViewModelTest {
     private val zhG2 = "zh-cn-cbs-g2.ctb"
     private val enG1 = "en-us-g1.ctb"
     private val enG2 = "en-us-g2.ctb"
+    /** 谷歌方案 id（新口径）；旧表 id 用来验迁移与「旧表不被换掉」。 */
+    private val enCode = "google-en-us-ebae"
+    private val thG1 = "th-g1"
+    private val thG2 = "th-g2"
 
     private val groups = listOf(
         BrailleCodeCatalog.CodeGroup(
@@ -87,6 +91,13 @@ class BrailleDisplayViewModelTest {
             title = "English",
             codes = listOf(code(enG1), code(enG2)),
         ),
+    )
+
+    /** 谷歌方案 + 谷歌未收录的旧表（泰语）按语言补在后面的清单形状。 */
+    private val groupsWithThai = groups + BrailleCodeCatalog.CodeGroup(
+        language = "th",
+        title = "泰语",
+        codes = listOf(code(thG1), code(thG2)),
     )
 
     private fun vm(store: FakeStore) = BrailleDisplayViewModel(store, keys)
@@ -224,7 +235,7 @@ class BrailleDisplayViewModelTest {
         // 首选池存在但当前方案在池外（被外部写坏 / 老版本残留）。
         val store = FakeStore()
         store.values[preferredKey] = setOf(zhG2)
-        store.values[tableKey] = enG1
+        store.values[tableKey] = enCode
         val vm = vm(store)
 
         vm.reconcileCodes(groups, "zh")
@@ -232,6 +243,30 @@ class BrailleDisplayViewModelTest {
         assertEquals(setOf(zhG2), vm.state.value.enabledCodes)
         assertEquals(zhG2, vm.state.value.currentTable)
         assertEquals(zhG2, store.values[tableKey])
+    }
+
+    @Test
+    fun legacyTableCurrentIsKeptAndMergedIntoThePool() {
+        // 泰语只在旧表里（谷歌未收录），清单能选到、但不是方案池里的「方案」。
+        // 当前值停在旧表上时不能被切成系统语言，否则盲人的打字规则会静默变化。
+        val store = FakeStore()
+        store.values[preferredKey] = setOf(zhG1)
+        store.values[tableKey] = thG1
+        val vm = vm(store)
+
+        vm.reconcileCodes(groupsWithThai, "zh")
+
+        assertEquals("泰语当前表不能被切成中文", thG1, vm.state.value.currentTable)
+        assertEquals(setOf(zhG1, thG1), vm.state.value.enabledCodes)
+        assertFalse(
+            "没有换表就不该写 braille_table",
+            store.writes.any { it.first == tableKey },
+        )
+
+        // 再对账一次：并入过一次就不再写，池与当前表都稳定。
+        vm.reconcileCodes(groupsWithThai, "zh")
+        assertEquals(setOf(zhG1, thG1), vm.state.value.enabledCodes)
+        assertEquals(thG1, vm.state.value.currentTable)
     }
 
     @Test

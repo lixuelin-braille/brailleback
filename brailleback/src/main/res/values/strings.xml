@@ -200,6 +200,14 @@
     <string name="braille_reader_toc_head">Beginning</string>
     <string name="braille_reader_toc_item">p.%1$d-%2$d</string>
     <string name="braille_reader_toc_item_preview">p.%1$d-%2$d · %3$s</string>
+    <string name="braille_reader_toc_current_suffix">", current"</string>
+    <string name="braille_reader_toc_jump">"Go to chapter"</string>
+    <string name="braille_reader_toc_jump_title">"Go to chapter"</string>
+    <string name="braille_reader_toc_jump_hint">"Chapter number, e.g. 1234"</string>
+    <string name="braille_reader_toc_jump_invalid">"Enter a chapter number"</string>
+    <string name="braille_reader_toc_jump_not_found">"Chapter %1$d not found"</string>
+    <string name="braille_reader_toc_jump_multiple">"Multiple chapter %1$d found, choose one"</string>
+    <string name="braille_reader_toc_back_to_blocks">"Back to chapter blocks"</string>
     <string name="braille_reader_bookmarks_title">Bookmarks</string>
     <string name="braille_reader_bm_item">p.%1$d  %2$s</string>
     <string name="braille_reader_bm_added">Bookmarked page %1$d</string>
@@ -650,6 +658,15 @@
 
     <!-- 设置页重规划：主屏分组与平级子屏（两层导航） -->
     <string name="pref_category_start_title">Getting started</string>
+    <string name="pref_home_start_tab_title">Start screen</string>
+    <string name="pref_home_start_tab_summary">Current: %1$s</string>
+    <string name="pref_home_start_tab_summary_last">Remember last used, currently %1$s</string>
+    <string name="pref_home_start_tab_dialog_title">Screen to open on launch</string>
+    <string name="pref_home_start_tab_last">Remember last used</string>
+    <string name="pref_home_start_tab_reading">Reading and books</string>
+    <string name="pref_home_start_tab_settings">Settings</string>
+    <string name="pref_home_start_tab_toolbox">Tools</string>
+    <string name="pref_home_start_tab_changed">Start screen set to %1$s</string>
     <string name="pref_category_settings_title">Settings</string>
     <string name="pref_category_features_title">Features and content</string>
     <string name="pref_category_keys_title">Keys and gestures</string>

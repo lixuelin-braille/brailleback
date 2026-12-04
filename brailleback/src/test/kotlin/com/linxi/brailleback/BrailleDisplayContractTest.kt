@@ -180,8 +180,9 @@ class BrailleDisplayContractTest {
     fun groupingUsesLanguageCodeAsFirstLevelKey() {
         val catalog = compose("BrailleTableCatalog.kt")
         listOf(
-            "grouped.getOrPut(seed.language.lowercase()) { ArrayList() }.add(seed)",
-            "val rank = if (language.equals(systemLanguage, ignoreCase = true)) 0 else 1",
+            "grouped.getOrPut(groupKey.lowercase()) { ArrayList() }.add(seed)",
+            "language !in googleLanguages -> 2",
+            "language.equals(systemLanguage, ignoreCase = true) -> 0",
             "title = languageTitle(sorted.first()),",
             "language = language,",
             "fun languageTitle(seed: TableSeed): String = seed.languageName",
@@ -454,10 +455,10 @@ class BrailleDisplayContractTest {
     }
 
     @Test
-    fun realTableListIsGroupedByLanguageWithoutDroppingTables() {
-        // 用服务侧真实表清单跑一遍纯逻辑，避免「分组效果」只停留在口算。
-        val xml = text("service/src/main/res/xml/tablelist.xml")
-            .replace(Regex("""<!--[\s\S]*?-->"""), "")
+    fun googleCodeCatalogIsGroupedByLanguageWithoutDroppingCodes() {
+        // 清单口径已换成谷歌 92 个方案（STUB 不对外）。这里不再解析 tablelist 的
+        // 229 条（121 旧 + 109 谷歌），而是直接用 Kotlin 侧的方案表跑分组逻辑，
+        // 断言「91 个方案一个都不能丢」。
         val labels = BrailleTableCatalog.TableLabels(
             genericGroupSuffix = "（通用）",
             localePattern = "%1\$s（%2\$s）",
@@ -466,60 +467,99 @@ class BrailleDisplayContractTest {
             grade = "%1\$s - %2\$d 级",
             variantGrade = "%1\$s（%2\$s）- %3\$d 级",
         )
-        val seeds = Regex("""<table\b([^>]*?)/>""").findAll(xml).mapNotNull { match ->
-            val attrs = match.groupValues[1]
-            val id = Regex("""id="([^"]+)"""").find(attrs)?.groupValues?.get(1)
-                ?: return@mapNotNull null
-            val locale = Regex("""locale="([^"]+)"""").find(attrs)?.groupValues?.get(1)
-                ?: return@mapNotNull null
-            val parts = locale.split("_")
-            val country = parts.getOrElse(1) { "" }
-            val dots = Regex("""dots="(\d+)"""").find(attrs)?.groupValues?.get(1)
-                ?.toIntOrNull() ?: 6
-            val grade = Regex("""grade="(\d+)"""").find(attrs)?.groupValues?.get(1)
-                ?.toIntOrNull() ?: 1
-            val variant = Regex("""variant="([^"]*)"""").find(attrs)
-                ?.groupValues?.get(1).orEmpty()
-            // 用显式国家名表模拟 Activity 传入的 Locale.getDisplayCountry()，
-            // 不依赖 JVM 默认 locale；TW/HK/MO 仍由 regionName 的合规映射接管。
-            val displayCountry = mapOf(
-                "CA" to "加拿大", "CH" to "瑞士", "CN" to "中国", "DE" to "德国",
-                "FR" to "法国", "GB" to "英国", "US" to "美国",
-            )[country] ?: country
-            val seed = BrailleTableCatalog.TableSeed(
-                id = id,
-                language = parts[0],
-                country = country,
+        val seeds = GoogleBrailleCodes.entries.map { entry ->
+            val locale = entry.locale
+            BrailleTableCatalog.TableSeed(
+                id = entry.tableId,
+                language = locale.language,
+                country = locale.country,
                 localeName = "",
-                languageName = parts[0],
-                countryName = BrailleTableCatalog.regionName(country, displayCountry, true),
-                isEightDot = dots == 8,
-                grade = grade,
-                variant = variant,
+                languageName = locale.language,
+                countryName = locale.country,
+                isEightDot = entry.eightDot,
+                grade = 1,
+                variant = "",
+                // 名字在真机由谷歌资源提供；纯逻辑测试用 key 代替，只验结构。
+                displayName = entry.key,
             )
-            seed.copy(localeName = BrailleTableCatalog.compliantLocaleName(seed, labels))
-        }.toList()
-        // 因 zhcn-cbs-full 在本版 liblouis 加载失败已从清单移除，故总数 121 / 中文 6
-        assertEquals("服务侧表清单应有 121 张表", 121, seeds.size)
+        }
+        assertEquals("91 个方案一个都不能丢", 91, seeds.size)
 
         val groups = BrailleTableCatalog.build(seeds, "zh", labels)
-        // 因 zhcn-cbs-full 已从清单移除，总数 121
-        assertEquals("121 张表一张都不能丢", 121, groups.flatMap { it.choices }.size)
-        assertEquals("70 种语言 = 70 个第一级条目", 70, groups.size)
+        assertEquals("91 个方案一个都不能丢", 91, groups.flatMap { it.choices }.size)
+        assertEquals("51 种语言 = 51 个第一级条目", 51, groups.size)
         assertEquals("系统语言（中文）组必须置顶", "zh", groups.first().language)
-        // 因 zhcn-cbs-full 已从清单移除，中文组 6 张（4 六点 + 2 八点）
-        assertEquals("中文组实测 6 张表（4 六点 + 2 八点）", 6, groups.first().choices.size)
-        val chineseLabels = groups.first().choices.map { it.label }
+        assertEquals("中文组 5 个方案（4 中国 + 1 台湾）", 5, groups.first().choices.size)
+        assertEquals("英语组 6 个方案", 6, groups.single { it.language == "en" }.choices.size)
+        // 每个方案的名字都不能为空，否则读屏朗读空白。
+        assertTrue(groups.all { group -> group.choices.all { it.label.isNotBlank() } })
+    }
+
+    @Test
+    fun uncoveredTablesContinueTheGoogleGroupingAfterIt() {
+        val labels = BrailleTableCatalog.TableLabels(
+            genericGroupSuffix = "（通用）",
+            localePattern = "%1\$s（%2\$s）",
+            eightDot = "%1\$s（八点）",
+            variant = "%1\$s（%2\$s）",
+            grade = "%1\$s - %2\$d 级",
+            variantGrade = "%1\$s（%2\$s）- %3\$d 级",
+        )
+        fun seed(id: String, lang: String, name: String, country: String, grade: Int = 1) =
+            BrailleTableCatalog.TableSeed(
+                id = id,
+                language = lang,
+                country = country,
+                localeName = if (country.isEmpty()) "$name（通用）" else "$name（$country）",
+                languageName = name,
+                countryName = country,
+                isEightDot = false,
+                grade = grade,
+                variant = "",
+            )
+        val google = listOf(
+            seed("google-chinese", "zh", "中文", "CN"),
+            seed("google-english", "en", "英语", "US"),
+            seed("google-norwegian", "no", "挪威语", "NO"),
+        )
+        // 补进清单的只有「谷歌没有这个语言」的旧表；中文的两张八点表、nb-comp8
+        // 在 Activity 里就被 filter 掉了，不会传进来。
+        val extra = listOf(
+            seed("th-g0", "th", "泰语", "TH", grade = 0),
+            seed("th-g1", "th", "泰语", "TH", grade = 1),
+            seed("th-g2", "th", "泰语", "TH", grade = 2),
+            seed("lo-g1", "lo", "老挝语", "LA"),
+        )
+
+        val groups = BrailleTableCatalog.build(google + extra, "zh", labels, extra)
+
+        // 谷歌的三组在前，补进来的语言各自成组接在后面（泰语、老挝语）。
+        assertEquals("3 组谷歌语言 + 2 组补进来的语言", 5, groups.size)
+        val zh = groups.first()
+        assertEquals("谷歌组保持原样，不被补充表撑大", 1, zh.choices.size)
+        assertEquals("系统语言的谷歌组仍置顶", "zh", zh.language)
+        assertEquals(
+            "过滤后挪威语组只剩谷歌方案",
+            1,
+            groups.single { it.language == "no" }.choices.size,
+        )
+        assertEquals(
+            "nb 当作 no 的语言键，过滤时才不会漏成新组",
+            "no",
+            BrailleTableCatalog.groupLanguage("nb"),
+        )
+        val th = groups.single { it.language == "th" }
+        assertEquals("泰语三级都列出来", 3, th.choices.size)
         assertTrue(
-            "中文组必须同时含中国与中国台湾的表：$chineseLabels",
-            chineseLabels.any { it.contains("中国台湾") } &&
-                chineseLabels.any { it.contains("中国）") }
+            "同语言多等级要读出等级，否则三条「泰语（泰国）」无法区分",
+            th.choices.all { it.label.contains("级") },
         )
         assertTrue(
-            "无国家码的中文表要标「通用」，与地区表可区分：$chineseLabels",
-            chineseLabels.any { it.contains("（通用）") }
+            "补进来的组必须排在谷歌组之后",
+            groups.indexOf(groups.single { it.language == "en" }) < groups.indexOf(th) &&
+                groups.indexOf(groups.single { it.language == "en" }) <
+                groups.indexOf(groups.single { it.language == "lo" }),
         )
-        assertEquals("英语组实测 8 张表", 8, groups.single { it.language == "en" }.choices.size)
     }
 
     // -------------------------------------------------------------- 文案

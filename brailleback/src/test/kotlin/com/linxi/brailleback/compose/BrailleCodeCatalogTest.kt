@@ -4,6 +4,7 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.GoogleBrailleCodes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -234,40 +235,32 @@ class BrailleCodeCatalogTest {
     }
 
     @Test
-    fun realTableListKeepsEveryTableAndMakesAllEightDotTablesIndependentCodes() {
-        val candidates = listOf(File("service/src/main/res/xml/tablelist.xml"),
-            File("../service/src/main/res/xml/tablelist.xml"),
-            File("../../service/src/main/res/xml/tablelist.xml"))
-        val xml = candidates.firstOrNull { it.isFile }?.readText()
-            ?.replace(Regex("""<!--[\s\S]*?-->"""), "")
-            ?: error("找不到 tablelist.xml")
-        val rows = Regex("""<table\b([^>]*?)/>""").findAll(xml).toList()
-        fun attr(s: String, name: String) = Regex("""$name="([^"]+)"""").find(s)?.groupValues?.get(1)
-        val seeds = rows.mapNotNull { m ->
-            val a = m.groupValues[1]
-            val id = attr(a, "id") ?: return@mapNotNull null
-            val locale = attr(a, "locale") ?: return@mapNotNull null
-            val parts = locale.split("_")
+    fun googleCodeCatalogKeepsEveryCodeAndMakesEightDotCodesIndependent() {
+        // 清单口径已换成谷歌 92 个方案（STUB 不对外）：91 个方案、34 个八点方案，
+        // 每个方案一行，一级/二级不再拆成两行。
+        val seeds = GoogleBrailleCodes.entries.map { entry ->
+            val locale = entry.locale
             seed(
-                id = id,
-                language = parts[0],
-                country = parts.getOrElse(1) { "" },
-                eightDot = attr(a, "dots") == "8",
-                grade = attr(a, "grade")?.toIntOrNull() ?: 0,
-                variant = attr(a, "variant") ?: "",
-                languageName = parts[0],
-            )
+                id = entry.tableId,
+                language = locale.language,
+                country = locale.country,
+                eightDot = entry.eightDot,
+                languageName = locale.language,
+            ).copy(displayName = entry.key)
         }
-        val codes = groups(seeds).flatMap { it.codes }
-        // 因 zhcn-cbs-full 在本版 liblouis 加载失败已从清单移除，总数 121
-        assertEquals("121 张表一个都不能丢", 121, codes.size)
-        // 因 zhcn-cbs-full 已从清单移除，方案 ID 总数 121
-        assertEquals("121 个方案 ID 必须互不重复", 121, codes.map { it.id }.toSet().size)
-        assertEquals("实测 26 张八点表必须各自成为独立方案", 26, codes.count { it.eightDot })
-        assertTrue(codes.filter { it.eightDot }.all { it.label.contains("八点计算机盲文") })
-        assertFalse(codes.any { it.label.contains("（八点）") })
-        // 因 zhcn-cbs-full 已从清单移除，中文组 6 个（4 张六点 + 2 张八点）
-        assertEquals("中文组 6 个方案（4 张六点 + 2 张八点）", 6,
-            groups(seeds).single { it.language == "zh" }.codes.size)
+        val codeGroups = groups(seeds)
+        val codes = codeGroups.flatMap { it.codes }
+        assertEquals("91 个方案一个都不能丢", 91, codes.size)
+        assertEquals("方案 ID 必须互不重复", 91, codes.map { it.id }.toSet().size)
+        assertEquals("34 个八点方案必须各自成为独立方案", 34, codes.count { it.eightDot })
+        assertTrue(
+            "方案名取谷歌原名，不再追加「八点」后缀",
+            codes.none { it.label.endsWith("（八点）") },
+        )
+        assertEquals(
+            "中文组 5 个方案（4 中国 + 1 台湾）",
+            5,
+            codeGroups.single { it.language == "zh" }.codes.size,
+        )
     }
 }

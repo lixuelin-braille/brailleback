@@ -56,6 +56,10 @@ internal fun BrailleBackService.initializeDependencies() {
     ruleRepository = rules
     nodeBrailler = NodeBrailler(this, rules, selfBraille)
     initializeDisplayManager()
+    // 点显器的连接回调可能早于 displayManager 建好（当时只能跳过），
+    // 初始化完成后补一次默认值：否则旧版按 USB 推导写入的 true 会留在设置里
+    // 显示「开」，而运行时状态仍是关。
+    applyMotionModeDefault(SettingsStore.get(this))
     // 公告同时闪现在点显器上：只用点显器的用户也要能看到「已复制」这类结果。
     feedbackManager?.displayAnnouncer = { text -> displayManager?.showMessage(text) == true }
     initializeNavigationMode()

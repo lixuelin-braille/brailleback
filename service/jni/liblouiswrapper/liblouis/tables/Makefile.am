@@ -61,6 +61,8 @@ table_files = \
 	cy-cy-g1.utb \
 	cy-cy-g2.ctb \
 	cy.tbl \
+	cyrillicLetterDef6Dots.uti \
+	cyrillicTableLatinCompatibility.uti \
 	da-dk-6miscChars_1993.cti \
 	da-dk-6miscChars.cti \
 	da-dk-8miscChars_1993.cti \
@@ -123,6 +125,8 @@ table_files = \
 	en_GB.tbl \
 	en-in-g1.ctb \
 	en-nabcc.utb \
+	en-nz-g1.utb \
+	en-nz-g2.ctb \
 	en-ueb-chardefs.uti \
 	en-ueb-g1.ctb \
 	en-ueb-g2.ctb \
@@ -143,23 +147,27 @@ table_files = \
 	eo-g1-x-system.ctb \
 	eo.tbl \
 	es-chardefs.cti \
+	es-chem-8dots.utb \
+	es-chess.utb \
 	Es-Es-G0.utb \
 	es-g1.ctb \
 	es-g2.ctb \
+	es-math-8dots.utb \
 	es-no.utb \
 	es-new.dis \
 	es-old.dis \
-	es.tbl \
 	et-6dot.utb \
 	et-g0.utb \
 	ethio-g1.ctb \
 	eurodefs.cti \
+	eu.tbl \
 	fa-ir-comp8.ctb \
 	fa-ir-g1.utb \
 	fi-fi-8dot.ctb \
 	fil-g2.ctb \
 	fi.utb \
 	fr-bfu-comp68.cti \
+	fr-bfu-comp6-puncs-math.uti \
 	fr-bfu-comp6.utb \
 	fr-bfu-comp8.utb \
 	fr-bfu-g2.ctb \
@@ -168,6 +176,7 @@ table_files = \
 	gd.ctb \
 	gd.tbl \
 	gez.tbl \
+	gl.tbl \
 	gon.ctb \
 	gon.tbl \
 	grc-international-common.uti \
@@ -202,6 +211,8 @@ table_files = \
 	hr-g1.ctb \
 	hr-g1.tbl \
 	hr-translation.cti \
+	ht-g1.utb \
+	ht-frenchcompatibility.uti \
 	hu-backtranslate-correction.dis \
 	hu-backtranslate-word-corrections.cti \
 	hu-chardefs.cti \
@@ -264,6 +275,7 @@ table_files = \
 	kru.ctb \
 	kru.tbl \
 	ks-in-g1.utb \
+	ky-g1.utb \
 	latinLetterDef6Dots.uti \
 	latinLetterDef8Dots.uti \
 	latinLowercase.uti \
@@ -357,6 +369,7 @@ table_files = \
 	ru-letters.dis \
 	ru-litbrl.ctb \
 	ru-litbrl-detailed.utb \
+	ru-math.uti \
 	ru-ru-g1.ctb \
 	ru-unicode.dis \
 	rw-rw-g1.utb \
@@ -438,6 +451,7 @@ table_files = \
 	ukchardefs.cti \
 	uk-comp.utb \
 	uk-detailed.utb \
+	uk-eu.utb \
 	ukmaths_single_cell_defs.cti \
 	ukmaths_unicode_defs.cti \
 	uk.utb \

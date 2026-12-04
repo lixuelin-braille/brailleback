@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.googlecode.eyesfree.braille.translate.TableInfo
+import com.linxi.brailleback.GoogleBrailleCodes
 import com.linxi.brailleback.R
 import com.linxi.brailleback.SettingsActivity
 import com.linxi.brailleback.TranslatorManager
@@ -94,6 +95,11 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
     private var tables by mutableStateOf<List<BrailleTableCatalog.TableSeed>>(emptyList())
     private var autoLabel by mutableStateOf("")
 
+    /** 服务返回的真实表清单（含旧表），用于清单外的当前表拼名。 */
+    private var loadedTables: List<TableInfo> = emptyList()
+
+    /** 谷歌没收录、补进清单的旧表 id；Compose 侧据此把它们排到谷歌语言组之后。 */
+    private var extraSeedIds: Set<String> = emptySet()
     // 表清单加载状态：Loading 含初始读取与自动重试；Failed 是跑满次数后的明确失败态。
     private enum class TableLoadState { Loading, Failed }
     private var tableLoadState by mutableStateOf(TableLoadState.Loading)
@@ -205,10 +211,13 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
             // Locale.getDefault() 在 composable 里的调用判为 error——切语言时不会重组，
             // 分组会停在旧语言。LocalConfiguration 随配置变化触发重组。
             val systemLanguage = LocalConfiguration.current.locales[0].language
+            // 补进来的旧表要作为第四参传进去，否则它们会被当成谷歌方案、按语言名
+            // 混排进谷歌 51 组里；传进去后才能排在谷歌组之后单独成组。
             val tableGroups = BrailleTableCatalog.build(
                 tables,
                 systemLanguage,
                 tableLabels,
+                tables.filter { it.id in extraSeedIds },
             )
             val codeGroups = BrailleCodeCatalog.build(
                 tableGroups,
@@ -278,9 +287,7 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
                 showCurrentDialog = settings.showCurrentDialog,
                 title = screenTitle,
                 autoLabel = autoLabel,
-                currentTableLabel = BrailleCodeCatalog.labelForCode(
-                    currentTable, autoLabel, codeGroups, labels.loadingLabel
-                ),
+                currentTableLabel = currentTableLabel(currentTable, autoLabel, codeGroups, labels.loadingLabel),
                 currentTable = currentTable,
                 tablesLoadFailed = tableLoadState == TableLoadState.Failed,
                 wordWrap = settings.wordWrap,
@@ -343,21 +350,18 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
         val hadTables = tables.isNotEmpty()
         val infos: List<TableInfo> = manager.getTranslatorClient().getTables().orEmpty()
         val defaultInfo = manager.findDefaultTableInfo(false)
-        val seeds = infos.map { it.toSeed() }
-        val label = if (defaultInfo == null) {
-            getString(R.string.pref_braille_table_default_none_label)
-        } else {
-            val seed = defaultInfo.toSeed()
-            val gradeCount = seeds.count {
-                !it.isEightDot && it.localeKey() == seed.localeKey()
-            }
-            getString(
-                R.string.pref_braille_table_default_label,
-                BrailleTableCatalog.entryLabel(seed, gradeCount, tableLabels),
-            )
-        }
+        // 清单以谷歌 91 个方案为骨架，名字取谷歌读屏同一套资源；
+        // 谷歌没有的旧表（泰语、老挝语等）单独成组放在语言组之后，名字走旧模板。
+        val googleSeeds = GoogleBrailleCodes.seeds(
+            this,
+            infos.mapNotNull { it.id }.toSet(),
+        )
+        val extraSeeds = uncoveredLegacySeeds(infos)
+        val seeds = googleSeeds + extraSeeds
+        extraSeedIds = extraSeeds.mapTo(HashSet()) { it.id }
+        autoLabel = autoLabelFor(defaultInfo, infos)
+        loadedTables = infos
         tables = seeds
-        autoLabel = label
 
         if (seeds.isNotEmpty()) {
             retryAttempts = 0
@@ -370,7 +374,12 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
             // 表清单就绪才能把「方案池」和「当前方案」对账（逻辑与落盘都在 ViewModel 里，
             // 这里只负责把分组算出来喂给它）。
             val systemLanguage = Locale.getDefault().language
-            val tableGroups = BrailleTableCatalog.build(seeds, systemLanguage, tableLabels)
+            val tableGroups = BrailleTableCatalog.build(
+                seeds,
+                systemLanguage,
+                tableLabels,
+                extraSeeds,
+            )
             val codeGroups = BrailleCodeCatalog.build(tableGroups, seeds, tableLabels, codeLabels)
             viewModel.reconcileCodes(codeGroups, systemLanguage)
             return
@@ -385,6 +394,77 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
         } else {
             tableLoadState = TableLoadState.Failed
         }
+    }
+
+    /**
+     * 谷歌没有等价方案的旧表：`legacyEquivalent` 对不上的那批（泰语、老挝语、中文八点等）。
+     *
+     * 谷歌方案表（`google-*`）已经在 [GoogleBrailleCodes.seeds] 里，这里必须排除，
+     * 否则同一张表会出现两次。
+     *
+     * 不再按语言过滤：同一门语言谷歌已有方案时，补充表照样并进该语言组，
+     * 组内顺序由 [BrailleTableCatalog.build] 决定（六点在前、八点在后）。中文组
+     * 因此是「谷歌 5 个方案 + zh-comp8 / zh-TW-comp8 / zh-CN-sun-word」，
+     * 挪威语组是「谷歌方案 + nb-comp8」。真正一模一样的表（同一文件名、字节相同）
+     * 已从 `tablelist.xml` 删除，不靠这里遮掩。
+     */
+    private fun uncoveredLegacySeeds(
+        infos: List<TableInfo>,
+    ): List<BrailleTableCatalog.TableSeed> {
+        return infos
+            .filter {
+                val id = it.id.orEmpty()
+                id.isNotEmpty() &&
+                    !GoogleBrailleCodes.isCodeTable(id) &&
+                    GoogleBrailleCodes.legacyEquivalent(id) == null
+            }
+            .map { it.toSeed() }
+    }
+
+    /**
+     * 「盲文表」行的当前值。
+     *
+     * 清单里既有谷歌方案，也有谷歌未收录的旧表（泰语等）。旧表在清单里时直接用
+     * 清单给出的名字；表已被服务撤掉、不在清单里时按旧口径拼名，不能读成
+     * 「自动（……）」，否则盲人会以为在跟随系统。
+     */
+    private fun currentTableLabel(
+        currentTable: String,
+        autoLabel: String,
+        codeGroups: List<BrailleCodeCatalog.CodeGroup>,
+        loadingLabel: String,
+    ): String {
+        val listed = codeGroups.any { group -> group.codes.any { it.id == currentTable } }
+        if (currentTable != BrailleTableCatalog.AUTO_VALUE && !listed && currentTable.isNotEmpty()) {
+            loadedTables.firstOrNull { it.id == currentTable }?.let { info ->
+                val seed = info.toSeed()
+                val gradeCount = loadedTables.count { !it.isEightDot && it.locale == info.locale }
+                return BrailleTableCatalog.entryLabel(seed, gradeCount, tableLabels)
+            }
+        }
+        return BrailleCodeCatalog.labelForCode(currentTable, autoLabel, codeGroups, loadingLabel)
+    }
+
+    /**
+     * 「自动（……）」里的名字。
+     *
+     * 自动选中的是谷歌方案表就直接读方案名；服务回落到旧表（谷歌没有这张表）时，
+     * 仍按旧的「语言（地区）＋等级」口径拼，不朗读空白。
+     */
+    private fun autoLabelFor(defaultInfo: TableInfo?, infos: List<TableInfo>): String {
+        if (defaultInfo == null) {
+            return getString(R.string.pref_braille_table_default_none_label)
+        }
+        val codeName = GoogleBrailleCodes.entryForTable(defaultInfo.id)
+            ?.let { GoogleBrailleCodes.displayName(this, it.key) }
+        val name = if (!codeName.isNullOrEmpty()) {
+            codeName
+        } else {
+            val seed = defaultInfo.toSeed()
+            val gradeCount = infos.count { !it.isEightDot && it.locale == defaultInfo.locale }
+            BrailleTableCatalog.entryLabel(seed, gradeCount, tableLabels)
+        }
+        return getString(R.string.pref_braille_table_default_label, name)
     }
 
     /** 挂起下一次重试；延时走 lifecycleScope，Activity 销毁时随生命周期自动取消。 */
@@ -402,8 +482,7 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
         retryJob = null
     }
 
-    /** 清单自动到达后的无障碍播报，路径与同目录 DeviceConnectionComposeActivity 一致。 */
-    private fun announceTablesLoaded(count: Int) {
+    /** 清单自动到达后的无障碍播报，路径与同目录 DeviceConnectionComposeActivity 一致。 */    private fun announceTablesLoaded(count: Int) {
         window.decorView.announceForAccessibility(
             getString(R.string.compose_table_loaded_count, count)
         )

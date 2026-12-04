@@ -225,7 +225,11 @@ class TranslatorManager(context: Context) :
         if (mTableValueDefault == value) {
             return null
         }
-        return mTranslatorClient.getTranslator(value ?: return null)
+        val tableId = value ?: return null
+        // 谷歌方案把一级/二级合成一个方案：用户选的是基础表，这里按缩写开关
+        // 决定真正加载哪张表。旧表 id 原样返回，行为不变。
+        val resolvedId = GoogleBrailleCodes.resolveTableId(tableId, isContractedModeSelected())
+        return mTranslatorClient.getTranslator(resolvedId)
     }
 
     /**
@@ -316,11 +320,18 @@ class TranslatorManager(context: Context) :
             compareBy { it.grade }
         }
         val comparator = compareByDescending<TableInfo> { matchRank(it.locale, mLocale) }
+            // 同一 locale、同一等级下优先谷歌方案表：自动模式的标签要能读到方案名，
+            // 旧表 id 不在方案清单里，选中它只能显示旧口径的名字。
+            .thenByDescending { GoogleBrailleCodes.isCodeTable(it.id) }
             .then(gradeComparator)
         val localeTables = tables
             .filter { it.isEightDot == eightDot && it.locale.language == mLocale?.language }
             .sortedWith(comparator)
-        val ordered = ArrayList<TableInfo>(localeTables)
+        // 该语言的谷歌方案表排在旧表之前：名字、点数、缩写口径都按方案走；
+        // 方案表全部加载失败时，旧表仍在候选里兜底，不会从「能用」退化成「没有」。
+        val ordered = ArrayList<TableInfo>(localeTables.size + 1)
+        localeTables.filter { GoogleBrailleCodes.isCodeTable(it.id) }.forEach { ordered.add(it) }
+        localeTables.filterNot { GoogleBrailleCodes.isCodeTable(it.id) }.forEach { ordered.add(it) }
         if (includeFallback) {
             findFallbackTableInfo()?.let { ordered.add(it) }
         }
@@ -345,6 +356,9 @@ class TranslatorManager(context: Context) :
     }
 
     private fun findFallbackTableInfo(): TableInfo? {
+        // 兜底优先谷歌方案里的美式英语表，标签才读得出方案名；没有方案表再用旧表。
+        mTables?.firstOrNull { it.locale == Locale.US && GoogleBrailleCodes.isCodeTable(it.id) }
+            ?.let { return it }
         mTables?.forEach { table ->
             if (table.locale == Locale.US) {
                 return table

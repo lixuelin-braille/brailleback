@@ -166,7 +166,12 @@ class BrailleCodeContractTest {
             "store.putStringSet(keys.preferredCodes, next)",
             "store.putString(keys.table, corrected)",
             "val firstRun = !store.contains(keys.preferredCodes)",
-            "pool = pool + s.currentTable",
+            // 老用户旧表 id 先按表内容换成等价方案，再做池/当前纠正。
+            "GoogleBrailleCodes.legacyEquivalent(s.currentTable)",
+            // 谷歌未收录的旧表（泰语等）已列进清单，但不是「方案」：当前值停在旧表上
+            // 时只对账方案池、不纠正当前表，避免打字规则被静默换掉。
+            "!GoogleBrailleCodes.isCodeTable(current)",
+            "pool = pool + current",
             "store.putStringSet(keys.preferredCodes, pool)",
             "store.putString(keys.table, tableId)",
         ).forEach { fragment ->
@@ -236,8 +241,9 @@ class BrailleCodeContractTest {
     }
 
     @Test
-    // 因 zhcn-cbs-full 在本版 liblouis 加载失败已从清单移除，中文组 6 张（4 六点 + 2 八点）
-    fun realTableListStillHasFourChineseSixDotAndTwoEightDotTables() {
+    // 清单口径改为「与谷歌读屏一一对应」：中文是谷歌的 5 个方案（4 中国 + 1 台湾），
+    // 全是六点；旧 6 条中文表仍留在清单里，只为存量偏好还能解析。
+    fun googleChineseCodesCoverFiveSchemesAndKeepLegacyTables() {
         val xml = text("service/src/main/res/xml/tablelist.xml")
             .replace(Regex("""<!--[\s\S]*?-->"""), "")
         val rows = Regex("""<table\b([^>]*?)/>""").findAll(xml).toList()
@@ -246,14 +252,26 @@ class BrailleCodeContractTest {
         val chinese = rows.map { it.groupValues[1] }.filter {
             attr(it, "locale")?.startsWith("zh") == true
         }
-        assertEquals("中文表总数不能变", 6, chinese.size)
-        assertEquals("中文六点方案不能丢", 4, chinese.count { attr(it, "dots") == "6" })
-        assertEquals("中文八点方案不能丢", 2, chinese.count { attr(it, "dots") == "8" })
+        val googleChinese = chinese.filter { attr(it, "id")?.startsWith("google-") == true }
+        assertEquals("谷歌中文方案应有 5 个", 5, googleChinese.size)
         assertEquals(
-            "中文四张六点表靠 variant 区分，不能退化成一个布尔",
-            4,
-            chinese.filter { attr(it, "dots") == "6" }
-                .mapNotNull { attr(it, "variant") }.toSet().size
+            "谷歌中文方案必须与谷歌读屏逐条对应",
+            setOf(
+                "google-chinese-china-current-with-tones",
+                "google-chinese-china-current-without-tones",
+                "google-chinese-china-two-cells",
+                "google-chinese-china-common",
+                "google-chinese-taiwan",
+            ),
+            googleChinese.mapNotNull { attr(it, "id") }.toSet(),
+        )
+        assertEquals("谷歌中文方案全是六点", 5, googleChinese.count { attr(it, "dots") == "6" })
+        assertEquals(
+            "旧中文表必须留在清单里，否则老用户的 braille_table 解析不出来。" +
+                "字节级相同的 4 张（cbs/current/g1/g2）已删，只剩 3 张谷歌没有的：" +
+                "zh-comp8、zh-TW-comp8、zh-CN-sun-word",
+            3,
+            chinese.size - googleChinese.size,
         )
     }
 

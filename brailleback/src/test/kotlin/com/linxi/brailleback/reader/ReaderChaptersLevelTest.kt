@@ -139,7 +139,7 @@ class ReaderChaptersLevelTest {
     }
 
     @Test
-    fun detectStillDedupesAndCapsEntries() {
+    fun detectStillDedupesAndKeepsHundredsOfEntries() {
         val dup = chaptersOf("第一章 落难\n第一章 落难\n正文")
         assertEquals(1, dup.size)
 
@@ -148,10 +148,10 @@ class ReaderChaptersLevelTest {
             sb.append("第").append(i + 1).append("卷 卷名\n正文\n")
             sb.append("第").append(i + 1).append("章 标题\n正文\n")
         }
-        val capped = chaptersOf(sb.toString())
-        assertTrue("目录条目要有上限", capped.size <= 300)
-        // 上限截断不许把层级弄乱：卷仍是 0、章仍是 1。
-        assertTrue(capped.any { it.level == ReaderChapters.LEVEL_VOLUME })
-        assertTrue(capped.any { it.level == ReaderChapters.LEVEL_CHAPTER })
+        val all = chaptersOf(sb.toString())
+        assertEquals(800, all.size)
+        // 不截断也不许把层级弄乱：卷仍是 0、章仍是 1。
+        assertTrue(all.any { it.level == ReaderChapters.LEVEL_VOLUME })
+        assertTrue(all.any { it.level == ReaderChapters.LEVEL_CHAPTER })
     }
 }

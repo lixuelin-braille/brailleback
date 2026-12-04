@@ -4,6 +4,7 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.GoogleBrailleCodes
 import java.text.Collator
 
 /**
@@ -38,6 +39,19 @@ object BrailleTableCatalog {
 
     private const val DEFAULT_SPECIAL_TITLE = "特殊用途表"
     private const val DEFAULT_LEGACY_TITLE = "古代与语族表"
+
+    /**
+     * 补进清单的旧表按语言归组时的别名：`nb`（布克莫尔挪威语）与谷歌的 `no` 是同一门
+     * 语言，不并组会出现两个同名「挪威语」组。
+     */
+    private val GROUP_ALIASES = mapOf("nb" to "no")
+
+    /**
+     * 分组用的语言键（小写，过 [GROUP_ALIASES]）。清单要判断「这张旧表的语言谷歌有没有」，
+     * 用的是同一个口径，否则 `nb-comp8` 会被当成新语言又单起一个「挪威语」组。
+     */
+    fun groupLanguage(language: String): String =
+        GROUP_ALIASES[language.lowercase()] ?: language.lowercase()
 
     /**
      * 表用途。界面上只有普通语言表按「语言 → 国家/地区 → 变体」陈列。
@@ -101,6 +115,7 @@ object BrailleTableCatalog {
         "ko" to "KR", "ca" to "ES", "es" to "ES", "haw" to "US", "iu" to "CA",
         "afr" to "ZA", "xh" to "ZA", "zu" to "ZA", "ve" to "ZA",
         "tsn" to "BW", "nso" to "ZA", "sot" to "LS", "bo" to "CN",
+        "ky" to "KG", "gl" to "ES", "eu" to "ES", "ht" to "HT", "mi" to "NZ",
     )
 
     /** 一张表在界面上需要的全部信息；本地化显示名由 Activity 层算好后传入。 */
@@ -116,6 +131,13 @@ object BrailleTableCatalog {
         val isEightDot: Boolean,
         val grade: Int,
         val variant: String,
+        /**
+         * 现成的用户可见名。非空时压过所有模板（[entryLabel]、[compliantLocaleName]）。
+         *
+         * 谷歌方案（[com.linxi.brailleback.GoogleBrailleCodes]）直接用谷歌读屏的方案名，
+         * 不再由「语言（国家）」+「等级」拼装；旧表路径留空，行为不变。
+         */
+        val displayName: String? = null,
     ) {
         /** 与旧 `TranslatorManager.getRelatedTables` 的分组口径一致：locale 相同才算同族。 */
         fun localeKey(): String = "$language-$country"
@@ -209,6 +231,7 @@ object BrailleTableCatalog {
 
     /** 单张表的显示名，与旧版 `createTableDisplayName` 一一对应。 */
     fun entryLabel(seed: TableSeed, siblingGradeCount: Int, labels: TableLabels): String {
+        seed.displayName?.let { return it }
         if (seed.isEightDot) {
             return labels.eightDot.format(seed.localeName)
         }
@@ -242,13 +265,19 @@ object BrailleTableCatalog {
      * （无国家码的通用表排最前），再六点先于八点、等级升序、变体按 Collator；
      * 组内不产生任何分组标题，整屏平铺。
      *
-     * 特殊用途表（rank 2）与古代/语族表（rank 3）排在所有语言组之后，
+     * 特殊用途表（rank 3）、古代/语族表（rank 4）排在所有语言组之后，
      * 各自成组、内部按表名排；它们不进 [gradeCounts]，避免把同语言的等级判断带偏。
+     * 谷歌没收录的旧表（[extraSeeds]，rank 2）照谷歌的分组方式继续往下补：自己成
+     * 语言组、排在谷歌 51 组之后；如果这门语言谷歌已有方案，就并进那一组、排在该组
+     * 末尾（六点在前、八点在后，中文的两张八点表和 `zh-CN-sun-word`、挪威语的
+     * `nb-comp8` 都是这样）。同一张表不会再出现两个 id：字节级相同的重复行已从
+     * `tablelist.xml` 删掉。
      */
     fun build(
         seeds: List<TableSeed>,
         systemLanguage: String,
         labels: TableLabels,
+        extraSeeds: List<TableSeed> = emptyList(),
     ): List<TableGroup> {
         val collator = Collator.getInstance()
 
@@ -264,6 +293,13 @@ object BrailleTableCatalog {
             }
         }
 
+        // 谷歌方案覆盖了哪些语言：只有这些语言组排在前两档（系统语言置顶）。
+        val extraIds = extraSeeds.mapTo(HashSet()) { it.id }
+        val googleLanguages = languageSeeds.asSequence()
+            .filter { it.id !in extraIds }
+            .map { it.language.lowercase() }
+            .toSet()
+
         // 旧版 gradeCount 统计「同 locale 的非八点表」，这里按同一口径预计算。
         val gradeCounts = languageSeeds.asSequence()
             .filter { !it.isEightDot }
@@ -271,9 +307,15 @@ object BrailleTableCatalog {
             .eachCount()
 
         // 按语言码聚合，不用显示名当 key：界面语言切换后仍是同一组。
+        // 补进来的旧表先过 [GROUP_ALIASES]，nb 与谷歌的 no 并成一组。
         val grouped = LinkedHashMap<String, MutableList<TableSeed>>()
         languageSeeds.forEach { seed ->
-            grouped.getOrPut(seed.language.lowercase()) { ArrayList() }.add(seed)
+            val groupKey = if (seed.id in extraIds) {
+                groupLanguage(seed.language)
+            } else {
+                seed.language
+            }
+            grouped.getOrPut(groupKey.lowercase()) { ArrayList() }.add(seed)
         }
 
         data class Ranked(val rank: Int, val group: TableGroup)
@@ -281,13 +323,20 @@ object BrailleTableCatalog {
         val languageGroups = grouped.map { (language, members) ->
             val sorted = members.sortedWith(
                 compareBy<TableSeed>(
+                    // 谷歌方案优先：同一门语言的补充表（八点、词级）一律排在其后，
+                    // 这样「中文」组永远是谷歌 5 个方案在前、补充表在后。
+                    { if (it.id.startsWith(GoogleBrailleCodes.ID_PREFIX)) 0 else 1 },
                     { collator.getCollationKey(it.countryName) },
                     { it.isEightDot },
                     { it.grade },
                     { collator.getCollationKey(it.variant) },
                 )
             )
-            val rank = if (language.equals(systemLanguage, ignoreCase = true)) 0 else 1
+            val rank = when {
+                language !in googleLanguages -> 2
+                language.equals(systemLanguage, ignoreCase = true) -> 0
+                else -> 1
+            }
             Ranked(
                 rank,
                 TableGroup(
@@ -326,7 +375,7 @@ object BrailleTableCatalog {
         if (specialSeeds.isNotEmpty()) {
             extras.add(
                 extraGroup(
-                    2,
+                    3,
                     SPECIAL_GROUP_KEY,
                     labels.specialGroupTitle.ifEmpty { DEFAULT_SPECIAL_TITLE },
                     specialSeeds,
@@ -336,7 +385,7 @@ object BrailleTableCatalog {
         if (legacySeeds.isNotEmpty()) {
             extras.add(
                 extraGroup(
-                    3,
+                    4,
                     LEGACY_GROUP_KEY,
                     labels.legacyGroupTitle.ifEmpty { DEFAULT_LEGACY_TITLE },
                     legacySeeds,

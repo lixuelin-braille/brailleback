@@ -22,14 +22,7 @@
 <table-list>
 
     <!-- Arabic -->
-    <table
-         id="ar-g1"
-         locale="ar"
-         dots="6"
-         grade="1"
-         fileName="ar-ar-g1.utb" />
-
-    <!-- Bulgarian -->
+        <!-- Bulgarian -->
     <table
          id="bg-comp8"
          locale="bg"
@@ -60,76 +53,25 @@
          fileName="cs-g1.ctb" />
 
     <!-- Danish -->
-    <table
-         id="da-comp8"
-         locale="da"
-         dots="8"
-         fileName="da-dk-g18.ctb" />
-    <table
-         id="da-g1"
-         locale="da"
-         dots="6"
-         grade="1"
-         fileName="da-dk-g16.ctb" />
-  <table
-         id="da-g2"
-         locale="da"
-         dots="6"
-         grade="2"
-         fileName="da-dk-g26.ctb" />
-
-    <!-- Dutch -->
-    <table
-         id="nl-g1"
-         locale="nl"
-         dots="6"
-         grade="1"
-         fileName="nl-NL-g0.utb" />
-
-    <!-- English -->
+              <!-- Dutch -->
+        <!-- English -->
     <table
          id="en-CA-comp8"
          locale="en_CA"
          dots="8"
          fileName="en_CA.ctb" />
-    <table
-         id="en-GB-g1"
-         locale="en_GB"
-         dots="6"
-         grade="1"
-         fileName="en-gb-g1.utb" />
-    <table
+        <table
          id="en-GB-g2"
          locale="en_GB"
          dots="6"
          grade="2"
          fileName="en-GB-g2.ctb" />
-    <table
-         id="en-UEB-g1"
-         locale="en"
-         dots="6"
-         grade="1"
-         variant="UEB"
-         fileName="en-ueb-g1.ctb"/>
-    <table
-         id="en-UEB-g2"
-         locale="en"
-         dots="6"
-         grade="2"
-         variant="UEB"
-         fileName="en-ueb-g2.ctb"/>
-    <table
+            <table
          id="en-US-comp8"
          locale="en_US"
          dots="8"
          fileName="en-us-comp8.ctb" />
-    <table
-         id="en-US-g1"
-         locale="en_US"
-         dots="6"
-         grade="1"
-         fileName="en-us-g1.ctb" />
-    <table
+        <table
          id="en-US-g2"
          locale="en_US"
          dots="6"
@@ -137,111 +79,26 @@
          fileName="en-us-g2.ctb" />
 
     <!-- Estonian -->
-    <table
-         id="et-comp8"
-         locale="et"
-         dots="8"
-         fileName="et-g0.utb" />
-
-    <!-- French -->
-    <table
-         id="fr-comp8"
-         locale="fr"
-         dots="8"
-         fileName="fr-bfu-comp8.utb" />
-    <table
-         id="fr-CA-g1"
-         locale="fr_CA"
-         dots="6"
-         grade="1"
-         fileName="fr-bfu-comp6.utb" />
-    <table
-         id="fr-CA-g2"
-         locale="fr_CA"
-         dots="6"
-         grade="2"
-         fileName="fr-bfu-g2.ctb" />
-    <table
-         id="fr-FR-g1"
-         locale="fr_FR"
-         dots="6"
-         grade="1"
-         fileName="fr-bfu-comp6.utb" />
-    <table
-         id="fr-FR-g2"
-         locale="fr_FR"
-         dots="6"
-         grade="2"
-         fileName="fr-bfu-g2.ctb" />
-
-    <!-- Finnish -->
+        <!-- French -->
+                        <!-- Finnish -->
     <!-- liblouis contains a few variants of this table, all being 8 dot
          computer braille. -->
-    <table
-         id="fi-comp8"
-         locale="fi"
-         dots="8"
-         fileName="fi-fi-8dot.ctb" />
-
-    <!-- German -->
-    <table
-         id="de-comp8"
-         locale="de"
-         dots="8"
-         fileName="de-de-comp8.ctb" />
-    <table
-         id="de-CH-g0"
-         locale="de_CH"
-         dots="6"
-         grade="0"
-         fileName="de-g0.utb" />
-    <table
+        <!-- German -->
+            <table
          id="de-CH-g1"
          locale="de_CH"
          dots="6"
          grade="1"
          fileName="de-g1.ctb" />
-    <table
-         id="de-CH-g2"
-         locale="de_CH"
-         dots="6"
-         grade="2"
-         fileName="de-g2.ctb" />
-    <table
-         id="de-DE-g0"
-         locale="de_DE"
-         dots="6"
-         grade="0"
-         fileName="de-g0.utb" />
-    <table
+            <table
          id="de-DE-g1"
          locale="de_DE"
          dots="6"
          grade="1"
          fileName="de-g1.ctb" />
-    <table
-         id="de-DE-g2"
-         locale="de_DE"
-         dots="6"
-         grade="2"
-         fileName="de-g2.ctb" />
-
-    <!-- Greek -->
-    <table
-         id="el-g1"
-         locale="el"
-         dots="6"
-         grade="1"
-         fileName="el.ctb" />
-
-    <!-- Hebrew -->
-    <table
-         id="he-comp8"
-         locale="he"
-         dots="8"
-         fileName="he-IL-comp8.utb" />
-
-    <!-- Hindi -->
+        <!-- Greek -->
+        <!-- Hebrew -->
+        <!-- Hindi -->
     <table
          id="hi-g1"
          locale="hi"
@@ -250,12 +107,7 @@
          fileName="hi-in-g1.utb" />
 
     <!-- Hungarian -->
-    <table
-         id="hu-comp8"
-         locale="hu"
-         dots="8"
-         fileName="hu-hu-comp8.ctb" />
-    <table
+        <table
          id="hu-g1"
          locale="hu"
          dots="6"
@@ -263,26 +115,8 @@
          fileName="hu-hu-g1.ctb" />
 
     <!-- Icelandic -->
-    <table
-         id="is-comp8"
-         locale="is"
-         dots="8"
-         fileName="is.ctb" />
-
-    <!-- Italian -->
-    <table
-         id="it-comp8"
-         locale="it"
-         dots="8"
-         fileName="it-it-comp8.utb" />
-    <table
-         id="it-g1"
-         locale="it"
-         dots="6"
-         grade="1"
-         fileName="it-it-comp6.utb" />
-
-    <!-- Korean -->
+        <!-- Italian -->
+            <!-- Korean -->
     <table
          id="ko-g1"
          locale="ko"
@@ -317,13 +151,7 @@
          locale="nb"
          dots="8"
          fileName="no-no-comp8.ctb" />
-    <table
-         id="nb-g0"
-         locale="nb"
-         dots="6"
-         grade="0"
-         fileName="no-no-g0.utb" />
-    <table
+        <table
          id="nb-g1"
          locale="nb"
          dots="6"
@@ -335,14 +163,7 @@
          dots="6"
          grade="2"
          fileName="no-no-g2.ctb" />
-    <table
-         id="nb-g3"
-         locale="nb"
-         dots="6"
-         grade="3"
-         fileName="no-no-g3.ctb" />
-
-    <!-- Polish -->
+        <!-- Polish -->
     <table
          id="pl-g1"
          locale="pl"
@@ -351,18 +172,7 @@
          fileName="Pl-Pl-g1.utb" />
 
     <!-- Portugese -->
-    <table
-         id="pt-comp8"
-         locale="pt"
-         dots="8"
-         fileName="pt-pt-comp8.ctb" />
-    <table
-         id="pt-g1"
-         locale="pt"
-         dots="6"
-         grade="1"
-         fileName="pt-pt-g1.utb" />
-    <table
+            <table
          id="pt-g2"
          locale="pt"
          dots="6"
@@ -390,15 +200,7 @@
          fileName="ru-litbrl.ctb" />
 
     <!-- Serbian -->
-    <table
-         id="sr-g1"
-         locale="sr"
-         dots="6"
-         grade="1"
-         fileName="sr-g1.ctb" />
-
-
-    <!-- Slovak -->
+        <!-- Slovak -->
     <table
          id="sk-g1"
          locale="sk"
@@ -420,12 +222,7 @@
          fileName="sl-si-g1.utb" />
 
     <!-- Spanish -->
-    <table
-         id="es-comp8"
-         locale="es"
-         dots="8"
-         fileName="Es-Es-G0.utb" />
-    <table
+        <table
          id="es-g1"
          locale="es"
          dots="6"
@@ -433,12 +230,7 @@
          fileName="es-g1.ctb" />
 
     <!-- Swedish -->
-    <table
-         id="sv-comp8"
-         locale="sv"
-         dots="8"
-         fileName="sv-1996.ctb" />
-    <table
+        <table
          id="sv-g1"
          locale="sv"
          dots="6"
@@ -453,13 +245,7 @@
          fileName="tr.ctb" />
 
     <!-- Vietnamese -->
-    <table
-         id="vi-comp8"
-         locale="vi"
-         dots="8"
-         fileName="vi-cb8.utb" />
-
-    <!-- Chinese -->
+        <!-- Chinese -->
     <table
          id="zh-comp8"
          locale="zh"
@@ -474,36 +260,16 @@
          属本地派生表（非上游 3.38.0 自带），已从清单移除并从表包排除；
          实测它在本版 liblouis 能编译（2026-11-24 探针验证），排除属产品取舍，
          不是兼容性问题。默认表为 zhcn-cbs（国家通用盲文方案）。 -->
+        <!-- 阳光 8.4 词库全量连写版：单字走 zhcn-sun.ctb，词组走 zhcn-sun-word.ctb
+         （80,913 条 always 规则，点码取自词库「带调」档，调号已标定）。 -->
     <table
-         id="zh-CN-cbs"
+         id="zh-CN-sun-word"
          locale="zh_CN"
          dots="6"
          grade="1"
-         variant="国家通用盲文方案"
-         fileName="zhcn-cbs.ctb" />
-    <table
-         id="zh-CN-current"
-         locale="zh_CN"
-         dots="6"
-         grade="1"
-         variant="现行盲文"
-         fileName="zh_CHN.tbl" />
-    <table
-         id="zh-CN-g1"
-         locale="zh_CN"
-         dots="6"
-         grade="1"
-         variant="现行盲文（标调）"
-         fileName="zhcn-g1.ctb" />
-    <table
-         id="zh-CN-g2"
-         locale="zh_CN"
-         dots="6"
-         grade="2"
-         variant="双拼盲文"
-         fileName="zhcn-g2.ctb" />
-
-    <!-- 以下为补全：liblouis 上游已支持、本清单此前零登记的语言 -->
+         variant="阳光通用盲文（词库连写）"
+         fileName="zhcn-sun-word.ctb" />
+                <!-- 以下为补全：liblouis 上游已支持、本清单此前零登记的语言 -->
 
     <!-- Afrikaans -->
     <table
@@ -544,13 +310,7 @@
          fileName="chr-us-g1.ctb" />
 
     <!-- Welsh -->
-    <table
-         id="cy-g1"
-         locale="cy"
-         dots="6"
-         grade="1"
-         fileName="cy-cy-g1.utb" />
-    <table
+        <table
          id="cy-g2"
          locale="cy"
          dots="6"
@@ -619,14 +379,7 @@
          fileName="haw-us-g1.ctb" />
 
     <!-- Hebrew -->
-    <table
-         id="he-g1"
-         locale="he"
-         dots="6"
-         grade="1"
-         fileName="he-IL.utb" />
-
-    <!-- Armenian -->
+        <!-- Armenian -->
     <table
          id="hy-g1"
          locale="hy"
@@ -659,14 +412,7 @@
          fileName="kk.utb" />
 
     <!-- Khmer -->
-    <table
-         id="km-g1"
-         locale="km"
-         dots="6"
-         grade="1"
-         fileName="km-g1.utb" />
-
-    <!-- Luganda -->
+        <!-- Luganda -->
     <table
          id="lg-g1"
          locale="lg"
@@ -765,14 +511,7 @@
          fileName="sw-ke-g2.ctb" />
 
     <!-- Tamil -->
-    <table
-         id="ta-g1"
-         locale="ta"
-         dots="6"
-         grade="1"
-         fileName="ta-ta-g1.ctb" />
-
-    <!-- Thai -->
+        <!-- Thai -->
     <table
          id="th-g1"
          locale="th"
@@ -801,28 +540,8 @@
          fileName="tt.utb" />
 
     <!-- Ukrainian -->
-    <table
-         id="uk-g1"
-         locale="uk"
-         dots="6"
-         grade="1"
-         fileName="uk.utb" />
-
-    <!-- Urdu -->
-    <table
-         id="ur-g1"
-         locale="ur"
-         dots="6"
-         grade="1"
-         fileName="ur-pk-g1.utb" />
-    <table
-         id="ur-g2"
-         locale="ur"
-         dots="6"
-         grade="2"
-         fileName="ur-pk-g2.ctb" />
-
-    <!-- Uzbek -->
+        <!-- Urdu -->
+            <!-- Uzbek -->
     <table
          id="uz-g1"
          locale="uz"
@@ -879,4 +598,869 @@
          dots="6"
          grade="2"
          fileName="zu-za-g2.ctb" />
+
+    <!-- ==========================================================
+         谷歌读屏方案（92 个，STUB 不对外）
+         每组一条基础表 + 可选一条 -g2 二级表，条目名在 Kotlin 侧由
+         BrailleLanguages.Code.getUserFacingName() 提供，见 GoogleBrailleCodes.kt
+         ========================================================== -->
+
+    <!-- ARABIC -->
+    <table
+         id="google-arabic"
+         locale="ar"
+         dots="6"
+         grade="1"
+         fileName="ar-ar-g1.utb" />
+
+    <table
+         id="google-arabic-g2"
+         locale="ar"
+         dots="6"
+         grade="2"
+         fileName="ar-ar-g2.ctb" />
+
+    <!-- ARABIC_COMP8 -->
+    <table
+         id="google-arabic-comp8"
+         locale="ar"
+         dots="8"
+         fileName="ar-ar-comp8.utb" />
+
+    <!-- BULGARIAN -->
+    <table
+         id="google-bulgarian"
+         locale="bg"
+         dots="6"
+         grade="1"
+         fileName="bg.utb" />
+
+    <!-- BULGARIAN_COMP8 -->
+    <table
+         id="google-bulgarian-comp8"
+         locale="bg"
+         dots="8"
+         fileName="bg.tbl" />
+
+    <!-- CANTONESE -->
+    <table
+         id="google-cantonese"
+         locale="yue"
+         dots="6"
+         grade="1"
+         fileName="zh-hk.ctb" />
+
+    <!-- CATALAN -->
+    <table
+         id="google-catalan"
+         locale="ca"
+         dots="6"
+         grade="1"
+         fileName="ca.tbl" />
+
+    <!-- CHINESE_CHINA_CURRENT_WITH_TONES -->
+    <table
+         id="google-chinese-china-current-with-tones"
+         locale="zh_CN"
+         dots="6"
+         grade="1"
+         fileName="zhcn-g1.ctb" />
+
+    <!-- CHINESE_CHINA_CURRENT_WITHOUT_TONES -->
+    <table
+         id="google-chinese-china-current-without-tones"
+         locale="zh_CN"
+         dots="6"
+         grade="1"
+         fileName="zh_CHN.tbl" />
+
+    <!-- CHINESE_CHINA_TWO_CELLS -->
+    <table
+         id="google-chinese-china-two-cells"
+         locale="zh_CN"
+         dots="6"
+         grade="1"
+         fileName="zhcn-g2.ctb" />
+
+    <!-- CHINESE_CHINA_COMMON -->
+    <table
+         id="google-chinese-china-common"
+         locale="zh_CN"
+         dots="6"
+         grade="1"
+         fileName="zhcn-cbs.ctb" />
+
+    <!-- CHINESE_TAIWAN -->
+    <table
+         id="google-chinese-taiwan"
+         locale="zh_TW"
+         dots="6"
+         grade="1"
+         fileName="zh-tw.ctb" />
+
+    <!-- CROATIAN -->
+    <table
+         id="google-croatian"
+         locale="hr"
+         dots="6"
+         grade="1"
+         fileName="hr-g1.tbl" />
+
+    <!-- CROATIAN_COMP8 -->
+    <table
+         id="google-croatian-comp8"
+         locale="hr"
+         dots="8"
+         fileName="hr-comp8.tbl" />
+
+    <!-- CZECH -->
+    <table
+         id="google-czech"
+         locale="cs"
+         dots="6"
+         grade="1"
+         fileName="cs.tbl" />
+
+    <!-- CZECH_COMP8 -->
+    <table
+         id="google-czech-comp8"
+         locale="cs"
+         dots="8"
+         fileName="cs-comp8.utb" />
+
+    <!-- DANISH -->
+    <table
+         id="google-danish"
+         locale="da"
+         dots="6"
+         grade="1"
+         fileName="da-dk-g16.ctb" />
+
+    <table
+         id="google-danish-g2"
+         locale="da"
+         dots="6"
+         grade="2"
+         fileName="da-dk-g26.ctb" />
+
+    <!-- DANISH_8 -->
+    <table
+         id="google-danish-8"
+         locale="da"
+         dots="8"
+         fileName="da-dk-g18.ctb" />
+
+    <!-- DANISH_COMP8 -->
+    <table
+         id="google-danish-comp8"
+         locale="da"
+         dots="8"
+         fileName="da-dk-g08.ctb" />
+
+    <!-- DUTCH_NL -->
+    <table
+         id="google-dutch-nl"
+         locale="nl_NL"
+         dots="6"
+         grade="1"
+         fileName="nl-NL-g0.utb" />
+
+    <!-- DUTCH_COMP8 -->
+    <table
+         id="google-dutch-comp8"
+         locale="nl"
+         dots="8"
+         fileName="nl-comp8.utb" />
+
+    <!-- EN_IN -->
+    <table
+         id="google-en-in"
+         locale="en_IN"
+         dots="6"
+         grade="1"
+         fileName="en-in-g1.ctb" />
+
+    <!-- UEB -->
+    <table
+         id="google-ueb"
+         locale="en"
+         dots="6"
+         grade="1"
+         fileName="en-ueb-g1.ctb" />
+
+    <table
+         id="google-ueb-g2"
+         locale="en"
+         dots="6"
+         grade="2"
+         fileName="en-ueb-g2.ctb" />
+
+    <!-- EN_UK -->
+    <table
+         id="google-en-uk"
+         locale="en_GB"
+         dots="6"
+         grade="1"
+         fileName="en-gb-g1.utb" />
+
+    <table
+         id="google-en-uk-g2"
+         locale="en_GB"
+         dots="6"
+         grade="2"
+         fileName="en_GB.tbl" />
+
+    <!-- EN_US_EBAE -->
+    <table
+         id="google-en-us-ebae"
+         locale="en_US"
+         dots="6"
+         grade="1"
+         fileName="en-us-g1.ctb" />
+
+    <table
+         id="google-en-us-ebae-g2"
+         locale="en_US"
+         dots="6"
+         grade="2"
+         fileName="en_US.tbl" />
+
+    <!-- EN_NABCC -->
+    <table
+         id="google-en-nabcc"
+         locale="en"
+         dots="8"
+         fileName="en-nabcc.utb" />
+
+    <!-- EN_COMP6 -->
+    <table
+         id="google-en-comp6"
+         locale="en_US"
+         dots="6"
+         grade="1"
+         fileName="en-us-comp6.ctb" />
+
+    <!-- ESTONIAN -->
+    <table
+         id="google-estonian"
+         locale="et"
+         dots="8"
+         fileName="et-g0.utb" />
+
+    <!-- FINNISH -->
+    <table
+         id="google-finnish"
+         locale="fi"
+         dots="6"
+         grade="1"
+         fileName="fi.utb" />
+
+    <!-- FINNISH_COMP8 -->
+    <table
+         id="google-finnish-comp8"
+         locale="fi"
+         dots="8"
+         fileName="fi-fi-8dot.ctb" />
+
+    <!-- FRENCH -->
+    <table
+         id="google-french"
+         locale="fr"
+         dots="6"
+         grade="1"
+         fileName="fr-bfu-comp6.utb" />
+
+    <table
+         id="google-french-g2"
+         locale="fr"
+         dots="6"
+         grade="2"
+         fileName="fr-bfu-g2.ctb" />
+
+    <!-- FRENCH_COMP8 -->
+    <table
+         id="google-french-comp8"
+         locale="fr"
+         dots="8"
+         fileName="fr-bfu-comp8.utb" />
+
+    <!-- GREEK -->
+    <table
+         id="google-greek"
+         locale="el"
+         dots="6"
+         grade="1"
+         fileName="el.ctb" />
+
+    <!-- GREEK_INTERNATIONAL -->
+    <table
+         id="google-greek-international"
+         locale="grc"
+         dots="6"
+         grade="1"
+         fileName="grc-international-en.utb" />
+
+    <!-- GERMAN -->
+    <table
+         id="google-german"
+         locale="de"
+         dots="6"
+         grade="1"
+         fileName="de-g0.utb" />
+
+    <table
+         id="google-german-g2"
+         locale="de"
+         dots="6"
+         grade="2"
+         fileName="de-g2.ctb" />
+
+    <!-- GERMAN_COMP8 -->
+    <table
+         id="google-german-comp8"
+         locale="de"
+         dots="8"
+         fileName="de-de-comp8.ctb" />
+
+    <!-- GUJARATI -->
+    <table
+         id="google-gujarati"
+         locale="gu_IN"
+         dots="6"
+         grade="1"
+         fileName="gu.tbl" />
+
+    <!-- HEBREW -->
+    <table
+         id="google-hebrew"
+         locale="he_IL"
+         dots="6"
+         grade="1"
+         fileName="he-IL.utb" />
+
+    <!-- HEBREW_COMP8 -->
+    <table
+         id="google-hebrew-comp8"
+         locale="he_IL"
+         dots="8"
+         fileName="he-IL-comp8.utb" />
+
+    <!-- HINDI -->
+    <table
+         id="google-hindi"
+         locale="hi_IN"
+         dots="6"
+         grade="1"
+         fileName="hi.tbl" />
+
+    <!-- HUNGARIAN -->
+    <table
+         id="google-hungarian"
+         locale="hu"
+         dots="6"
+         grade="1"
+         fileName="hu.tbl" />
+
+    <table
+         id="google-hungarian-g2"
+         locale="hu"
+         dots="6"
+         grade="2"
+         fileName="hu-hu-g2.ctb" />
+
+    <!-- HUNGARIAN_COMP8 -->
+    <table
+         id="google-hungarian-comp8"
+         locale="hu"
+         dots="8"
+         fileName="hu-hu-comp8.ctb" />
+
+    <!-- ICELANDIC -->
+    <table
+         id="google-icelandic"
+         locale="is"
+         dots="6"
+         grade="1"
+         fileName="is.tbl" />
+
+    <!-- ICELANDIC_COMP8 -->
+    <table
+         id="google-icelandic-comp8"
+         locale="is"
+         dots="8"
+         fileName="is.ctb" />
+
+    <!-- ITALIAN_COMP6 -->
+    <table
+         id="google-italian-comp6"
+         locale="it"
+         dots="6"
+         grade="1"
+         fileName="it-it-comp6.utb" />
+
+    <!-- ITALIAN_COMP8 -->
+    <table
+         id="google-italian-comp8"
+         locale="it"
+         dots="8"
+         fileName="it-it-comp8.utb" />
+
+    <!-- JAPANESE -->
+    <table
+         id="google-japanese"
+         locale="ja"
+         dots="8"
+         fileName="ja-kantenji-ucs2.utb" />
+
+    <!-- KANNADA -->
+    <table
+         id="google-kannada"
+         locale="kn"
+         dots="6"
+         grade="1"
+         fileName="kn.tbl" />
+
+    <!-- KHMER -->
+    <table
+         id="google-khmer"
+         locale="km"
+         dots="6"
+         grade="1"
+         fileName="km-g1.utb" />
+
+    <!-- KOREAN_2006 -->
+    <table
+         id="google-korean-2006"
+         locale="ko"
+         dots="6"
+         grade="1"
+         fileName="ko-2006-g1.ctb" />
+
+    <table
+         id="google-korean-2006-g2"
+         locale="ko"
+         dots="6"
+         grade="2"
+         fileName="ko-2006-g2.ctb" />
+
+    <!-- KURDISH -->
+    <table
+         id="google-kurdish"
+         locale="ckb"
+         dots="6"
+         grade="1"
+         fileName="ckb.tbl" />
+
+    <!-- LATVIAN -->
+    <table
+         id="google-latvian"
+         locale="lv"
+         dots="6"
+         grade="1"
+         fileName="lv.tbl" />
+
+    <!-- LITHUANIAN -->
+    <table
+         id="google-lithuanian"
+         locale="lt"
+         dots="6"
+         grade="1"
+         fileName="lt-6dot.utb" />
+
+    <!-- LITHUANIAN_8 -->
+    <table
+         id="google-lithuanian-8"
+         locale="lt"
+         dots="8"
+         fileName="lt-8dot.utb" />
+
+    <!-- MALAYALAM_IN -->
+    <table
+         id="google-malayalam-in"
+         locale="ml_IN"
+         dots="6"
+         grade="1"
+         fileName="ml.tbl" />
+
+    <!-- MARATHI_IN -->
+    <table
+         id="google-marathi-in"
+         locale="mr_IN"
+         dots="6"
+         grade="1"
+         fileName="mr.tbl" />
+
+    <!-- NEPALI -->
+    <table
+         id="google-nepali"
+         locale="ne"
+         dots="8"
+         fileName="ne.ctb" />
+
+    <!-- NEPALI_IN -->
+    <table
+         id="google-nepali-in"
+         locale="ne_IN"
+         dots="6"
+         grade="1"
+         fileName="ne.tbl" />
+
+    <!-- NORWEGIAN -->
+    <table
+         id="google-norwegian"
+         locale="no"
+         dots="6"
+         grade="1"
+         fileName="no-no-g0.utb" />
+
+    <table
+         id="google-norwegian-g2"
+         locale="no"
+         dots="6"
+         grade="2"
+         fileName="no-no-g3.ctb" />
+
+    <!-- NORWEGIAN_8_NO -->
+    <table
+         id="google-norwegian-8-no"
+         locale="no"
+         dots="8"
+         fileName="no-no-generic.ctb" />
+
+    <!-- NORWEGIAN_COMP8 -->
+    <table
+         id="google-norwegian-comp8"
+         locale="no"
+         dots="8"
+         fileName="no-no-comp8.ctb" />
+
+    <!-- NORWEGIAN_8 -->
+    <table
+         id="google-norwegian-8"
+         locale="no"
+         dots="8"
+         fileName="no-no-8dot.utb" />
+
+    <!-- NORWEGIAN_8_6FALLBACK -->
+    <table
+         id="google-norwegian-8-6fallback"
+         locale="no"
+         dots="8"
+         fileName="no-no-8dot-fallback-6dot-g0.utb" />
+
+    <!-- POLISH -->
+    <table
+         id="google-polish"
+         locale="pl"
+         dots="6"
+         grade="1"
+         fileName="pl.tbl" />
+
+    <!-- POLISH_COMP8 -->
+    <table
+         id="google-polish-comp8"
+         locale="pl"
+         dots="8"
+         fileName="pl-pl-comp8.ctb" />
+
+    <!-- PORTUGUESE -->
+    <table
+         id="google-portuguese"
+         locale="pt"
+         dots="6"
+         grade="1"
+         fileName="pt-pt-g1.utb" />
+
+    <table
+         id="google-portuguese-g2"
+         locale="pt"
+         dots="6"
+         grade="2"
+         fileName="pt.tbl" />
+
+    <!-- PORTUGUESE_COMP8 -->
+    <table
+         id="google-portuguese-comp8"
+         locale="pt"
+         dots="8"
+         fileName="pt-pt-comp8.ctb" />
+
+    <!-- PUNJABI -->
+    <table
+         id="google-punjabi"
+         locale="pa"
+         dots="6"
+         grade="1"
+         fileName="pa.tbl" />
+
+    <!-- ROMANIAN_COMP8 -->
+    <table
+         id="google-romanian-comp8"
+         locale="ro"
+         dots="8"
+         fileName="ro.tbl" />
+
+    <!-- RUSSIAN -->
+    <table
+         id="google-russian"
+         locale="ru"
+         dots="6"
+         grade="1"
+         fileName="ru-ru-g1.ctb" />
+
+    <!-- RUSSIAN_DETAILED -->
+    <table
+         id="google-russian-detailed"
+         locale="ru"
+         dots="6"
+         grade="1"
+         fileName="ru-litbrl-detailed.utb" />
+
+    <!-- RUSSIAN_COMP8 -->
+    <table
+         id="google-russian-comp8"
+         locale="ru"
+         dots="8"
+         fileName="ru-comp8.utb" />
+
+    <!-- SERBIAN -->
+    <table
+         id="google-serbian"
+         locale="sr"
+         dots="6"
+         grade="1"
+         fileName="sr-g1.ctb" />
+
+    <!-- SINDHI_IN -->
+    <table
+         id="google-sindhi-in"
+         locale="sd_IN"
+         dots="6"
+         grade="1"
+         fileName="sd.tbl" />
+
+    <!-- SINHALA -->
+    <table
+         id="google-sinhala"
+         locale="si"
+         dots="6"
+         grade="1"
+         fileName="sin.utb" />
+
+    <!-- SLOVAK -->
+    <table
+         id="google-slovak"
+         locale="sk"
+         dots="6"
+         grade="1"
+         fileName="sk-g1.ctb" />
+
+    <!-- SPANISH -->
+    <table
+         id="google-spanish"
+         locale="es"
+         dots="6"
+         grade="1"
+         fileName="es.tbl" />
+
+    <table
+         id="google-spanish-g2"
+         locale="es"
+         dots="6"
+         grade="2"
+         fileName="es-g2.ctb" />
+
+    <!-- SPANISH_COMP8 -->
+    <table
+         id="google-spanish-comp8"
+         locale="es"
+         dots="8"
+         fileName="Es-Es-G0.utb" />
+
+    <!-- SWEDEN -->
+    <table
+         id="google-sweden"
+         locale="sv"
+         dots="6"
+         grade="1"
+         fileName="sv-g0.utb" />
+
+    <table
+         id="google-sweden-g2"
+         locale="sv"
+         dots="6"
+         grade="2"
+         fileName="sv-g2.ctb" />
+
+    <!-- SWEDEN_8 -->
+    <table
+         id="google-sweden-8"
+         locale="sv"
+         dots="8"
+         fileName="se-se.ctb" />
+
+    <!-- SWEDISH_COMP8_1996 -->
+    <table
+         id="google-swedish-comp8-1996"
+         locale="sv"
+         dots="8"
+         fileName="sv-1996.ctb" />
+
+    <!-- SWEDISH_COMP8_1989 -->
+    <table
+         id="google-swedish-comp8-1989"
+         locale="sv"
+         dots="8"
+         fileName="sv-1989.ctb" />
+
+    <!-- TAMIL -->
+    <table
+         id="google-tamil"
+         locale="ta"
+         dots="6"
+         grade="1"
+         fileName="ta-ta-g1.ctb" />
+
+    <!-- TELUGU_IN -->
+    <table
+         id="google-telugu-in"
+         locale="te_IN"
+         dots="6"
+         grade="1"
+         fileName="te.tbl" />
+
+    <!-- TURKISH -->
+    <table
+         id="google-turkish"
+         locale="tr"
+         dots="6"
+         grade="1"
+         fileName="tr-g1.ctb" />
+
+    <table
+         id="google-turkish-g2"
+         locale="tr"
+         dots="6"
+         grade="2"
+         fileName="tr-g2.tbl" />
+
+    <!-- TURKISH_COMP8 -->
+    <table
+         id="google-turkish-comp8"
+         locale="tr"
+         dots="8"
+         fileName="tr.tbl" />
+
+    <!-- UKRAINIAN -->
+    <table
+         id="google-ukrainian"
+         locale="uk"
+         dots="6"
+         grade="1"
+         fileName="uk.utb" />
+
+    <!-- UKRAINIAN_COMP8 -->
+    <table
+         id="google-ukrainian-comp8"
+         locale="uk"
+         dots="8"
+         fileName="uk-comp.utb" />
+
+    <!-- URDU -->
+    <table
+         id="google-urdu"
+         locale="ur"
+         dots="6"
+         grade="1"
+         fileName="ur-pk-g1.utb" />
+
+    <table
+         id="google-urdu-g2"
+         locale="ur"
+         dots="6"
+         grade="2"
+         fileName="ur-pk-g2.ctb" />
+
+    <!-- VIETNAMESE -->
+    <table
+         id="google-vietnamese"
+         locale="vi"
+         dots="6"
+         grade="1"
+         fileName="vi-vn-g0.utb" />
+
+    <table
+         id="google-vietnamese-g2"
+         locale="vi"
+         dots="6"
+         grade="2"
+         fileName="vi-vn-g2.ctb" />
+
+    <!-- VIETNAMESE_COMP8 -->
+    <table
+         id="google-vietnamese-comp8"
+         locale="vi"
+         dots="8"
+         fileName="vi-cb8.utb" />
+
+    <!-- WELSH -->
+    <table
+         id="google-welsh"
+         locale="cy"
+         dots="6"
+         grade="1"
+         fileName="cy-cy-g1.utb" />
+
+    <table
+         id="google-welsh-g2"
+         locale="cy"
+         dots="6"
+         grade="2"
+         fileName="cy.tbl" />
+
+
+
+    <!-- DANISH_8 二级：八点表不能带 grade，故按八点条目登记 -->
+    <table
+         id="google-danish-8-g2"
+         locale="da"
+         dots="8"
+         fileName="da-dk-g28.ctb" />
+
+    <!-- 3.40.0 新增、谷歌没有的语言表（按「谷歌没有就接着补组」登记在清单末尾） -->
+    <table
+         id="ky-g1"
+         locale="ky"
+         dots="6"
+         grade="1"
+         fileName="ky-g1.utb" />
+
+    <table
+         id="gl-g1"
+         locale="gl"
+         dots="6"
+         grade="1"
+         fileName="gl.tbl" />
+
+    <table
+         id="eu-g1"
+         locale="eu"
+         dots="6"
+         grade="1"
+         fileName="eu.tbl" />
+
+    <table
+         id="ht-g1"
+         locale="ht"
+         dots="6"
+         grade="1"
+         fileName="ht-g1.utb" />
+
+    <table
+         id="mi-g1"
+         locale="mi"
+         dots="6"
+         grade="1"
+         fileName="mao-nz-g1.ctb" />
+
 </table-list>

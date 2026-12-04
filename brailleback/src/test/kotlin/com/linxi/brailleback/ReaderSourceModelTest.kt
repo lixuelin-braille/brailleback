@@ -157,6 +157,28 @@ class ReaderSourceModelTest {
         assertEquals("国家", view.displayText)
     }
 
+    /** 表语言不匹配时整行标题的所有格都指回首字，段末仍应按原文补全。 */
+    @Test
+    fun collapsedTitleMappingStillShowsWholeLine() {
+        val source = "出版说明\n正文正常\n参考文献"
+        val positions = intArrayOf(
+            0, 0, 0, 0,
+            5, 6, 7, 8,
+            10, 10, 10, 10,
+        )
+        val table = CompactCellSourceTable(source).apply { appendAll(positions) }
+        val stream = cell(0).toString().repeat(4) + "\n" +
+            cell(0).toString().repeat(4) + "\n" +
+            cell(0).toString().repeat(4)
+
+        val view = ReaderSourceModel.build(
+            ReaderSourceKind.TEXT, source, "", table,
+            offset = 0, count = stream.length, currentUnit = 0, totalUnits = 1, stream = stream,
+        )
+        assertEquals(source, view.displayText)
+        assertEquals(listOf("出版说明", "正文正常", "参考文献"), view.focusSegments)
+    }
+
     /** 构造逐字对齐的格级跨度（测试桩）。 */
     private fun spansFor(source: String): List<CellSource> {
         return source.mapIndexed { i, ch ->

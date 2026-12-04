@@ -110,6 +110,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var mTocChapters: List<ReaderChapters.Chapter> = emptyList()
     internal var mTocGroups: List<ReaderChapters.TocGroup> = emptyList()
     internal var mTocTargets: List<Int> = emptyList()
+    /** 大目录分块：几千章网文在块列表里一次只铺 200 条。 */
+    internal var mTocBlocks: List<ReaderChapters.TocGroup> = emptyList()
+    /** 章列表 / 块列表的上一级弹窗；返回时原样恢复，焦点不丢。 */
+    internal var mTocBackDialog: ReaderDialog? = null
+    /** 打开“跳到第几章”输入框前的目录弹窗；取消时恢复它。 */
+    internal var mTocJumpBackDialog: ReaderDialog? = null
 
     /** 进度写盘去抖任务；离开页面时由 flushProgress() 立即落盘。 */
     internal var progressSaveJob: Job? = null
@@ -384,6 +390,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     nextPage = getString(R.string.braille_reader_next_page),
                     findPrev = getString(R.string.braille_reader_find_prev),
                     findNext = getString(R.string.braille_reader_find_next),
+                    tocJump = getString(R.string.braille_reader_toc_jump),
                 ),
                 dialog = readerDialog,
                 onPrev = { advance(-1) },
@@ -404,6 +411,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 onFont = ::showFontSizeDialog,
                 onFontSizePick = ::onFontSizePicked,
                 onTocPick = ::onTocPicked,
+                onTocJump = ::showTocJumpDialog,
+                onTocJumpConfirm = ::onTocJumpConfirmed,
+                onTocJumpCancel = ::onTocJumpCancel,
                 onBookmarkPick = ::onBookmarkPicked,
                 onBookmarkDelete = ::onBookmarkDeleteRequested,
                 onBookmarkClear = ::onBookmarkClearRequested,

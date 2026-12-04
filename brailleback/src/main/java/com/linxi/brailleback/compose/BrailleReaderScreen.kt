@@ -55,6 +55,8 @@ internal data class ReaderLabels(
     /** 书内查找结果里的「上一处 / 下一处」。 */
     val findPrev: String = "上一处",
     val findNext: String = "下一处",
+    /** 目录里的「跳到第几章」按钮。 */
+    val tocJump: String = "跳到第几章",
 )
 
 /** 阅读器界面状态：正文与按钮使能位由 Activity 的 updateUiState 汇总后喂进来。 */
@@ -100,7 +102,18 @@ internal data class ReaderScrollState(
 
 /** 阅读器弹窗：目录 / 书签 / 删书签 / 跳页 / 导出格式。 */
 internal sealed interface ReaderDialog {
-    data class Toc(val title: String, val labels: List<String>, val targets: List<Int>) : ReaderDialog
+    /**
+     * 平铺目录（无卷或按页分组）。
+     *
+     * [focusIndex] 是打开目录时要落在哪一条上（-1 = 不指定，从头开始）；
+     * 当前章节 / 当前页组会带「（当前）」后缀，读屏一进来就落在这里。
+     */
+    data class Toc(
+        val title: String,
+        val labels: List<String>,
+        val targets: List<Int>,
+        val focusIndex: Int = -1,
+    ) : ReaderDialog
 
     /**
      * 卷目录（两级目录的第一级）：[labels] 每条是「第 2 卷 落难江湖，共 8 章」，
@@ -126,7 +139,25 @@ internal sealed interface ReaderDialog {
         val labels: List<String>,
         val targets: List<Int>,
         val volumeIndex: Int,
+        val focusIndex: Int = -1,
     ) : ReaderDialog
+
+    /**
+     * 大目录分块（几千章网文的第一级）：[labels] 每条是「第1-200章」，
+     * [groupIndexes] 与 [labels] 同序，值是这一块在活动里存的块表的下标。
+     * [volumeIndex] >= 0 表示这是某一卷下的分块，第一行固定「返回卷目录」；
+     * -1 表示全书没有卷，直接按块分组。
+     */
+    data class TocBlocks(
+        val title: String,
+        val labels: List<String>,
+        val groupIndexes: List<Int>,
+        val focusIndex: Int = -1,
+        val volumeIndex: Int = -1,
+    ) : ReaderDialog
+
+    /** 跳到第几章：文本输入，支持阿拉伯数字、中文数字和罗马数字。 */
+    data class TocJump(val title: String, val hint: String) : ReaderDialog
 
     data class Bookmarks(
         val title: String,
@@ -230,6 +261,12 @@ internal fun BrailleReaderScreen(
     onFont: () -> Unit,
     onFontSizePick: (Int) -> Unit,
     onTocPick: (Int) -> Unit,
+    /** 目录底部「跳到第几章」：打开章节号输入框。 */
+    onTocJump: () -> Unit = {},
+    /** 章节号输入确认（原样字符串，中文/阿拉伯/罗马数字都交给 ReaderChapterNumbers 解析）。 */
+    onTocJumpConfirm: (String) -> Unit = {},
+    /** 章节号输入取消：恢复原来的目录，而不是直接关掉。 */
+    onTocJumpCancel: () -> Unit = {},
     onBookmarkPick: (Int) -> Unit,
     onBookmarkDelete: () -> Unit,
     onBookmarkClear: () -> Unit,
@@ -351,14 +388,31 @@ internal fun BrailleReaderScreen(
         when (current) {
             is ReaderDialog.Toc -> ListDialog(
                 current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog)
+                onPick = onTocPick, onDismiss = onDismissDialog,
+                focusIndex = current.focusIndex,
+                confirmLabel = labels.tocJump, onConfirm = onTocJump)
             is ReaderDialog.TocVolumes -> ListDialog(
                 current.title, current.labels, labels.cancel,
                 onPick = onTocPick, onDismiss = onDismissDialog,
-                focusIndex = current.focusIndex)
+                focusIndex = current.focusIndex,
+                confirmLabel = labels.tocJump, onConfirm = onTocJump)
+            is ReaderDialog.TocBlocks -> ListDialog(
+                current.title, current.labels, labels.cancel,
+                onPick = onTocPick, onDismiss = onDismissDialog,
+                focusIndex = current.focusIndex,
+                confirmLabel = labels.tocJump, onConfirm = onTocJump)
             is ReaderDialog.TocChapters -> ListDialog(
                 current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog)
+                onPick = onTocPick, onDismiss = onDismissDialog,
+                focusIndex = current.focusIndex,
+                confirmLabel = labels.tocJump, onConfirm = onTocJump)
+            is ReaderDialog.TocJump -> TextInputDialog(
+                title = current.title,
+                hint = current.hint,
+                okLabel = labels.ok,
+                cancelLabel = labels.cancel,
+                onConfirm = onTocJumpConfirm,
+                onDismiss = onTocJumpCancel)
             is ReaderDialog.Bookmarks -> BookmarksDialog(
                 current, labels, onBookmarkPick, onBookmarkDelete, onBookmarkClear, onDismissDialog)
             is ReaderDialog.DeleteBookmark -> ListDialog(

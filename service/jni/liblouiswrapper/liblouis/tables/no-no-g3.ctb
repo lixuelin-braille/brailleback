@@ -24,8 +24,8 @@
 # help and guidance from Lars Bjørndal <lars@lamasti.net>.
 # Modified Sep 30, 2005 by LU
 # Modified October 25, 2005
-# Modified July 2012, by lars@lamasti.net
-# Last modified May 2026, by lars@lamasti.net
+# Modified July 2012, May 2026 by lars@lamasti.net
+# Last modified September 2026, by lars@lamasti.net
 #
 #-author: Leon Ungier <Leon.Ungier@ViewPlus.com>
 #-author: Lars Bjørndal <lars@lamasti.net>
@@ -341,8 +341,8 @@ endword ingedommeres 26-24-26-145-12356-234
 endword meddomme 146-26-145
 endword meddommen 146-26-145-1345
 endword meddommens 146-26-145-1345-234
-endword meddommene 146-26-145-1345-2346
-endword meddommenes 146-26-145-1345-2346-234
+endword meddommene 146-26-145-2346
+endword meddommenes 146-26-145-2346-234
 endword meddommer 146-26-145-1235
 endword meddommers 146-26-145-1235-234
 endword meddommere 146-26-145-12356
@@ -350,8 +350,8 @@ endword meddommeres 146-26-145-12356-234
 endword nedomme 2346-26-145
 endword nedommen 2346-26-145-1345
 endword nedommens 2346-26-145-1345-234
-endword nedommene 2346-26-145-1345-2346
-endword nedommenes 2346-26-145-1345-2346-234
+endword nedommene 2346-26-145-2346
+endword nedommenes 2346-26-145-2346-234
 endword nedommer 2346-26-145-1235
 endword nedommers 2346-26-145-1235-234
 endword nedommere 2346-26-145-12356
@@ -849,17 +849,6 @@ before consonants begword ter 2345-156
 before consonants begword den 145-126
 before consonants begword nen 1345-126
 before consonants begword ner 1345-156
-before consonants midword ardommer 3456-26-145-1235
-before consonants midword elsdommer 25-15-26-145-1235
-before consonants midword elsedommer 26-15-26-145-1235
-before consonants midword etdommer 346-26-145-1235
-before consonants midword mentdommer 25-2345-26-145-1235
-before consonants midword nedommer 2346-26-145-1235
-before consonants midword skdommer 2356-26-145-1235
-before consonants midword tedommer 1256-26-145-1235
-before consonants midword redommer 12356-26-145-1235
-before consonants midword dommer 26-145-1235
-nofor always domme 26-145
 
 word forresten 1246-1235-234						# level 3 contractions
 word forrige 1246-1235-1245
@@ -928,6 +917,10 @@ endword arhetlig 3456-236-25-123
 endword arhetlige 3456-236-26-123
 midendword arhetligs 3456-236-25-123-234
 midendword arhets 3456-236-234
+endword arhette 3456-236-1256
+endword arhettene 3456-236-1256-2346
+endword arhettenes 3456-236-1256-2346-234
+endword arhettes 3456-236-1256-234
 endword brukhet 12-13-236
 endword brukheta 12-13-236-1
 endword brukhetas 12-13-236-1-234
@@ -943,6 +936,29 @@ endword brukhetlig 12-13-236-25-123
 endword brukhetlige 12-13-236-26-123
 midendword brukhetligs 12-13-236-25-123-234
 midendword brukhets 12-13-236-234
+endword brukhette 12-13-236-1256
+endword brukhettene 12-13-236-1256-2346
+endword brukhettenes 12-13-236-1256-2346-234
+endword brukhettes 12-13-236-1256-234
+endword dehet 1456-236
+endword deheta 1456-236-1
+endword dehetas 1456-236-1-234
+endword dehetar 1456-236-3456
+endword dehetars 1456-236-3456-234
+endword dehetene 1456-236-15-2346
+endword dehetenes 1456-236-15-2346-234
+endword deheten 1456-236-126
+endword dehetens 1456-236-126-234
+endword deheter 1456-236-156
+endword deheters 1456-236-156-234
+endword dehetlig 1456-236-25-123
+endword dehetlige 1456-236-26-123
+midendword dehetligs 1456-236-25-123-234
+midendword dehets 1456-236-234
+endword dehette 1456-236-1256
+endword dehettene 1456-236-1256-2346
+endword dehettenes 1456-236-1256-2346-234
+endword dehettes 1456-236-1256-234
 endword ethet 346-236
 endword etheta 346-236-1
 endword ethetas 346-236-1-234
@@ -958,6 +974,10 @@ endword ethetlig 346-236-25-123
 endword ethetlige 346-236-26-123
 midendword ethetligs 346-236-25-123-234
 midendword ethets 346-236-234
+endword ethette 346-236-1256
+endword ethettene 346-236-1256-2346
+endword ethettenes 346-236-1256-2346-234
+endword ethettes 346-236-1256-234
 endword forhet 1246-236
 endword forheta 1246-236-1
 endword forhetas 1246-236-1-234
@@ -973,6 +993,10 @@ endword forhetlig 1246-236-25-123
 endword forhetlige 1246-236-26-123
 midendword forhetligs 1246-236-25-123-234
 midendword forhets 1246-236-234
+endword forhette 1246-236-1256
+endword forhettene 1246-236-1256-2346
+endword forhettenes 1246-236-1256-2346-234
+endword forhettes 1246-236-1256-234
 endword medhet 146-236
 endword medheta 146-236-1
 endword medhetas 146-236-1-234
@@ -988,6 +1012,10 @@ endword medhetlig 146-236-25-123
 endword medhetlige 146-236-26-123
 midendword medhetligs 146-236-25-123-234
 midendword medhets 146-236-234
+endword medhette 146-236-1256
+endword medhettene 146-236-1256-2346
+endword medhettenes 146-236-1256-2346-234
+endword medhettes 146-236-1256-234
 endword nehet 2346-236
 endword neheta 2346-236-1
 endword nehetas 2346-236-1-234
@@ -1003,6 +1031,10 @@ endword nehetlig 2346-236-25-123
 endword nehetlige 2346-236-26-123
 midendword nehetligs 2346-236-25-123-234
 midendword nehets 2346-236-234
+endword nehette 2346-236-1256
+endword nehettene 2346-236-1256-2346
+endword nehettenes 2346-236-1256-2346-234
+endword nehettes 2346-236-1256-234
 endword rehet 12356-236
 endword reheta 12356-236-1
 endword rehetas 12356-236-1-234
@@ -1018,6 +1050,10 @@ endword rehetlig 12356-236-25-123
 endword rehetlige 12356-236-26-123
 midendword rehetligs 12356-236-25-123-234
 midendword rehets 12356-236-234
+endword rehette 12356-236-1256
+endword rehettene 12356-236-1256-2346
+endword rehettenes 12356-236-1256-2346-234
+endword rehettes 12356-236-1256-234
 endword skhet 2356-236
 endword skheta 2356-236-1
 endword skhetas 2356-236-1-234
@@ -1033,6 +1069,10 @@ endword skhetlig 2356-236-25-123
 endword skhetlige 2356-236-26-123
 midendword skhetligs 2356-236-25-123-234
 midendword skhets 2356-236-234
+endword skhette 2356-236-1256
+endword skhettene 2356-236-1256-2346
+endword skhettenes 2356-236-1256-2346-234
+endword skhettes 2356-236-1256-234
 endword tehet 1256-236
 endword teheta 1256-236-1
 endword tehetas 1256-236-1-234
@@ -1048,6 +1088,10 @@ endword tehetlig 1256-236-25-123
 endword tehetlige 1256-236-26-123
 midendword tehetligs 1256-236-25-123-234
 midendword tehets 1256-236-234
+endword tehette 1256-236-1256
+endword tehettene 1256-236-1256-2346
+endword tehettenes 1256-236-1256-2346-234
+endword tehettes 1256-236-1256-234
 endword lighet 25-123-236
 endword ligheta 25-123-236-1
 endword lighetas 25-123-236-1-234
@@ -1063,6 +1107,8 @@ endword lighetlig 25-123-236-25-123
 endword lighetlige 25-123-236-26-123
 midendword lighetligs 25-123-236-25-123-234
 midendword lighets 25-123-236-234
+endword lighette 25-123-236-1256
+endword lighettes 25-123-236-1256-234
 endword ligvis 25-123-1236
 endword legvis 25-1245-1236
 endword arligvis 3456-25-123-1236
@@ -1151,6 +1197,10 @@ endword hetens 236-126-234
 endword heter 236-156
 endword heters 236-156-234
 midendword hets 236-234
+endword hette 236-1256
+endword hettene 236-1256-2346
+endword hettenes 236-1256-2346-234
+endword hettes 236-1256-234
 
 endword ing 25-24
 endword inga 25-24-1
@@ -1246,6 +1296,23 @@ endword bruklegtes 12-13-25-1245-1256-234
 endword bruklegre 12-13-25-1245-12356
 endword bruklegres 12-13-25-1245-12356-234
 endword brukleg 12-13-25-1245
+endword dommelegar 26-145-25-1245-3456
+endword dommelegars 26-145-25-1245-3456-234
+endword dommelegde 26-145-25-1245-1456
+endword dommelegdes 26-145-25-1245-1456-234
+endword dommelegen 26-145-25-1245-126
+endword dommelegens 26-145-25-1245-126-234
+endword dommeleger 26-145-25-1245-156
+endword dommelegers 26-145-25-1245-156-234
+endword dommeleget 26-145-25-1245-346
+endword dommelegets 26-145-25-1245-346-234
+endword dommelegne 26-145-25-1245-2346
+endword dommelegnes 26-145-25-1245-2346-234
+endword dommelegte 26-145-25-1245-1256
+endword dommelegtes 26-145-25-1245-1256-234
+endword dommelegre 26-145-25-1245-12356
+endword dommelegres 26-145-25-1245-12356-234
+endword dommeleg 26-145-25-1245
 endword etlegar 346-25-1245-3456
 endword etlegars 346-25-1245-3456-234
 endword etlegde 346-25-1245-1456
@@ -1435,6 +1502,8 @@ endword delegere 1456-26-1245-12356
 endword delegeres 1456-26-1245-12356-234
 endword delegete 1456-26-1245-1256
 endword delegetes 1456-26-1245-1256-234
+endword dommelege 26-145-26-1245
+endword dommeleges 26-145-26-1245-234
 endword etlege 346-26-1245
 endword etleges 346-26-1245-234
 endword etlegene 346-26-1245-2346
@@ -1659,6 +1728,44 @@ endword deligete 1456-26-123-1256
 endword deligetes 1456-26-123-1256-234
 endword deligere 1456-26-123-12356
 endword deligeres 1456-26-123-12356-234
+endword dommelig 26-145-25-123
+endword dommeligar 26-145-25-123-3456
+endword dommeligars 26-145-25-123-3456-234
+endword dommeligde 26-145-25-123-1456
+endword dommeligdes 26-145-25-123-1456-234
+endword dommeligen 26-145-25-123-126
+endword dommeligens 26-145-25-123-126-234
+endword dommeliger 26-145-25-123-156
+endword dommeligers 26-145-25-123-156-234
+endword dommeliget 26-145-25-123-346
+endword dommeligets 26-145-25-123-346-234
+endword dommelighet 26-145-25-123-236
+endword dommeligheta 26-145-25-123-236-1
+endword dommelighetas 26-145-25-123-236-1-234
+endword dommeligheten 26-145-25-123-236-126
+endword dommelighetens 26-145-25-123-236-126-234
+endword dommelighetene 26-145-25-123-236-15-2346
+endword dommelighetenes 26-145-25-123-236-15-2346-234
+endword dommeligheter 26-145-25-123-236-156
+endword dommeligheters 26-145-25-123-236-156-234
+midendword dommelighets 26-145-25-123-236-234
+endword dommeligne 26-145-25-123-2346
+endword dommelignes 26-145-25-123-2346-234
+endword dommeligte 26-145-25-123-1256
+endword dommeligtes 26-145-25-123-1256-234
+endword dommeligre 26-145-25-123-12356
+endword dommeligres 26-145-25-123-12356-234
+midendword dommeligs 26-145-25-123-234
+endword dommelige 26-145-26-123
+endword dommeliges 26-145-26-123-234
+endword dommeligede 26-145-26-123-1456
+endword dommeligedes 26-145-26-123-1456-234
+endword dommeligene 26-145-26-123-2346
+endword dommeligenes 26-145-26-123-2346-234
+endword dommeligete 26-145-26-123-1256
+endword dommeligetes 26-145-26-123-1256-234
+endword dommeligere 26-145-26-123-12356
+endword dommeligeres 26-145-26-123-12356-234
 endword etlig 346-25-123
 endword etligar 346-25-123-3456
 endword etligars 346-25-123-3456-234
@@ -3525,7 +3632,7 @@ word temmelig 2345-134
 always til\sog\smed 2345-14-146
 word tilfeldigvis 2345-124-1236
 contraction tfv
-begword tileg 2345-24-123-15-1245
+begword tileg 2345-24-123-15-1245 # exception
 begword tr 26
 
 begword vanskeleg 1236-14-25-1245

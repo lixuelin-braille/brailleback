@@ -237,9 +237,5 @@ fun handleSetConnectionProgress(
 
 fun handleOnInputEvent(
         service: DisplayService, event: BrailleInputEvent?) {
-    // 状态键暂停/恢复：只在这台 Metec 40+2 的键表下生效，其余设备照原样广播。
-    if (service.handleOutputPauseKey(event)) {
-        return
-    }
     service.broadcastInputEvent(event)
 }

@@ -76,3 +76,6 @@ tools/*.dll
 keystore.properties
 *.jks
 *.keystore
+
+# 阳光产品的词库/逆向资料只在本机研究用，不入库
+/阳光盲文编辑器_逆向/

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+import com.linxi.brailleback.GoogleBrailleCodes
+
 /**
  * 「盲文显示」设置页的状态与持久化。
  *
@@ -110,6 +112,8 @@ class BrailleDisplayViewModel(
      * 唯一的例外是**首次迁移**：老用户存好的表（比如中文系统里特意选的英文表）
      * 并入池，只做这一次。否则第一次打开设置就会被静默换成系统语言的码，盲人用户
      * 会发现自己打字规则突然变了。池已经存在时不再并入，严格按谷歌「池管当前码」。
+     * 旧表（谷歌未收录的语言）不是方案池里的「方案」，当前值停在旧表上时只对账池、
+     * 不纠正当前表；否则泰语用户在清单里点过别的语言后会被静默换掉打字规则。
      * 只在 [codeGroups] 非空时跑；无变化不写偏好，避免与服务的偏好监听形成回环。
      */
     fun reconcileCodes(
@@ -120,17 +124,31 @@ class BrailleDisplayViewModel(
             return
         }
         val s = _state.value
+        // 老用户存的是旧表 id（en-US-g1 之类）。先按表内容换成等价的谷歌方案 id，
+        // 否则「池外→同语言第一项」会把它悄悄换成 UEB。
+        val current = GoogleBrailleCodes.legacyEquivalent(s.currentTable) ?: s.currentTable
+        // 旧表（谷歌未收录的语言，如泰语）虽已按语言分组列进清单，但不是方案池里的
+        // 「方案」：当前值停在旧表上时原样保留并并入池，不把打字规则换成别的表。
+        // 不并入的话下一次对账会把泰语用户静默切到系统语言的方案。
+        if (current != BrailleTableCatalog.AUTO_VALUE && !GoogleBrailleCodes.isCodeTable(current)) {
+            val pool = BrailleCodeCatalog.normalize(s.enabledCodes, codeGroups, systemLanguage) +
+                current
+            if (pool != s.enabledCodes) {
+                store.putStringSet(keys.preferredCodes, pool)
+            }
+            _state.value = s.copy(enabledCodes = pool, currentTable = current)
+            return
+        }
+        val currentIsListed = codeGroups.any { group -> group.codes.any { it.id == current } }
         val firstRun = !store.contains(keys.preferredCodes)
         var pool = BrailleCodeCatalog.normalize(s.enabledCodes, codeGroups, systemLanguage)
-        if (firstRun && s.currentTable != BrailleTableCatalog.AUTO_VALUE &&
-            codeGroups.any { group -> group.codes.any { it.id == s.currentTable } }
-        ) {
-            pool = pool + s.currentTable
+        if (firstRun && current != BrailleTableCatalog.AUTO_VALUE && currentIsListed) {
+            pool = pool + current
         }
-        val language = BrailleCodeCatalog.languageOfCode(codeGroups, s.currentTable)
+        val language = BrailleCodeCatalog.languageOfCode(codeGroups, current)
             ?: systemLanguage
         val corrected = BrailleCodeCatalog.resolveCurrent(
-            pool, s.currentTable, codeGroups, language
+            pool, current, codeGroups, language
         )
         if (pool != s.enabledCodes) {
             store.putStringSet(keys.preferredCodes, pool)

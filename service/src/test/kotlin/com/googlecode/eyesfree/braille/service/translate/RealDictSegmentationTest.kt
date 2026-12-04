@@ -520,4 +520,47 @@ class RealDictSegmentationTest {
             assertEquals("多音字词应连写: $word", word, seg(word))
         }
     }
+
+    @Test
+    fun testConsensusGeneralRules45() {
+        assumeLoaded()
+        println("== 一般规则4 重叠 / 一般规则5 前后附成分 ==")
+        // 规则4：单音节重叠并列（AABB）整体连写，不得走 2+2 语节分写
+        assertEquals("高高兴兴", seg("高高兴兴"))
+        assertEquals("干干净净", seg("干干净净"))
+        assertEquals("开开心心", seg("开开心心"))
+        assertEquals("密密麻麻", seg("密密麻麻"))
+        assertEquals("马马虎虎", seg("马马虎虎"))
+        // 双音节词重叠（ABAB）按词语分写
+        assertEquals("讨论 讨论", seg("讨论讨论"))
+        // 规则5：后附成分（们/子/儿/头）无条件连写
+        assertEquals("孩子们", seg("孩子们"))
+        assertEquals("桌子", seg("桌子"))
+        assertEquals("石头", seg("石头"))
+        // 规则5：后附成分（性/者/员/家/手/化/师/式）成词才连写
+        assertEquals("科学性", seg("科学性"))
+        assertEquals("读者", seg("读者"))
+        // 规则5：前附成分（副/总/非/反/超/老/阿/可/无/半）成词才连写
+        assertEquals("副校长", seg("副校长"))
+        assertEquals("非正式", seg("非正式"))
+        // 词典词补漏
+        // （本测试未加载 segment_connect.txt，单列见 testConnectDictAnyway）
+        // 前后附合并不得回粘阳光明确分写的边界
+        assertEquals("从中 可 见", seg("从中可见"))
+        assertEquals("总 会", seg("总会"))
+        assertEquals("无 以 复加", seg("无以复加"))
+    }
+
+    @Test
+    fun testConnectDictAnyway() {
+        assumeLoaded()
+        // segment_connect.txt 的词典词区必须覆盖「无论如何」：
+        // 单靠规则合并拿不到这个跨词组合，只能由连写词典兜底。
+        val connectFile = locate("segment_connect.txt") ?: return
+        val s = BrailleSegmenter(dict)
+        FileInputStream(connectFile).use { s.loadConnectExtra(it) }
+        val r = s.segment("无论如何").text
+        println("  「无论如何」(connect)  ->  「$r」")
+        assertEquals("无论如何", r)
+    }
 }

@@ -23,12 +23,14 @@
  * @brief Find translation tables
  */
 
-#include <config.h>
+#include "config.h"
 
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#ifdef _MSC_VER
+#ifndef _MSC_VER
+#include <strings.h> /* for strcasecmp/strncasecmp; on MSVC these are shimmed in internal.h */
+#endif
+#if defined(_MSC_VER) || defined(_WIN32)
 #include <windows.h>
 #else
 #include <dirent.h>
@@ -112,6 +114,17 @@ list_free(List *list) {
 }
 
 /**
+ * Adapters so that list_free/list_dup can be used as generic List/Feature
+ * callbacks (which are typed `void (*)(void *)' / `void *(*)(void *)') without
+ * calling through an incompatibly-typed function pointer, which is undefined
+ * behaviour.
+ */
+static void
+list_free_(void *v) {
+	list_free(v);
+}
+
+/**
  * Duplicate an instance of type List.
  */
 static List *
@@ -123,6 +136,24 @@ list_dup(List *list) {
 	d->dup = list->dup;
 	d->tail = list_dup(list->tail);
 	return d;
+}
+
+/**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static void *
+list_dup_(void *v) {
+	return list_dup(v);
+}
+
+/**
+ * Adapter so that strdup can be used as a generic List/Feature dup callback
+ * (typed `void *(*)(void *)') without calling through an incompatibly-typed
+ * function pointer, which is undefined behaviour.
+ */
+static void *
+strdup_(void *s) {
+	return strdup(s);
 }
 
 /**
@@ -224,6 +255,14 @@ feat_free(Feature *f) {
 }
 
 /**
+ * Adapters, see list_free_/list_dup_ above.
+ */
+static void
+feat_free_(void *v) {
+	feat_free(v);
+}
+
+/**
  * Duplicate an instance of type Feature.
  */
 static Feature *
@@ -238,6 +277,14 @@ feat_dup(Feature *f) {
 }
 
 /**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static void *
+feat_dup_(void *v) {
+	return feat_dup(v);
+}
+
+/**
  * Free an instance of type TableMeta.
  *
  * Both `name' string and `features' list are freed.
@@ -249,6 +296,14 @@ meta_free(TableMeta *m) {
 		list_free(m->features);
 		free(m);
 	}
+}
+
+/**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static void
+meta_free_(void *v) {
+	meta_free(v);
 }
 
 /* =========================== LANGUAGE TAGS ============================== */
@@ -288,7 +343,7 @@ parseLanguageTag(const char *val) {
 		if (val[1] && val[1] != '-') return NULL;
 		*subtag = '\0';
 		strncat(subtag, val, 1);
-		*tail = list_conj(NULL, strdup(subtag), NULL, (void *(*)(void *))strdup, free);
+		*tail = list_conj(NULL, strdup(subtag), NULL, strdup_, free);
 		tail = &(*tail)->tail;
 		if (!val[1]) return list;
 		val = &val[2];
@@ -298,11 +353,13 @@ parseLanguageTag(const char *val) {
 		for (; len <= 8; len++)
 			if (!val[len] || !isAlphaNum(val[len]) || (!list && !isAlpha(val[len])))
 				break;
-		if (len < 1 || len > 8) return NULL;
-		if (val[len] && val[len] != '-') return NULL;
+		if (len < 1 || len > 8 || (val[len] && val[len] != '-')) {
+			list_free(list);
+			return NULL;
+		}
 		*subtag = '\0';
 		strncat(subtag, val, len);
-		*tail = list_conj(NULL, strdup(subtag), NULL, (void *(*)(void *))strdup, free);
+		*tail = list_conj(NULL, strdup(subtag), NULL, strdup_, free);
 		tail = &(*tail)->tail;
 		if (!val[len]) return list;
 		val = &val[len + 1];
@@ -340,6 +397,14 @@ cmpKeys(Feature *f1, Feature *f2) {
 }
 
 /**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static int
+cmpKeys_(void *v1, void *v2) {
+	return cmpKeys(v1, v2);
+}
+
+/**
  * Sort features by their key and value (alphabetical order).
  */
 static int
@@ -358,6 +423,14 @@ cmpFeatures(Feature *f1, Feature *f2) {
 		return l1 ? 1 : l2 ? -1 : 0;
 	} else
 		return strcasecmp(f1->val, f2->val);
+}
+
+/**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static int
+cmpFeatures_(void *v1, void *v2) {
+	return cmpFeatures(v1, v2);
 }
 
 /**
@@ -570,14 +643,12 @@ parseQuery(const char *query) {
 					}
 					if (strcasecmp(k, "locale") == 0) {
 						// locale is shorthand for language + region
-						FeatureWithImportance f1 = { feat_new(strdup("language"), tag,
-															 (void *(*)(void *))list_dup,
-															 (void (*)(void *))list_free),
-							0 };
+						FeatureWithImportance f1 = {
+							feat_new(strdup("language"), tag, list_dup_, list_free_), 0
+						};
 						FeatureWithImportance f2 = { feat_new(strdup("region"),
-															 list_dup(tag),
-															 (void *(*)(void *))list_dup,
-															 (void (*)(void *))list_free),
+															 list_dup(tag), list_dup_,
+															 list_free_),
 							0 };
 						_lou_logMessage(LOU_LOG_DEBUG, "Query has feature '%s:%s'",
 								f1.feature.key, v);
@@ -585,29 +656,27 @@ parseQuery(const char *query) {
 								f2.feature.key, v);
 						features = list_conj(features,
 								memcpy(malloc(sizeof(f1)), &f1, sizeof(f1)), NULL,
-								(void *(*)(void *))feat_dup, (void (*)(void *))feat_free);
+								feat_dup_, feat_free_);
 						features = list_conj(features,
 								memcpy(malloc(sizeof(f2)), &f2, sizeof(f2)), NULL,
-								(void *(*)(void *))feat_dup, (void (*)(void *))feat_free);
+								feat_dup_, feat_free_);
 					} else {
-						FeatureWithImportance f = { feat_new(strdup(k), tag,
-															(void *(*)(void *))list_dup,
-															(void (*)(void *))list_free),
-							0 };
+						FeatureWithImportance f = {
+							feat_new(strdup(k), tag, list_dup_, list_free_), 0
+						};
 						_lou_logMessage(LOU_LOG_DEBUG, "Query has feature '%s:%s'", k, v);
 						features = list_conj(features,
-								memcpy(malloc(sizeof(f)), &f, sizeof(f)), NULL,
-								(void *(*)(void *))feat_dup, (void (*)(void *))feat_free);
+								memcpy(malloc(sizeof(f)), &f, sizeof(f)), NULL, feat_dup_,
+								feat_free_);
 					}
 				} else {
-					FeatureWithImportance f = { feat_new(strdup(k), strdup(v),
-														(void *(*)(void *))strdup,
-														(void (*)(void *))free),
-						0 };
+					FeatureWithImportance f = {
+						feat_new(strdup(k), strdup(v), strdup_, free), 0
+					};
 					_lou_logMessage(LOU_LOG_DEBUG, "Query has feature '%s:%s'", k, v);
-					features = list_conj(features,
-							memcpy(malloc(sizeof(f)), &f, sizeof(f)), NULL,
-							(void *(*)(void *))feat_dup, (void (*)(void *))feat_free);
+					features =
+							list_conj(features, memcpy(malloc(sizeof(f)), &f, sizeof(f)),
+									NULL, feat_dup_, feat_free_);
 					if (strcasecmp(k, "unicode-range") == 0) unicodeRange = 1;
 				}
 				free(k);
@@ -646,14 +715,12 @@ parseQuery(const char *query) {
 		if (!*value) sprintf(value, "ucs%ld", CHARSIZE);
 		FeatureWithImportance *f = memcpy(malloc(sizeof(FeatureWithImportance)),
 				(&(FeatureWithImportance){
-						feat_new(strdup("unicode-range"), strdup(value),
-								(void *(*)(void *))strdup, (void (*)(void *))free),
+						feat_new(strdup("unicode-range"), strdup(value), strdup_, free),
 						-1 }),
 				sizeof(FeatureWithImportance));
 		_lou_logMessage(LOU_LOG_DEBUG, "Query has feature '%s:%s'", f->feature.key,
 				f->feature.val);
-		features = list_conj(features, f, NULL, (void *(*)(void *))feat_dup,
-				(void (*)(void *))feat_free);
+		features = list_conj(features, f, NULL, feat_dup_, feat_free_);
 	}
 	// attach importance to features
 	{
@@ -665,7 +732,7 @@ parseQuery(const char *query) {
 		}
 	}
 	// sort features by key (alphabetical order)
-	return list_sort(features, (int (*)(void *, void *))cmpKeys);
+	return list_sort(features, cmpKeys_);
 compile_error:
 	_lou_logMessage(LOU_LOG_ERROR, "Unexpected character '%c' at position %d", *c, pos);
 	list_free(features);
@@ -807,25 +874,24 @@ analyzeTable(const char *table, int activeOnly) {
 									_lou_logMessage(LOU_LOG_ERROR,
 											"Not a valid language tag: %s (line %d)", v,
 											info.lineNumber);
-									list_free(features);
-									return NULL;
+									free(k);
+									free(v);
+									goto error;
 								}
 								if (strcasecmp(k, "locale") == 0) {
 									FeatureWithLineNumber *f1 = memcpy(
 											malloc(sizeof(FeatureWithLineNumber)),
 											(&(FeatureWithLineNumber){
 													feat_new(strdup("language"), tag,
-															(void *(*)(void *))list_dup,
-															(void (*)(void *))list_free),
+															list_dup_, list_free_),
 													info.lineNumber }),
 											sizeof(FeatureWithLineNumber));
 									FeatureWithLineNumber *f2 = memcpy(
 											malloc(sizeof(FeatureWithLineNumber)),
 											(&(FeatureWithLineNumber){
 													feat_new(strdup("region"),
-															list_dup(tag),
-															(void *(*)(void *))list_dup,
-															(void (*)(void *))list_free),
+															list_dup(tag), list_dup_,
+															list_free_),
 													info.lineNumber }),
 											sizeof(FeatureWithLineNumber));
 									_lou_logMessage(LOU_LOG_DEBUG,
@@ -834,28 +900,24 @@ analyzeTable(const char *table, int activeOnly) {
 									_lou_logMessage(LOU_LOG_DEBUG,
 											"Table has feature '%s:%s'", f2->feature.key,
 											v);
-									features = list_conj(features, f1, NULL,
-											(void *(*)(void *))feat_dup,
-											(void (*)(void *))feat_free);
-									features = list_conj(features, f2, NULL,
-											(void *(*)(void *))feat_dup,
-											(void (*)(void *))feat_free);
+									features = list_conj(
+											features, f1, NULL, feat_dup_, feat_free_);
+									features = list_conj(
+											features, f2, NULL, feat_dup_, feat_free_);
 									if (!language) language = f1;
 									if (!region) region = f2;
 								} else {
 									FeatureWithLineNumber *f = memcpy(
 											malloc(sizeof(FeatureWithLineNumber)),
 											(&(FeatureWithLineNumber){
-													feat_new(strdup(k), tag,
-															(void *(*)(void *))list_dup,
-															(void (*)(void *))list_free),
+													feat_new(strdup(k), tag, list_dup_,
+															list_free_),
 													info.lineNumber }),
 											sizeof(FeatureWithLineNumber));
 									_lou_logMessage(LOU_LOG_DEBUG,
 											"Table has feature '%s:%s'", k, v);
-									features = list_conj(features, f, NULL,
-											(void *(*)(void *))feat_dup,
-											(void (*)(void *))feat_free);
+									features = list_conj(
+											features, f, NULL, feat_dup_, feat_free_);
 									if (strcasecmp(k, "language") == 0) {
 										if (!language) language = f;
 									} else if (strcasecmp(k, "region") == 0) {
@@ -867,15 +929,13 @@ analyzeTable(const char *table, int activeOnly) {
 										memcpy(malloc(sizeof(FeatureWithLineNumber)),
 												(&(FeatureWithLineNumber){
 														feat_new(strdup(k), strdup(v),
-																(void *(*)(void *))strdup,
-																(void (*)(void *))free),
+																strdup_, free),
 														info.lineNumber }),
 												sizeof(FeatureWithLineNumber));
 								_lou_logMessage(
 										LOU_LOG_DEBUG, "Table has feature '%s:%s'", k, v);
-								features = list_conj(features, f, NULL,
-										(void *(*)(void *))feat_dup,
-										(void (*)(void *))feat_free);
+								features = list_conj(
+										features, f, NULL, feat_dup_, feat_free_);
 								if (strcasecmp(k, "unicode-range") == 0) unicodeRange = 1;
 							}
 							free(k);
@@ -896,39 +956,37 @@ analyzeTable(const char *table, int activeOnly) {
 			region = memcpy(malloc(sizeof(FeatureWithLineNumber)),
 					(&(FeatureWithLineNumber){
 							feat_new(strdup("region"), list_dup(language->feature.val),
-									(void *(*)(void *))list_dup,
-									(void (*)(void *))list_free),
+									list_dup_, list_free_),
 							-1 }),
 					sizeof(FeatureWithLineNumber));
 			char *v = serializeLanguageTag(region->feature.val);
 			_lou_logMessage(
 					LOU_LOG_DEBUG, "Table has feature '%s:%s'", region->feature.key, v);
 			free(v);
-			features = list_conj(features, region, NULL, (void *(*)(void *))feat_dup,
-					(void (*)(void *))feat_free);
+			features = list_conj(features, region, NULL, feat_dup_, feat_free_);
 		}
 		if (features && !unicodeRange) {
 			// by default we assume unicode-range: ucs2
 			FeatureWithLineNumber *f = memcpy(malloc(sizeof(FeatureWithLineNumber)),
-					(&(FeatureWithLineNumber){
-							feat_new(strdup("unicode-range"), strdup("ucs2"),
-									(void *(*)(void *))strdup, (void (*)(void *))free),
+					(&(FeatureWithLineNumber){ feat_new(strdup("unicode-range"),
+													   strdup("ucs2"), strdup_, free),
 							-1 }),
 					sizeof(FeatureWithLineNumber));
 			_lou_logMessage(LOU_LOG_DEBUG, "Table has feature '%s:%s'", f->feature.key,
 					f->feature.val);
-			features = list_conj(features, f, NULL, (void *(*)(void *))feat_dup,
-					(void (*)(void *))feat_free);
+			features = list_conj(features, f, NULL, feat_dup_, feat_free_);
 		}
 	} else
 		_lou_logMessage(LOU_LOG_ERROR, "Cannot open table '%s'", info.fileName);
-	return list_sort(features, (int (*)(void *, void *))cmpFeatures);
+	return list_sort(features, cmpFeatures_);
 compile_error:
 	if (info.linepos < info.linelen)
 		_lou_logMessage(LOU_LOG_ERROR, "Unexpected character '%c' on line %d, column %d",
 				info.line[info.linepos], info.lineNumber, info.linepos);
 	else
 		_lou_logMessage(LOU_LOG_ERROR, "Unexpected newline on line %d", info.lineNumber);
+error:
+	fclose(info.in);
 	list_free(features);
 	return NULL;
 }
@@ -952,7 +1010,7 @@ lou_indexTables(const char **tables) {
 		if (features) {
 			TableMeta m = { strdup(*table), features };
 			tableIndex = list_conj(tableIndex, memcpy(malloc(sizeof(m)), &m, sizeof(m)),
-					NULL, NULL, (void (*)(void *))meta_free);
+					NULL, NULL, meta_free_);
 		}
 	}
 	if (!tableIndex) _lou_logMessage(LOU_LOG_WARN, "No tables were indexed");
@@ -970,23 +1028,32 @@ _lou_freeTableIndex(void) {
  *
  * Must be freed by the caller, using list_free.
  */
-#ifdef _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32)
 static List *
 listDir(List *list, char *dirName) {
 	static char glob[MAXSTRING];
 	static char fileName[MAXSTRING];
 	WIN32_FIND_DATAA ffd;
 	HANDLE hFind;
-	sprintf(glob, "%s%c%c", dirName, DIR_SEP, '*');
+	int written = snprintf(glob, sizeof(glob), "%s%c%c", dirName, DIR_SEP, '*');
+	if (written < 0 || written >= (int)sizeof(glob)) {
+		_lou_logMessage(LOU_LOG_ERROR, "Table directory path too long: %s", dirName);
+		return list;
+	}
 	hFind = FindFirstFileA(glob, &ffd);
 	if (hFind == INVALID_HANDLE_VALUE) {
 		_lou_logMessage(LOU_LOG_WARN, "%s is not a directory", dirName);
 	} else {
 		do {
 			if (!(ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-				sprintf(fileName, "%s%c%s", dirName, DIR_SEP, ffd.cFileName);
-				list = list_conj(
-						list, strdup(fileName), NULL, (void *(*)(void *))strdup, free);
+				written = snprintf(fileName, sizeof(fileName), "%s%c%s", dirName, DIR_SEP,
+						ffd.cFileName);
+				if (written < 0 || written >= (int)sizeof(fileName)) {
+					_lou_logMessage(LOU_LOG_ERROR, "Table file path too long: %s%c%s",
+							dirName, DIR_SEP, ffd.cFileName);
+					continue;
+				}
+				list = list_conj(list, strdup(fileName), NULL, strdup_, free);
 			}
 		} while (FindNextFileA(hFind, &ffd));
 		FindClose(hFind);
@@ -1002,10 +1069,15 @@ listDir(List *list, char *dirName) {
 	struct dirent *file;
 	if ((dir = opendir(dirName))) {
 		while ((file = readdir(dir))) {
-			sprintf(fileName, "%s%c%s", dirName, DIR_SEP, file->d_name);
+			int written = snprintf(
+					fileName, sizeof(fileName), "%s%c%s", dirName, DIR_SEP, file->d_name);
+			if (written < 0 || written >= (int)sizeof(fileName)) {
+				_lou_logMessage(LOU_LOG_ERROR, "Table file path too long: %s%c%s",
+						dirName, DIR_SEP, file->d_name);
+				continue;
+			}
 			if (stat(fileName, &info) == 0 && !(info.st_mode & S_IFDIR)) {
-				list = list_conj(
-						list, strdup(fileName), NULL, (void *(*)(void *))strdup, free);
+				list = list_conj(list, strdup(fileName), NULL, strdup_, free);
 			}
 		}
 		closedir(dir);
@@ -1027,8 +1099,7 @@ listFiles(char *searchPath) {
 	int pos = 0;
 	int n;
 	while (1) {
-		for (n = 0; searchPath[pos + n] != '\0' && searchPath[pos + n] != ','; n++)
-			;
+		for (n = 0; searchPath[pos + n] != '\0' && searchPath[pos + n] != ','; n++);
 		dirName = malloc(n + 1);
 		dirName[n] = '\0';
 		memcpy(dirName, &searchPath[pos], n);
@@ -1051,6 +1122,10 @@ indexTablePath(void) {
 	_lou_logMessage(
 			LOU_LOG_WARN, "Tables have not been indexed yet. Indexing LOUIS_TABLEPATH.");
 	searchPath = _lou_getTablePath();
+	if (searchPath == NULL) {
+		_lou_logMessage(LOU_LOG_ERROR, "Failed to get table path");
+		return;
+	}
 	tables = listFiles(searchPath);
 	tablesArray = list_toArray(tables, 0);
 	lou_indexTables(tablesArray);
@@ -1104,6 +1179,24 @@ cmpMatches(TableMatch *m1, TableMatch *m2) {
 }
 
 /**
+ * Adapter, see list_free_/list_dup_ above.
+ */
+static int
+cmpMatches_(void *v1, void *v2) {
+	return cmpMatches(v1, v2);
+}
+
+/**
+ * Adapter so that strcmp can be used as a generic List comparator (typed
+ * `int (*)(void *, void *)') without calling through an incompatibly-typed
+ * function pointer, which is undefined behaviour.
+ */
+static int
+strcmp_(void *v1, void *v2) {
+	return strcmp(v1, v2);
+}
+
+/**
  * The returned array and strings must be freed by the caller.
  */
 char **EXPORT_CALL
@@ -1119,7 +1212,7 @@ lou_findTables(const char *query) {
 		if (quotient > 0) {
 			TableMatch m = { strdup(table->name), quotient };
 			matches = list_conj(matches, memcpy(malloc(sizeof(m)), &m, sizeof(m)),
-					(int (*)(void *, void *))cmpMatches, NULL, free);
+					cmpMatches_, NULL, free);
 		}
 	}
 	list_free(queryFeatures);
@@ -1176,8 +1269,7 @@ lou_listTables(void) {
 	if (!tableIndex) indexTablePath();
 	for (l = tableIndex; l; l = l->tail) {
 		TableMeta *table = l->head;
-		tables = list_conj(
-				tables, strdup(table->name), (int (*)(void *, void *))strcmp, NULL, NULL);
+		tables = list_conj(tables, strdup(table->name), strcmp_, NULL, NULL);
 	}
 	tablesArray = list_toArray(tables, 0);
 	list_free(tables);

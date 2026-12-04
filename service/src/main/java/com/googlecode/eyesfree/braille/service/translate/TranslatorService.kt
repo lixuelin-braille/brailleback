@@ -104,6 +104,15 @@ class TranslatorService : Service() {
                         } catch (e: Exception) {
                             Log.w(LOG_TAG, "Supplement dict load failed", e)
                         }
+                        // 加载阳光盲文编辑器 8.4 词库补充表（81k 全量词库中主词典仍缺的 2,316 词）
+                        try {
+                            assets.open("sunshine_editor_supplement.txt").use { es ->
+                                val added = dict.loadSupplement(es)
+                                Log.i(LOG_TAG, "Editor dict supplement loaded, added=$added")
+                            }
+                        } catch (e: Exception) {
+                            Log.w(LOG_TAG, "Editor dict supplement load failed", e)
+                        }
                         // 加载高优先级覆盖词表（专名/领域词 + 主词典词频纠正）
                         try {
                             assets.open("zh_segment_overrides.txt").use { os ->

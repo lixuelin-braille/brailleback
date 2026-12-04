@@ -36,6 +36,58 @@ class ReaderChaptersTest {
     }
 
     @Test
+    fun shortChapterSentenceWithoutPunctuationIsNotHeading() {
+        val text = "第三章的内容如下\n第四章 归途"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(1, chapters.size)
+        assertEquals("第四章 归途", chapters[0].title)
+    }
+
+    @Test
+    fun tocPageAndBodyDuplicateKeepsBodyEntry() {
+        val text = buildString {
+            append("目录\n")
+            append("第一章 起始\n")
+            append("第二章 发展\n")
+            append("第三章 结束\n")
+            append("第一章 起始\n")
+            append("正文\n")
+            append("第二章 发展\n")
+            append("正文\n")
+            append("第三章 结束\n")
+            append("正文")
+        }
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(listOf("第一章 起始", "第二章 发展", "第三章 结束"),
+            chapters.map { it.title })
+        assertEquals(24, chapters[0].startChar)
+        assertEquals(34, chapters[1].startChar)
+        assertEquals(44, chapters[2].startChar)
+    }
+
+    @Test
+    fun detectsEnglishAndVolumeHeadings() {
+        val text = "Chapter 1\nBody\nCHAPTER II\nBody\nPart 3\nBody\nPrologue\nBody"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(listOf("Chapter 1", "CHAPTER II", "Part 3", "Prologue"),
+            chapters.map { it.title })
+        assertEquals(listOf(1, 1, 0, 1), chapters.map { it.level })
+    }
+
+    @Test
+    fun detectsVolumePrefixAndNamedVolumes() {
+        val text = "卷一 少年\n第一章 入城\n下卷 归途\n第二章 重逢"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(listOf("卷一 少年", "第一章 入城", "下卷 归途", "第二章 重逢"),
+            chapters.map { it.title })
+        assertEquals(listOf(0, 1, 0, 1), chapters.map { it.level })
+    }
+
+    @Test
     fun detectsNamedHeadings() {
         val text = "序言\n正文\n尾声\n正文"
         val chapters = ReaderChapters.detect(text)
@@ -59,10 +111,68 @@ class ReaderChaptersTest {
     }
 
     @Test
-    fun entriesAreCapped() {
+    fun hundredsOfChaptersAreKept() {
         val sb = StringBuilder()
         repeat(400) { i -> sb.append("第").append(i + 1).append("章 标题\n正文\n") }
         val chapters = ReaderChapters.detect(sb.toString())
-        assertTrue("目录条目要有上限", chapters.size <= 300)
+        assertEquals(400, chapters.size)
+    }
+
+    @Test
+    fun detectsMoreChapterUnitsAndPublishingHeadings() {
+        val text = "导论\n第一话 相遇\n第二话 重逢\n第一单元 基础\n第一课 入门\n第二课 练习\n致谢\n参考文献"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(
+            listOf("导论", "第一话 相遇", "第二话 重逢", "第一单元 基础",
+                "第一课 入门", "第二课 练习", "致谢", "参考文献"),
+            chapters.map { it.title })
+        assertEquals(
+            listOf(1, 1, 1, 0, 1, 1, 1, 1),
+            chapters.map { it.level })
+    }
+
+    @Test
+    fun detectsMarkdownHeadingsAndKeepsBodySentencesOut() {
+        val text = "# 书名\n## 初遇\n## 重逢\n## 第三章的内容如下\n正文"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(listOf("书名", "初遇", "重逢"), chapters.map { it.title })
+        assertEquals(listOf(0, 1, 1), chapters.map { it.level })
+    }
+
+    @Test
+    fun tocPageDedupeIgnoresBracketAndPunctuationDifferences() {
+        val text = "第一章（上）\n第二章（下）\n第一章 上\n第二章 下"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(listOf("第一章 上", "第二章 下"), chapters.map { it.title })
+    }
+
+    @Test
+    fun blocksSplitThousandsOfChapters() {
+        val chapters = (1..301).map {
+            ReaderChapters.Chapter("第${it}章 标题", it * 10)
+        }
+        val blocks = ReaderChapters.blocks(chapters)
+
+        assertEquals(2, blocks.size)
+        assertEquals(listOf(200, 101), blocks.map { it.count })
+        assertEquals("第1-200章", blocks[0].title)
+        assertEquals("第201-301章", blocks[1].title)
+        assertEquals(0, blocks[0].startIndex)
+        assertEquals(200, blocks[1].startIndex)
+    }
+
+    @Test
+    fun blocksSplitThreeThousandChapters() {
+        val chapters = (1..3000).map {
+            ReaderChapters.Chapter("第${it}章 标题", it * 10)
+        }
+        val blocks = ReaderChapters.blocks(chapters)
+
+        assertEquals(15, blocks.size)
+        assertEquals(200, blocks.first().count)
+        assertEquals("第2801-3000章", blocks.last().title)
     }
 }

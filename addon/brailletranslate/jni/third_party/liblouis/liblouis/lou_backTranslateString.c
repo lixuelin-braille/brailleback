@@ -27,7 +27,7 @@
  * @brief Translate from braille
  */
 
-#include <config.h>
+#include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,12 +43,29 @@ typedef struct {
 	void (*free)(widechar *);
 } StringBufferPool;
 
+/* noContractMode states: tracks nocontractsign scope during back-translation */
+/* Note that the LAPSED state is necessary as a stop-gap measure to
+ * approximate seqdelimiter behavior. Without it, begword rules could
+ * e.g. not fire after a hyphen. In forward translation, the
+ * equivalent scenario is handled by seqdelimiter (and seqbeforechars,
+ * seqafterchars and seqafterpattern), but the backward translation
+ * code does not take into account seqdelimiter yet.
+ */
+#define NO_CONTRACT_OFF 0	 /* not in nocontractsign scope */
+#define NO_CONTRACT_ACTIVE 1 /* after nocontractsign, contractions suppressed */
+#define NO_CONTRACT_LAPSED 2 /* crossed non-letter, whole-word suppressed */
+
 typedef struct {
 	int nextUpper;
 	int allUpper;
 	int allUpperPhrase;
 	int itsANumber;
-	int itsALetter;
+	int noContractMode;
+	formtype
+			activeWordEmphasis; /* emphasis for current word (cleared at word boundary) */
+	formtype activePhraseEmphasis; /* emphasis for current phrase (cleared by explicit
+									  end) */
+	formtype nextCharEmphasis; /* emphasis for next character only (letter indicators) */
 } TranslationContext;
 
 static widechar *
@@ -128,7 +145,7 @@ typedef struct {
 
 static int
 backTranslateString(const TranslationTableHeader *table, int mode, int currentPass,
-		const InString *input, OutString *output, char *spacebuf, int *posMapping,
+		const InString *input, OutString *output, unsigned char *typebuf, int *posMapping,
 		int *realInlen, int *cursorPosition, int *cursorStatus,
 		const TranslationTableRule **appliedRules, int *appliedRulesCount,
 		int maxAppliedRules);
@@ -173,7 +190,6 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 	InString input;
 	OutString output;
 	unsigned char *typebuf = NULL;
-	char *spacebuf;
 	// posMapping contains position mapping info between the output of the current pass
 	// and the initial input. It is 1 longer than the (consumed) input. The values are
 	// monotonically increasing and can range between -1 and the output length. At the end
@@ -198,6 +214,7 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 	if (displayTableList == NULL) displayTableList = tableList;
 	_lou_getTable(tableList, displayTableList, &table, &displayTable);
 	if (table == NULL) return 0;
+	if (*inlen < 0 || *outlen < 0) return 0;
 
 	if (!_lou_isValidMode(mode))
 		_lou_logMessage(LOU_LOG_ERROR, "Invalid mode parameter: %d", mode);
@@ -229,7 +246,9 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 		.length = 0,
 		.bufferIndex = idx };
 	typebuf = (unsigned char *)typeform;
-	spacebuf = spacing;
+	if (spacing != NULL)
+		_lou_logMessage(LOU_LOG_WARN,
+				"warning: the spacing parameter is deprecated and ignored; pass NULL");
 	if (outputPos != NULL)
 		for (k = 0; k < input.length; k++) outputPos[k] = -1;
 	if (cursorPos != NULL)
@@ -237,8 +256,7 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 	else
 		cursorPosition = -1;
 	cursorStatus = 0;
-	if (typebuf != NULL) memset(typebuf, '0', *outlen);
-	if (spacebuf != NULL) memset(spacebuf, '*', *outlen);
+	if (typebuf != NULL) memset(typebuf, 0, *outlen * sizeof(formtype));
 	if (!(posMapping1 = _lou_allocMem(alloc_posMapping1, 0, input.length, *outlen)))
 		return 0;
 	if (table->numPasses > 1 || table->corrections) {
@@ -264,7 +282,7 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 		int realInlen;
 		switch (currentPass) {
 		case 1:
-			if (!backTranslateString(table, mode, currentPass, &input, &output, spacebuf,
+			if (!backTranslateString(table, mode, currentPass, &input, &output, typebuf,
 						passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
 						appliedRules, &appliedRulesCount, maxAppliedRules))
 				return 0;
@@ -492,18 +510,86 @@ findBrailleIndicatorRule(TranslationTableOffset offset,
 	return 1;
 }
 
+/* Identify which emphasis class and indicator type a emphasis rule belongs to.
+ * Returns the emphasis class index (0 to MAX_EMPH_CLASSES-1) and sets
+ * indicatorType to the EmphCodeOffset value. Returns -1 if not found. */
 static int
-handleMultind(const TranslationTableHeader *table, int *currentDotslen,
-		TranslationTableOpcode *currentOpcode, const TranslationTableRule **currentRule,
-		int *doingMultind, const TranslationTableRule *multindRule) {
-	/* Handle multille braille indicators */
-	int found = 0;
-	if (!*doingMultind) return 0;
-	switch (multindRule->charsdots[multindRule->charslen - *doingMultind]) {
+findEmphasisClass(const TranslationTableHeader *table, const TranslationTableRule *rule,
+		int *indicatorType) {
+	int i;
+	/* Calculate rule offset: ruleArea is an array of TranslationTableData (8 bytes each),
+	 * and offsets stored in emphRules are indices into this array */
+	TranslationTableOffset ruleOffset =
+			(TranslationTableOffset)(((char *)rule - (char *)&table->ruleArea[0]) /
+					sizeof(TranslationTableData));
+
+	for (i = 0; i < MAX_EMPH_CLASSES; i++) {
+		if (table->emphClasses[i].value == 0) continue; /* class not defined */
+
+		/* Check all indicator types for this emphasis class */
+		if (table->emphRules[i][letterOffset] == ruleOffset) {
+			*indicatorType = letterOffset;
+			return i;
+		}
+		if (table->emphRules[i][begWordOffset] == ruleOffset) {
+			*indicatorType = begWordOffset;
+			return i;
+		}
+		if (table->emphRules[i][endWordOffset] == ruleOffset) {
+			*indicatorType = endWordOffset;
+			return i;
+		}
+		if (table->emphRules[i][begPhraseOffset] == ruleOffset) {
+			*indicatorType = begPhraseOffset;
+			return i;
+		}
+		if (table->emphRules[i][endPhraseBeforeOffset] == ruleOffset) {
+			*indicatorType = endPhraseBeforeOffset;
+			return i;
+		}
+		if (table->emphRules[i][endPhraseAfterOffset] == ruleOffset) {
+			*indicatorType = endPhraseAfterOffset;
+			return i;
+		}
+		if (table->emphRules[i][begOffset] == ruleOffset) {
+			*indicatorType = begOffset;
+			return i;
+		}
+		if (table->emphRules[i][endOffset] == ruleOffset) {
+			*indicatorType = endOffset;
+			return i;
+		}
+	}
+	return -1;
+}
+
+/* Return true if the given rule has the same cells as one of the table's
+ * end-of-capitals-passage indicators ("endcapsphrase" or "endcaps"). */
+static int
+isEndCapsPhrase(const TranslationTableHeader *table, const TranslationTableRule *rule) {
+	static const EmphCodeOffset offsets[] = { endPhraseAfterOffset, endPhraseBeforeOffset,
+		endOffset };
+	unsigned int i;
+	for (i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+		const TranslationTableRule *endRule;
+		TranslationTableOffset offset = table->emphRules[MAX_EMPH_CLASSES][offsets[i]];
+		if (!offset) continue;
+		endRule = (TranslationTableRule *)&table->ruleArea[offset];
+		if (endRule->dotslen == rule->dotslen &&
+				compareDots(&endRule->charsdots[endRule->charslen],
+						&rule->charsdots[rule->charslen], rule->dotslen))
+			return 1;
+	}
+	return 0;
+}
+
+/* Return the indicator rule that a multind opcode stands for, or 0 if the
+ * indicator is not defined in the table. */
+static TranslationTableOffset
+multindIndicator(const TranslationTableHeader *table, widechar opcode) {
+	switch (opcode) {
 	case CTO_CapsLetter:  // FIXME: make sure this works
-		found = findBrailleIndicatorRule(table->emphRules[MAX_EMPH_CLASSES][letterOffset],
-				table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->emphRules[MAX_EMPH_CLASSES][letterOffset];
 	// NOTE:  following fixme is based on the names at the time of
 	//        commit f22f91eb510cb4eef33dfb4950a297235dd2f9f1.
 	// FIXME: the next two opcodes were begcaps/endcaps,
@@ -513,45 +599,72 @@ handleMultind(const TranslationTableHeader *table, int *currentDotslen,
 	//        These are actually compiled with firstlettercaps/lastlettercaps.
 	//        Which to use here?
 	case CTO_BegCapsWord:
-		found = findBrailleIndicatorRule(
-				table->emphRules[MAX_EMPH_CLASSES][begWordOffset], table, currentDotslen,
-				currentOpcode, currentRule);
-		break;
+		return table->emphRules[MAX_EMPH_CLASSES][begWordOffset];
 	case CTO_EndCapsWord:
-		found = findBrailleIndicatorRule(
-				table->emphRules[MAX_EMPH_CLASSES][endWordOffset], table, currentDotslen,
-				currentOpcode, currentRule);
-		break;
+		return table->emphRules[MAX_EMPH_CLASSES][endWordOffset];
+	case CTO_BegCapsPhrase:
+		return table->emphRules[MAX_EMPH_CLASSES][begPhraseOffset];
 	case CTO_LetterSign:
-		found = findBrailleIndicatorRule(
-				table->letterSign, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->letterSign;
 	case CTO_NoContractSign:
-		found = findBrailleIndicatorRule(
-				table->noContractSign, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->noContractSign;
 	case CTO_NumberSign:
-		found = findBrailleIndicatorRule(
-				table->numberSign, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->numberSign;
 	case CTO_NoNumberSign:
-		found = findBrailleIndicatorRule(
-				table->noNumberSign, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->noNumberSign;
 	case CTO_BegComp:
-		found = findBrailleIndicatorRule(
-				table->begComp, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->begComp;
 	case CTO_EndComp:
-		found = findBrailleIndicatorRule(
-				table->endComp, table, currentDotslen, currentOpcode, currentRule);
-		break;
+		return table->endComp;
 	default:
-		found = 0;
-		break;
+		return 0;
 	}
-	(*doingMultind)--;
+}
+
+/* A multind rule can only be applied if at least one of its indicators is
+ * defined, and none of the defined indicators is longer than the cells the
+ * multind rule matched. */
+static int
+multindApplies(
+		const TranslationTableHeader *table, const TranslationTableRule *multindRule) {
+	int found = 0;
+	int k;
+	for (k = 0; k < multindRule->charslen; k++) {
+		TranslationTableOffset offset =
+				multindIndicator(table, multindRule->charsdots[k]);
+		if (!offset) continue;
+		if (((TranslationTableRule *)&table->ruleArea[offset])->dotslen >
+				multindRule->dotslen)
+			return 0;
+		found = 1;
+	}
 	return found;
+}
+
+static int
+handleMultind(const TranslationTableHeader *table, int *currentDotslen,
+		TranslationTableOpcode *currentOpcode, const TranslationTableRule **currentRule,
+		int *doingMultind, const TranslationTableRule *multindRule) {
+	/* Handle multiple braille indicators. The opcodes of the multind rule are
+	 * applied one at a time, in order, skipping any whose indicator is not defined
+	 * in the table. The cells of the multind rule are consumed all at once, by the
+	 * last indicator, so that every indicator is applied before the position
+	 * moves on. */
+	while (*doingMultind) {
+		const widechar *opcodes = multindRule->charsdots;
+		int count = multindRule->charslen;
+		TranslationTableOffset offset =
+				multindIndicator(table, opcodes[count - *doingMultind]);
+		(*doingMultind)--;
+		if (!findBrailleIndicatorRule(
+					offset, table, currentDotslen, currentOpcode, currentRule))
+			continue;
+		while (*doingMultind && !multindIndicator(table, opcodes[count - *doingMultind]))
+			(*doingMultind)--;
+		*currentDotslen = *doingMultind ? 0 : multindRule->dotslen;
+		return 1;
+	}
+	return 0;
 }
 
 static int
@@ -615,7 +728,8 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 		const TranslationTableRule **currentRule, TranslationTableOpcode previousOpcode,
 		int *doingMultind, const TranslationTableRule **multindRule,
 		TranslationTableCharacterAttributes beforeAttributes,
-		const widechar **passInstructions, int *passIC, PassRuleMatch *patternMatch) {
+		const widechar **passInstructions, int *passIC, PassRuleMatch *patternMatch,
+		int hasTypebuf, int posIncremented) {
 	/* check for valid back-translations */
 	int length = input->length - pos;
 	TranslationTableOffset ruleOffset = 0;
@@ -673,8 +787,11 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 								(afterAttributes & (*currentRule)->before))) {
 					switch (*currentOpcode) { /* check validity of this Translation */
 					case CTO_Context:
-						if (back_passDoTest(table, pos, input, *currentOpcode,
-									*currentRule, passInstructions, passIC, patternMatch))
+						// check posIncremented to avoid endless loop
+						if (posIncremented &&
+								back_passDoTest(table, pos, input, *currentOpcode,
+										*currentRule, passInstructions, passIC,
+										patternMatch))
 							return;
 						break;
 					case CTO_Space:
@@ -687,23 +804,42 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 					case CTO_Sign:
 					case CTO_ExactDots:
 					case CTO_Repeated:
-					case CTO_Replace:
 					case CTO_Hyphen:
 						return;
 					case CTO_LitDigit:
 						if (ctx.itsANumber) return;
 						break;
+					case CTO_BegCapsWord:
+					case CTO_EndCapsWord:
+						/* Inside a capitals passage, prefer the end-of-passage
+						 * indicator when it has the same cells. */
+						if (ctx.allUpperPhrase && isEndCapsPhrase(table, *currentRule))
+							break;
+						return;
 					case CTO_CapsLetter:
 					case CTO_BegCaps:
 					case CTO_EndCaps:
-					case CTO_BegCapsWord:
-					case CTO_EndCapsWord:
 					case CTO_BegEmph:
 					case CTO_EndEmph:
 					case CTO_NumberSign:
 					case CTO_BegComp:
 					case CTO_EndComp:
+					case CTO_BegCapsPhrase:
 						return;
+					case CTO_EndCapsPhraseBefore:
+					case CTO_EndCapsPhraseAfter:
+						/* Only meaningful inside a capitals passage. Some tables use
+						 * the same cells for other indicators (e.g. the capital
+						 * letter sign). */
+						if (ctx.allUpperPhrase) return;
+						break;
+					case CTO_EmphLetter:
+					case CTO_BegEmphWord:
+					case CTO_EndEmphWord:
+					case CTO_BegEmphPhrase:
+					case CTO_EndEmphPhrase:
+						if (hasTypebuf) return;
+						break;
 					case CTO_NoContractSign:
 						/* This is just a heuristic test. During forward translation, the
 						   nocontractsign is inserted when the following character is a
@@ -721,7 +857,8 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 							return;
 						break;
 					case CTO_MultInd:
-						*doingMultind = *currentDotslen;
+						if (!multindApplies(table, *currentRule)) break;
+						*doingMultind = (*currentRule)->charslen;
 						*multindRule = *currentRule;
 						if (handleMultind(table, currentDotslen, currentOpcode,
 									currentRule, doingMultind, *multindRule))
@@ -731,8 +868,7 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 						return;
 					case CTO_WholeWord:
 						if (mode & partialTrans) break;
-						if (ctx.itsALetter || ctx.itsANumber) break;
-					case CTO_Contraction:
+						if (ctx.noContractMode || ctx.itsANumber) break;
 						if ((beforeAttributes & (CTC_Space | CTC_Punctuation)) &&
 								((afterAttributes & CTC_Space) ||
 										isEndWord(table, pos, mode, input,
@@ -753,15 +889,18 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 							return;
 						break;
 					case CTO_SuffixableWord:
+						if (ctx.noContractMode || ctx.itsANumber) break;
 						if (beforeAttributes & (CTC_Space | CTC_Punctuation)) return;
 						break;
 					case CTO_PrefixableWord:
+						if (ctx.noContractMode || ctx.itsANumber) break;
 						if ((beforeAttributes &
 									(CTC_Space | CTC_Letter | CTC_Punctuation)) &&
 								isEndWord(table, pos, mode, input, *currentDotslen))
 							return;
 						break;
 					case CTO_BegWord:
+						if (ctx.noContractMode == NO_CONTRACT_ACTIVE) break;
 						if ((beforeAttributes & (CTC_Space | CTC_Punctuation)) &&
 								(!isEndWord(table, pos, mode, input, *currentDotslen)))
 							return;
@@ -902,9 +1041,22 @@ putchars(const widechar *chars, int count, const TranslationTableHeader *table,
 		memcpy(&output->chars[output->length], &chars[k], CHARSIZE * (count - k));
 		output->length += count - k;
 	} else
-		for (; k < count; k++)
-			output->chars[(output->length)++] =
-					toUppercase(table, getChar(chars[k], table));
+		for (; k < count; k++) {
+			const TranslationTableCharacter *c = getChar(chars[k], table);
+			/* In capsword mode, a non-letter non-capsmode character terminates
+			 * the capsword. This is needed here because multi-character rules
+			 * (e.g. endword 's) output multiple chars in one putchars call,
+			 * bypassing the main loop's per-iteration termination
+			 * check. Capsphrase is not affected. */
+			if (ctx->allUpper == 2 && !ctx->allUpperPhrase &&
+					!(c->attributes & CTC_Letter) && !(c->attributes & CTC_CapsMode)) {
+				ctx->allUpper = 0;
+				memcpy(&output->chars[output->length], &chars[k], CHARSIZE * (count - k));
+				output->length += count - k;
+				return 1;
+			}
+			output->chars[(output->length)++] = toUppercase(table, c);
+		}
 	return 1;
 }
 
@@ -933,7 +1085,7 @@ undefinedDots(widechar dots, int mode, OutString *output, int pos, int *posMappi
 	/* Print out dot numbers */
 	const char *buffer = _lou_unknownDots(dots);
 	size_t buflen = strlen(buffer);
-	if ((output->length + buflen) > output->maxlength) return 0;
+	if ((output->length + (int)buflen) > output->maxlength) return 0;
 
 	for (unsigned int k = 0; k < buflen; k += 1) {
 		output->chars[output->length++] = buffer[k];
@@ -971,13 +1123,12 @@ putCharacters(const widechar *characters, int count, const TranslationTableHeade
 
 static int
 insertSpace(const TranslationTableHeader *table, int pos, const InString *input,
-		OutString *output, char *spacebuf, int *posMapping, int *cursorPosition,
-		int *cursorStatus, TranslationContext *ctx) {
+		OutString *output, int *posMapping, int *cursorPosition, int *cursorStatus,
+		TranslationContext *ctx) {
 	widechar c = ' ';
 	if (!back_updatePositions(&c, 1, 1, table, pos, input, output, posMapping,
 				cursorPosition, cursorStatus, ctx))
 		return 0;
-	if (spacebuf) spacebuf[output->length - 1] = '1';
 	return 1;
 }
 
@@ -1004,7 +1155,7 @@ makeCorrections(const TranslationTableHeader *table, int mode, int currentPass,
 		.allUpper = 0,
 		.allUpperPhrase = 0,
 		.itsANumber = 0,
-		.itsALetter = 0 };
+		.noContractMode = NO_CONTRACT_OFF };
 	if (!table->corrections) return 1;
 	pos = 0;
 	output->length = 0;
@@ -1033,7 +1184,7 @@ makeCorrections(const TranslationTableHeader *table, int mode, int currentPass,
 					character2 = getChar(input->chars[pos + 1], table);
 					makeHash += (unsigned long int)toLowercase(table, character2);
 					makeHash %= HASHNUM;
-					ruleOffset = table->forRules[makeHash];
+					ruleOffset = table->backRules[makeHash];
 					break;
 				case 1:
 					if (!(length >= 1)) break;
@@ -1092,7 +1243,7 @@ failure:
 
 static int
 backTranslateString(const TranslationTableHeader *table, int mode, int currentPass,
-		const InString *input, OutString *output, char *spacebuf, int *posMapping,
+		const InString *input, OutString *output, unsigned char *typebuf, int *posMapping,
 		int *realInlen, int *cursorPosition, int *cursorStatus,
 		const TranslationTableRule **appliedRules, int *appliedRulesCount,
 		int maxAppliedRules) {
@@ -1101,7 +1252,10 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		.allUpper = 0,
 		.allUpperPhrase = 0,
 		.itsANumber = 0,
-		.itsALetter = 0 };
+		.noContractMode = NO_CONTRACT_OFF,
+		.activeWordEmphasis = 0,
+		.activePhraseEmphasis = 0,
+		.nextCharEmphasis = 0 };
 	/* Back translation */
 	int srcword = 0;
 	int destword = 0; /* last word translated */
@@ -1112,6 +1266,7 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 	translation_direction = 0;
 	previousOpcode = CTO_None;
 	pos = output->length = 0;
+	int prevPos = -1;
 	while (pos < input->length) {
 		/* the main translation loop */
 		int currentDotslen; /* length of current find string */
@@ -1121,6 +1276,12 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		const widechar *passInstructions;
 		int passIC; /* Instruction counter */
 		PassRuleMatch patternMatch;
+		int prevOutputLength = output->length; /* track output for typeform population */
+		/* If the previous iteration did not advance the position (because a
+		 * context rule consumed nothing), don't try context rules again at this
+		 * position, to avoid an endless loop. */
+		int posIncremented = pos > prevPos;
+		prevPos = pos;
 		back_setBefore(table, output, &beforeAttributes);
 		if ((ctx.allUpper == 1) && (beforeAttributes & CTC_UpperCase))
 			// Capsword in progress
@@ -1136,15 +1297,16 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			ctx.itsANumber = 0;
 		back_selectRule(table, pos, mode, input, output, ctx, &currentDotslen,
 				&currentOpcode, &currentRule, previousOpcode, &doingMultind, &multindRule,
-				beforeAttributes, &passInstructions, &passIC, &patternMatch);
+				beforeAttributes, &passInstructions, &passIC, &patternMatch,
+				typebuf != NULL, posIncremented);
 		if (appliedRules != NULL && *appliedRulesCount < maxAppliedRules)
 			appliedRules[(*appliedRulesCount)++] = currentRule;
 		/* processing before replacement */
 		switch (currentOpcode) {
 		case CTO_LargeSign:
 			if (previousOpcode == CTO_LargeSign)
-				if (!insertSpace(table, pos, input, output, spacebuf, posMapping,
-							cursorPosition, cursorStatus, &ctx))
+				if (!insertSpace(table, pos, input, output, posMapping, cursorPosition,
+							cursorStatus, &ctx))
 					goto failure;
 			break;
 		case CTO_CapsLetter:
@@ -1178,10 +1340,33 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
+		case CTO_BegCapsPhrase:
+			ctx.allUpperPhrase = 1;
+			ctx.allUpper = 0;
+			ctx.itsANumber = 0;
+			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
+			continue;
+			break;
+		case CTO_EndCapsPhraseAfter:
+			ctx.allUpperPhrase = 0;
+			ctx.allUpper = 0;
+			ctx.itsANumber = 0;
+			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
+			continue;
+			break;
+		case CTO_EndCapsPhraseBefore:
+			/* The indicator precedes the last word of the passage, so that word
+			 * is still capitalized: continue it as a capitalized word. */
+			ctx.allUpperPhrase = 0;
+			ctx.allUpper = 1;
+			ctx.itsANumber = 0;
+			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
+			continue;
+			break;
 		case CTO_LetterSign:
 		case CTO_NoNumberSign:
 		case CTO_NoContractSign:
-			ctx.itsALetter = 1;
+			ctx.noContractMode = NO_CONTRACT_ACTIVE;
 			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
@@ -1197,12 +1382,75 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			break;
 		case CTO_BegComp:
 			ctx.itsANumber = 0;
-		case CTO_BegEmph:
-		case CTO_EndEmph:
+			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
+			continue;
+			break;
 		case CTO_EndComp:
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
+		case CTO_EmphLetter:
+		case CTO_BegEmphWord:
+		case CTO_EndEmphWord:
+		case CTO_BegEmph:
+		case CTO_EndEmph:
+		case CTO_BegEmphPhrase:
+		case CTO_EndEmphPhrase: {
+			int indicatorType = -1;
+			int emphClass = findEmphasisClass(table, currentRule, &indicatorType);
+			if (emphClass >= 0) {
+				formtype emphBit = table->emphClasses[emphClass].typeform;
+				switch (currentOpcode) {
+				case CTO_EmphLetter:
+					/* Single letter emphasis - applies to next character only */
+					ctx.nextCharEmphasis |= emphBit;
+					break;
+				case CTO_BegEmphWord:
+					/* Begin word emphasis */
+					ctx.activeWordEmphasis |= emphBit;
+					break;
+				case CTO_EndEmphWord:
+					/* End word emphasis. In UEB, endemphword and endemphphrase
+					 * share the same dot pattern (e.g., 45-3 for bold). If we
+					 * match endemphword but there's no active word emphasis for
+					 * this class, check if there's active phrase emphasis and
+					 * end that instead - this handles the ambiguity correctly. */
+					if (ctx.activeWordEmphasis & emphBit) {
+						ctx.activeWordEmphasis &= ~emphBit;
+					} else if (ctx.activePhraseEmphasis & emphBit) {
+						ctx.activePhraseEmphasis &= ~emphBit;
+					}
+					break;
+				case CTO_BegEmphPhrase:
+					/* Begin phrase emphasis */
+					ctx.activePhraseEmphasis |= emphBit;
+					break;
+				case CTO_EndEmphPhrase:
+					/* End phrase emphasis */
+					ctx.activePhraseEmphasis &= ~emphBit;
+					break;
+				case CTO_BegEmph:
+					/* Generic begin (firstletter style) - treat as word */
+					ctx.activeWordEmphasis |= emphBit;
+					break;
+				case CTO_EndEmph:
+					/* Generic end (lastletter style). Like CTO_EndEmphWord,
+					 * handle the ambiguity when endemph could mean either
+					 * word or phrase termination. */
+					if (ctx.activeWordEmphasis & emphBit) {
+						ctx.activeWordEmphasis &= ~emphBit;
+					} else if (ctx.activePhraseEmphasis & emphBit) {
+						ctx.activePhraseEmphasis &= ~emphBit;
+					}
+					break;
+				default:
+					break;
+				}
+			}
+			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
+			continue;
+			break;
+		}
 
 		default:
 			break;
@@ -1216,13 +1464,6 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 						passInstructions, passIC, patternMatch))
 				return 0;
 			break;
-		case CTO_Replace:
-			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
-			if (!putCharacters(&currentRule->charsdots[0], currentRule->charslen, table,
-						pos, mode, input, output, posMapping, cursorPosition,
-						cursorStatus, &ctx))
-				goto failure;
-			break;
 		case CTO_None:
 			if (!undefinedDots(input->chars[pos], mode, output, pos, posMapping))
 				goto failure;
@@ -1235,10 +1476,14 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			ctx.itsANumber = 0;
 			goto insertChars;
 		case CTO_Space:
-			ctx.itsALetter = ctx.itsANumber = ctx.allUpper = ctx.nextUpper = 0;
+			ctx.noContractMode = NO_CONTRACT_OFF;
+			ctx.itsANumber = ctx.allUpper = ctx.nextUpper = 0;
 			goto insertChars;
 		default:
 		insertChars:
+			if (ctx.noContractMode == NO_CONTRACT_ACTIVE && currentOpcode != CTO_Letter &&
+					currentOpcode != CTO_UpperCase && currentOpcode != CTO_LowerCase)
+				ctx.noContractMode = NO_CONTRACT_LAPSED;
 			if (currentRule->charslen) {
 				if (!back_updatePositions(&currentRule->charsdots[0],
 							currentRule->dotslen, currentRule->charslen, table, pos,
@@ -1257,24 +1502,58 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			}
 		}
 
+		/* Save opcode before passSelectRule may overwrite it.
+		 * When processing space characters, passSelectRule() in the default
+		 * switch case could overwrite currentOpcode before the word-emphasis
+		 * clearing check. This would cause word emphasis to persist across
+		 * space boundaries, affecting all subsequent text instead of just
+		 * the emphasized word. */
+		TranslationTableOpcode opcodeForEmphasis = currentOpcode;
+
 		/* processing after replacement */
 		switch (currentOpcode) {
 		case CTO_JoinNum:
 		case CTO_JoinableWord:
-			if (!insertSpace(table, pos, input, output, spacebuf, posMapping,
-						cursorPosition, cursorStatus, &ctx))
+			if (!insertSpace(table, pos, input, output, posMapping, cursorPosition,
+						cursorStatus, &ctx))
 				goto failure;
 			break;
 		default:
 			passSelectRule(table, pos, currentPass, input, &currentOpcode, &currentRule,
 					&passInstructions, &passIC, &patternMatch);
 			if (currentOpcode == CTO_Context) {
+				if (appliedRules != NULL && *appliedRulesCount < maxAppliedRules)
+					appliedRules[(*appliedRulesCount)++] = currentRule;
 				back_passDoAction(table, &pos, mode, input, output, posMapping,
 						cursorPosition, cursorStatus, &ctx, currentOpcode, currentRule,
 						passInstructions, passIC, patternMatch);
 			}
 			break;
 		}
+
+		/* Populate typeform buffer for newly output characters */
+		if (typebuf != NULL && output->length > prevOutputLength) {
+			formtype currentEmphasis = ctx.activePhraseEmphasis | ctx.activeWordEmphasis |
+					ctx.nextCharEmphasis;
+			formtype *typeformBuf = (formtype *)typebuf;
+			int k;
+			for (k = prevOutputLength; k < output->length; k++) {
+				typeformBuf[k] = currentEmphasis;
+			}
+			/* Clear single-character emphasis after it's been applied */
+			ctx.nextCharEmphasis = 0;
+		}
+
+		/* Clear word-level emphasis at word boundaries.
+		 * NOTE: This currently only checks for spaces. The forward translator also
+		 * consults emphmodechars to determine which non-letter characters cancel
+		 * word emphasis (see resetsEmphMode() in lou_translateString.c). Tables
+		 * that declare emphmodechars (e.g. Dutch, German) may produce incorrect
+		 * typeforms here. */
+		if (opcodeForEmphasis == CTO_Space) {
+			ctx.activeWordEmphasis = 0;
+		}
+
 		if (((pos > 0) && checkDotsAttr(input->chars[pos - 1], CTC_Space, table) &&
 					(currentOpcode != CTO_JoinableWord))) {
 			srcword = pos;
@@ -1575,7 +1854,7 @@ back_passDoAction(const TranslationTableHeader *table, int *pos, int mode,
 			int count = destStartReplace - destStartMatch;
 			if (count > 0) {
 				memmove(&output->chars[destStartMatch], &output->chars[destStartReplace],
-						count * sizeof(*output->chars));
+						(output->length - destStartReplace) * sizeof(*output->chars));
 				output->length -= count;
 				destStartReplace = destStartMatch;
 			}
@@ -1618,7 +1897,7 @@ translatePass(const TranslationTableHeader *table, int mode, int currentPass,
 		.allUpper = 0,
 		.allUpperPhrase = 0,
 		.itsANumber = 0,
-		.itsALetter = 0 };
+		.noContractMode = NO_CONTRACT_OFF };
 	pos = output->length = 0;
 	_lou_resetPassVariables();
 	while (pos < input->length) { /* the main multipass translation loop */

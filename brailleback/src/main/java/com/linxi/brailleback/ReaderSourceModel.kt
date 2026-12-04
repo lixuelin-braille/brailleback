@@ -62,12 +62,18 @@ object ReaderSourceModel {
         totalUnits: Int,
         stream: CharSequence? = null,
     ): ReaderPageView {
-        val displayText = when (kind) {
+        val rawDisplayText = when (kind) {
             ReaderSourceKind.TEXT -> reconstructSource(spans, offset, count, stream)
                 ?: proportionalSlice(sourceText, offset, count)
                 .ifEmpty { brailleScreenText }
             ReaderSourceKind.BRAILLE,
             ReaderSourceKind.ASCII -> brailleScreenText
+        }
+        // TEXT 源保留 CRLF 时，逐字还原会把 \r 也送进屏幕/读屏；显示层统一去掉。
+        val displayText = if (kind == ReaderSourceKind.TEXT) {
+            rawDisplayText.replace("\r", "")
+        } else {
+            rawDisplayText
         }
 
         val length = when {
@@ -152,7 +158,14 @@ object ReaderSourceModel {
             if (stream != null) {
                 if (streamPos >= stream.length) break
                 if (stream[streamPos] == '\n') {
-                    if (sb.isNotEmpty() && !sb.endsWith('\n')) sb.append('\n')
+                    if (sb.isNotEmpty() && !sb.endsWith('\n')) {
+                        // 表语言不匹配或表内无定义时，翻译器可能把整行标题的
+                        // 所有格都指回该行首字；只靠逐格取字会只剩“出/上/第/参”。
+                        // 段末按原文补齐本行剩余字符：正常逐字映射时 lastPos 已在
+                        // 行尾，下一字就是换行，不会多补；只有映射塌缩时才生效。
+                        if (lastPos >= 0) appendRestOfSourceLine(sb, sourceText, lastPos + 1)
+                        sb.append('\n')
+                    }
                     lastPos = -1
                     streamPos++
                     continue
@@ -181,7 +194,27 @@ object ReaderSourceModel {
             index++
             if (stream != null) streamPos++
         }
+        // 末段没有收尾换行：流已到末尾且该行映射塌缩时，同样按原文补齐。
+        if (stream != null && streamPos >= stream.length &&
+            lastPos >= 0 && sb.isNotEmpty() && !sb.endsWith('\n')
+        ) {
+            appendRestOfSourceLine(sb, sourceText, lastPos + 1)
+        }
         return sb.toString().ifEmpty { null }
+    }
+
+    /**
+     * 段末补齐：从 [from] 起把原文同一行剩余的字符接进 [sb]，遇到 CR/LF 停。
+     *
+     * 只用于逐格映射塌缩的情况；正常映射时 [from] 已指向行尾换行，函数什么也不做。
+     * 这样既不重复正常行，也不会让“出版说明”只剩“出”。
+     */
+    private fun appendRestOfSourceLine(sb: StringBuilder, source: String, from: Int) {
+        var i = from.coerceAtLeast(0)
+        while (i < source.length && source[i] != '\n' && source[i] != '\r') {
+            sb.append(source[i])
+            i++
+        }
     }
 
     /**

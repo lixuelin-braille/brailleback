@@ -44,9 +44,11 @@ import com.linxi.brailleback.compose.HomeEntry
 import com.linxi.brailleback.compose.HomeRowUi
 import com.linxi.brailleback.compose.HomeSection
 import com.linxi.brailleback.compose.HomeSectionUi
+import com.linxi.brailleback.compose.HomeStartTab
 import com.linxi.brailleback.compose.HomeTab
 import com.linxi.brailleback.compose.KeysGesturesComposeActivity
 import com.linxi.brailleback.compose.SettingsHomeCatalog
+import com.linxi.brailleback.compose.SettingsChoiceDialog
 import com.linxi.brailleback.compose.SoundBehaviorComposeActivity
 import com.linxi.brailleback.compose.StabilityComposeActivity
 import com.linxi.brailleback.compose.ToolboxTool
@@ -65,6 +67,12 @@ class HomeContainerActivity : AppCompatActivity(),
         /** 从兼容别名 SettingsActivity 转回时指定落到设置 Tab。 */
         const val EXTRA_TAB = "com.linxi.brailleback.extra.HOME_TAB"
         const val TAB_SETTINGS = "settings"
+
+        /** 「打开软件时进入」偏好的键；值与设置目录里的入口 key 同值。 */
+        const val PREF_HOME_START_TAB = "home_start_tab"
+
+        /** 最近一次用户选中的 Tab；给「记住上次」读。 */
+        const val PREF_HOME_LAST_TAB = "home_last_tab"
 
         /** 首次启动自检入口提示是否已播报过；只播一句，不自动跳设置页。 */
         private const val PREF_SELFCHECK_HINT_SHOWN = "selfcheck_first_hint_shown"
@@ -85,6 +93,15 @@ class HomeContainerActivity : AppCompatActivity(),
 
     /** 当前 Tab；从二级页返回后回到离开时的 Tab。 */
     private var selectedTab by mutableStateOf(HomeTab.DEFAULT)
+
+    /** 打开软件时默认落到哪；默认仍是设置，可在设置里改成「记住上次」。 */
+    private var mStartTab by mutableStateOf(HomeStartTab.DEFAULT)
+
+    /** 最近一次用户停留的 Tab；「记住上次」读它。 */
+    private var mLastTab by mutableStateOf(HomeTab.DEFAULT)
+
+    /** 启动页面选择对话框是否正在显示。 */
+    private var showStartTabDialog by mutableStateOf(false)
 
     /**
      * 外部打开要求的落地 Tab。
@@ -132,6 +149,10 @@ class HomeContainerActivity : AppCompatActivity(),
         LogFileWriter.init(this)
         migrateConnectionProtocolPreference()
 
+        val prefs = SettingsStore.get(this)
+        mStartTab = HomeStartTab.fromStorage(prefs.getString(PREF_HOME_START_TAB, null))
+        mLastTab = HomeTab.fromStorage(prefs.getString(PREF_HOME_LAST_TAB, null))
+
         val display = DisplayClient(this)
         mDisplay = display
         display.setOnConnectionStateChangeListener(this)
@@ -160,8 +181,9 @@ class HomeContainerActivity : AppCompatActivity(),
         selectedTab = when {
             openWith != null -> HomeTab.READING
             intent.getStringExtra(EXTRA_TAB) == TAB_SETTINGS -> HomeTab.SETTINGS
-            else -> HomeTab.DEFAULT
+            else -> mStartTab.fixedTab ?: mLastTab
         }
+        if (savedInstanceState == null) rememberLastTab(selectedTab)
 
         setContent {
             HomeContainerScreen(
@@ -181,8 +203,21 @@ class HomeContainerActivity : AppCompatActivity(),
                 unselectedLabel = getString(R.string.compose_settings_unselected),
                 onSettingsOpen = ::onEntryClicked,
                 onToolPicked = ::openTool,
-                onTabSelected = ::announceTab,
+                onTabSelected = ::onTabSelected,
             )
+            if (showStartTabDialog) {
+                SettingsChoiceDialog(
+                    title = getString(R.string.pref_home_start_tab_dialog_title),
+                    entries = HomeStartTab.entries.map { getString(it.titleRes) },
+                    values = HomeStartTab.entries.map { it.storageValue },
+                    currentValue = mStartTab.storageValue,
+                    cancelLabel = getString(R.string.compose_settings_cancel),
+                    selectedLabel = getString(R.string.compose_settings_selected),
+                    unselectedLabel = getString(R.string.compose_settings_unselected),
+                    onSelect = ::setStartTab,
+                    onDismiss = { showStartTabDialog = false },
+                )
+            }
         }
         if (openWith != null) {
             // 等主界面铺完再转交：从阅读器按返回时，下面是完整书架而不是一张空页。
@@ -263,11 +298,28 @@ class HomeContainerActivity : AppCompatActivity(),
         )
     }
 
-    private fun summaryOf(entry: HomeEntry): String =
-        if (entry.dynamicSummary && mServiceEnabled) {
+    private fun summaryOf(entry: HomeEntry): String = when (entry.key) {
+        PREF_HOME_START_TAB -> startTabSummary()
+        "setup_service" -> if (mServiceEnabled) {
             getString(R.string.pref_setup_service_enabled)
         } else {
             getString(entry.summaryRes)
+        }
+        else -> getString(entry.summaryRes)
+    }
+
+    /** 设置页那一行要能直接听出「现在会进哪」，不能只写一句静态说明。 */
+    private fun startTabSummary(): String =
+        if (mStartTab == HomeStartTab.LAST) {
+            getString(
+                R.string.pref_home_start_tab_summary_last,
+                getString(mLastTab.titleRes),
+            )
+        } else {
+            getString(
+                R.string.pref_home_start_tab_summary,
+                getString(mStartTab.titleRes),
+            )
         }
 
     private fun onEntryClicked(key: String) {
@@ -278,10 +330,15 @@ class HomeContainerActivity : AppCompatActivity(),
                     ?.let { startActivity(Intent(this, it)) }
             }
             // 书架入口：直接切到阅读 Tab，不再单独跳 BookshelfActivity。
-            HomeAction.Bookshelf -> selectedTab = HomeTab.READING
+            HomeAction.Bookshelf -> {
+                requestedTab = HomeTab.READING
+                rememberLastTab(HomeTab.READING)
+            }
             // 启用服务引导：直接进系统无障碍设置，用户自己找到本应用。
             HomeAction.AccessibilitySettings ->
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            // 启动页面：弹单选框，选项就是三个 Tab + 记住上次。
+            HomeAction.StartTab -> showStartTabDialog = true
             // 屏幕盲文键盘（移植自 TalkBack brailleime）。
             // 键盘设置页依赖 TalkBackForBrailleIme，后者在 BrailleBackService 连接时注入，
             // 因此服务未启用时先提示、不跳转，避免进入后空指针。
@@ -298,6 +355,34 @@ class HomeContainerActivity : AppCompatActivity(),
     private fun announceTab(tab: HomeTab) {
         window.decorView.announceForAccessibility(
             getString(R.string.home_tab_switched_announce, getString(tab.titleRes)))
+    }
+
+    /** 用户手动切 Tab：先记住它，再播报，保证「记住上次」不是上次开机时的旧值。 */
+    private fun onTabSelected(tab: HomeTab) {
+        rememberLastTab(tab)
+        announceTab(tab)
+    }
+
+    private fun rememberLastTab(tab: HomeTab) {
+        mLastTab = tab
+        SettingsStore.get(this).edit()
+            .putString(PREF_HOME_LAST_TAB, tab.storageValue)
+            .apply()
+    }
+
+    /** 选中「打开软件时进入」；写入后立刻更新设置行的摘要。 */
+    private fun setStartTab(value: String) {
+        val tab = HomeStartTab.fromStorage(value)
+        mStartTab = tab
+        SettingsStore.get(this).edit()
+            .putString(PREF_HOME_START_TAB, tab.storageValue)
+            .apply()
+        showStartTabDialog = false
+        window.decorView.post {
+            window.decorView.announceForAccessibility(
+                getString(R.string.pref_home_start_tab_changed, getString(tab.titleRes))
+            )
+        }
     }
 
     private fun openBrailleKeyboardSettings() {

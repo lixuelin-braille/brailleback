@@ -681,6 +681,8 @@ class BrailleSegmenter(private val dict: JiebaDict) {
         // 用户词典命中的词面边界不跨越。
         val words = dict.withHmm(raw, userProtectedBoundaries(raw))
         val merged = ArrayList<Array<String>>()
+        // 阳光分写规则切出来的边界：前后附成分合并不得再把它粘回去。
+        val splitCuts = HashSet<Int>()
         var wi = 0
         while (wi < words.size) {
             // 用户词库是显式覆盖：命中后直接按用户分片输出，不再进入
@@ -717,6 +719,7 @@ class BrailleSegmenter(private val dict: JiebaDict) {
                     val next = pos + part.length
                     merged.add(arrayOf(part, pos.toString(), next.toString()))
                     pos = next
+                    splitCuts.add(next)
                 }
                 wi += consumed
                 continue
@@ -738,9 +741,17 @@ class BrailleSegmenter(private val dict: JiebaDict) {
                 }
             }
             // 后附成分合并（孩子们 <- 孩子 + 们）
+            // GF 0019 12.2.5 列的后附成分是 子 儿 头 性 者 员 家 手 化 们，
+            // 但 性/者/员/家/手/化/师/式 直接动态合并会粘出「待学」「会学」
+            // 「近家」这类跨词边界。故只在「合并后确实是词典词」时才合并，
+            // 高产的 们/子/儿/头 维持无条件合并（原行为不变）。
             if (word.length == 1 && SUFFIX.contains(word) && merged.isNotEmpty()
                 && !isPunct(merged[merged.size - 1][0])
-                && !NON_STEM.contains(merged[merged.size - 1][0])) {
+                && !NON_STEM.contains(merged[merged.size - 1][0])
+                && (SUFFIX_ALWAYS.contains(word)
+                    || (dict.isWord(merged[merged.size - 1][0] + word)
+                        && !splitDict.containsKey(merged[merged.size - 1][0] + word)))
+                && !splitCuts.contains(merged[merged.size - 1][2].toInt())) {
                 val prev = merged[merged.size - 1]
                 merged[merged.size - 1] =
                     arrayOf(prev[0] + word, prev[1], we.toString())
@@ -763,6 +774,31 @@ class BrailleSegmenter(private val dict: JiebaDict) {
                 }
             }
             merged.add(w)
+        }
+        // 前附成分连写（GF 0019 12.2.5：副 总 非 反 超 老 阿 可 无 半）。
+        // 只在「合并后确实是词典词」时合并，避免把「老 来」（他老来）这类
+        // 副词/谓词边界粘成「老来」。
+        if (merged.size > 1) {
+            val pre = ArrayList<Array<String>>(merged.size)
+            var mi = 0
+            while (mi < merged.size) {
+                val cur = merged[mi]
+                if (cur[0].length == 1 && PREFIX.contains(cur[0]) && mi + 1 < merged.size) {
+                    val nxt = merged[mi + 1]
+                    if (nxt[1].toInt() == cur[2].toInt()
+                        && !splitCuts.contains(cur[2].toInt())
+                        && dict.isWord(cur[0] + nxt[0])
+                        && !splitDict.containsKey(cur[0] + nxt[0])) {
+                        pre.add(arrayOf(cur[0] + nxt[0], cur[1], nxt[2]))
+                        mi += 2
+                        continue
+                    }
+                }
+                pre.add(cur)
+                mi++
+            }
+            merged.clear()
+            merged.addAll(pre)
         }
         for (w in merged) {
             val ws = from + w[1].toInt()
@@ -835,6 +871,12 @@ class BrailleSegmenter(private val dict: JiebaDict) {
      * 分写后要保留的内部词，以及规范连写词表里的成语。
      */
     private fun keepsWholeWord(word: String): Boolean {
+        // 一般规则 4：单音节重叠并列结构（AABB，如「高高兴兴」）连写，
+        // 不能走 2+2 语节分写（否则会拆成「高高 兴兴」）。
+        // 双音节词重叠（ABAB，如「讨论讨论」）按规则要分写，正好由 2+2 完成。
+        if (word.length == 4 && word[0] == word[1] && word[2] == word[3]) {
+            return true
+        }
         return CONNECT.contains(word) || SPLIT4.contains(word) ||
             NAMESET.contains(word) || SPLIT4_INNER.contains(word) ||
             connectDict.contains(word) || idiomSet.contains(word)
@@ -1029,7 +1071,14 @@ class BrailleSegmenter(private val dict: JiebaDict) {
         // 只保留高产后缀。性/者/员/家/手/化/度/法/学/论/品 作为构词成分
         // 已由词典覆盖，动态合并会把「待 + 学」「会 + 学」「近 + 家」等
         // 跨词边界错误粘连，因此不再参与后缀合并。
-        private const val SUFFIX_STR = "们子儿头"
+        // GF 0019 12.2.5 的后附成分：子 儿 头 性 者 员 家 手 化 们（+ 师/式）。
+        // 性/者/员/家/手/化/师/式 会粘出「待学」「会学」「近家」这类跨词边界，
+        // 因此这些只在「合并后是词典词」时才合并（见 addJiebaTokens）。
+        private const val SUFFIX_STR = "们子儿头性者员家手化师式"
+        // 无条件合并的高产后附成分（原行为，保持既有测试不回归）。
+        private const val SUFFIX_ALWAYS_STR = "们子儿头"
+        // GF 0019 12.2.5 的前附成分。
+        private const val PREFIX_STR = "副总非反超老阿可无半"
         // 不能充当后缀词根的单字虚词/助词/介词。后附成分（们/头/手/家…）
         // 只应与实义词根合并，否则会把「的 + 头」并成「的头」这类跨词连写。
         private const val NON_STEM_STR =
@@ -1070,6 +1119,8 @@ class BrailleSegmenter(private val dict: JiebaDict) {
         private val SPLIT4 = HashSet<String>(listOf(*SPLIT4_ARR))
         private val CONNECT = HashSet<String>(listOf(*CONNECT_ARR, *POLYPHONE_CONNECT_ARR))
         private val SUFFIX = HashSet<String>()
+        private val SUFFIX_ALWAYS = HashSet<String>()
+        private val PREFIX = HashSet<String>()
         private val NON_STEM = HashSet<String>()
         private val PUNCT = HashSet<String>()
         private val NAMESET = HashSet<String>(listOf(*NAMES_ARR))
@@ -1097,6 +1148,12 @@ class BrailleSegmenter(private val dict: JiebaDict) {
         init {
             for (c in SUFFIX_STR.toCharArray()) {
                 SUFFIX.add(c.toString())
+            }
+            for (c in SUFFIX_ALWAYS_STR.toCharArray()) {
+                SUFFIX_ALWAYS.add(c.toString())
+            }
+            for (c in PREFIX_STR.toCharArray()) {
+                PREFIX.add(c.toString())
             }
             for (c in NON_STEM_STR.toCharArray()) {
                 NON_STEM.add(c.toString())

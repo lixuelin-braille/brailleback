@@ -398,6 +398,7 @@ swapTest(int swapIC, int *pos, const TranslationTableHeader *table, const InStri
 	TranslationTableOffset swapRuleOffset;
 	TranslationTableRule *swapRule;
 	swapRuleOffset = (passInstructions[swapIC + 1] << 16) | passInstructions[swapIC + 2];
+	if (swapRuleOffset * OFFSETSIZE >= table->bytesUsed) return 0;
 	swapRule = (TranslationTableRule *)&table->ruleArea[swapRuleOffset];
 	while (p - *pos < passInstructions[swapIC + 3]) {
 		int test;
@@ -452,6 +453,7 @@ swapReplace(int start, int end, const TranslationTableHeader *table,
 	widechar *replacements;
 	int p;
 	swapRuleOffset = (passInstructions[passIC + 1] << 16) | passInstructions[passIC + 2];
+	if (swapRuleOffset * OFFSETSIZE >= table->bytesUsed) return 0;
 	swapRule = (TranslationTableRule *)&table->ruleArea[swapRuleOffset];
 	replacements = &swapRule->charsdots[swapRule->charslen];
 	for (p = start; p < end; p++) {
@@ -544,6 +546,7 @@ replaceGrouping(const TranslationTableHeader *table, const InString **input,
 			replaceStart = replaceRule->charsdots[2];
 			replaceEnd = replaceRule->charsdots[3];
 		}
+		if ((output->length + 1) > output->maxlength) return 0;
 		output->chars[output->length] = replaceEnd;
 		for (p = output->length - 1; p >= 0; p--) {
 			if (output->chars[p] == endCharDots) level--;
@@ -889,6 +892,7 @@ passDoTest(const TranslationTableHeader *table, int pos, const InString *input,
 			if ((!notOperator && !itsTrue) || (notOperator && itsTrue)) return 0;
 			*passIC = searchIC;
 			pos = searchPos;
+			break;
 		case pass_endTest:
 			(*passIC)++;
 			endMatch = pos;
@@ -978,6 +982,7 @@ passDoAction(const TranslationTableHeader *table, const InString **input,
 			ruleOffset =
 					(passInstructions[passIC + 1] << 16) | passInstructions[passIC + 2];
 			rule = (TranslationTableRule *)&table->ruleArea[ruleOffset];
+			if ((output->length + 1) > output->maxlength) return 0;
 			posMapping[output->length] = match.startMatch;
 			output->chars[output->length++] = rule->charsdots[2 * passCharDots];
 			passIC += 3;
@@ -986,6 +991,7 @@ passDoAction(const TranslationTableHeader *table, const InString **input,
 			ruleOffset =
 					(passInstructions[passIC + 1] << 16) | passInstructions[passIC + 2];
 			rule = (TranslationTableRule *)&table->ruleArea[ruleOffset];
+			if ((output->length + 1) > output->maxlength) return 0;
 			posMapping[output->length] = match.startMatch;
 			output->chars[output->length++] = rule->charsdots[2 * passCharDots + 1];
 			passIC += 3;
@@ -1119,9 +1125,9 @@ failure:
 static int
 translateString(const TranslationTableHeader *table, int mode, int currentPass,
 		const InString *input, OutString *output, int *posMapping, formtype *typebuf,
-		unsigned char *srcSpacing, unsigned char *destSpacing, unsigned int *wordBuffer,
-		EmphasisInfo *emphasisBuffer, int haveEmphasis, int *realInlen,
-		int *cursorPosition, int *cursorStatus, int compbrlStart, int compbrlEnd);
+		unsigned int *wordBuffer, EmphasisInfo *emphasisBuffer, int haveEmphasis,
+		int *realInlen, int *cursorPosition, int *cursorStatus, int compbrlStart,
+		int compbrlEnd);
 
 int EXPORT_CALL
 lou_translateString(const char *tableList, const widechar *inbufx, int *inlen,
@@ -1171,8 +1177,6 @@ _lou_translate(const char *tableList, const char *displayTableList,
 	int *posMapping2;
 	int *posMapping3;
 	formtype *typebuf;
-	unsigned char *srcSpacing;
-	unsigned char *destSpacing;
 	unsigned int *wordBuffer;
 	EmphasisInfo *emphasisBuffer;
 	int cursorPosition;
@@ -1211,10 +1215,9 @@ _lou_translate(const char *tableList, const char *displayTableList,
 	} else
 		memset(typebuf, 0, input.length * sizeof(formtype));
 
-	if (!(spacing == NULL || *spacing == 'X'))
-		srcSpacing = (unsigned char *)spacing;
-	else
-		srcSpacing = NULL;
+	if (spacing != NULL)
+		_lou_logMessage(LOU_LOG_WARN,
+				"warning: the spacing parameter is deprecated and ignored; pass NULL");
 	if (outputPos != NULL)
 		for (k = 0; k < input.length; k++) outputPos[k] = -1;
 	if (cursorPos != NULL && *cursorPos >= 0) {
@@ -1255,13 +1258,6 @@ _lou_translate(const char *tableList, const char *displayTableList,
 		if (!(posMapping3 = _lou_allocMem(alloc_posMapping3, 0, input.length, *outlen)))
 			return 0;
 	}
-	if (srcSpacing != NULL) {
-		if (!(destSpacing = _lou_allocMem(alloc_destSpacing, 0, input.length, *outlen)))
-			goodTrans = 0;
-		else
-			memset(destSpacing, '*', *outlen);
-	} else
-		destSpacing = NULL;
 	appliedRulesCount = 0;
 	if (rules != NULL && rulesLen != NULL) {
 		appliedRules = rules;
@@ -1298,9 +1294,8 @@ _lou_translate(const char *tableList, const char *displayTableList,
 						  alloc_emphasisBuffer, 0, input.length, *outlen)))
 				return 0;
 			goodTrans = translateString(table, mode, currentPass, &input, &output,
-					passPosMapping, typebuf, srcSpacing, destSpacing, wordBuffer,
-					emphasisBuffer, haveEmphasis, &realInlen, &cursorPosition,
-					&cursorStatus, compbrlStart, compbrlEnd);
+					passPosMapping, typebuf, wordBuffer, emphasisBuffer, haveEmphasis,
+					&realInlen, &cursorPosition, &cursorStatus, compbrlStart, compbrlEnd);
 			break;
 		}
 		default:
@@ -1390,10 +1385,6 @@ _lou_translate(const char *tableList, const char *displayTableList,
 			if (inpos < 0) inpos = 0;
 			while (inpos < *inlen) outputPos[inpos++] = outpos;
 		}
-	}
-	if (destSpacing != NULL) {
-		memcpy(srcSpacing, destSpacing, input.length);
-		srcSpacing[input.length] = 0;
 	}
 	if (cursorPos != NULL && *cursorPos != -1) {
 		if (outputPos != NULL)
@@ -1544,8 +1535,10 @@ for_updatePositions(const widechar *outChars, int inLength, int outLength, int s
 			*cursorPosition = output->length + outLength / 2 + 1;
 			*cursorStatus = 1;
 		}
-	} else if (*cursorStatus == 2 && *cursorPosition == pos)
+	} else if (*cursorStatus == 2 && *cursorPosition == pos) {
 		*cursorPosition = output->length;
+		*cursorStatus = 1;
+	}
 	for (k = 0; k < outLength; k++) posMapping[output->length + k] = pos + shift;
 	output->length += outLength;
 	return 1;
@@ -2404,7 +2397,8 @@ doCompTrans(int start, int end, const TranslationTableHeader *table, int *pos,
 	const TranslationTableRule *indicRule;
 	int k;
 	int haveEndsegment = 0;
-	if (*cursorStatus != 2 && brailleIndicatorDefined(table->begComp, table, &indicRule))
+	int atCursor = *cursorStatus == 2;
+	if (!atCursor && brailleIndicatorDefined(table->begComp, table, &indicRule))
 		if (!for_updatePositions(&indicRule->charsdots[0], 0, indicRule->dotslen, 0, *pos,
 					input, output, posMapping, cursorPosition, cursorStatus))
 			return 0;
@@ -2430,7 +2424,7 @@ doCompTrans(int start, int end, const TranslationTableHeader *table, int *pos,
 						   cursorPosition, cursorStatus, mode))
 			return 0;
 	}
-	if (*cursorStatus != 2 && brailleIndicatorDefined(table->endComp, table, &indicRule))
+	if (!atCursor && brailleIndicatorDefined(table->endComp, table, &indicRule))
 		if (!for_updatePositions(&indicRule->charsdots[0], 0, indicRule->dotslen, 0, *pos,
 					input, output, posMapping, cursorPosition, cursorStatus))
 			return 0;
@@ -3621,9 +3615,9 @@ checkNumericMode(const TranslationTableHeader *table, int pos, const InString *i
 static int
 translateString(const TranslationTableHeader *table, int mode, int currentPass,
 		const InString *input, OutString *output, int *posMapping, formtype *typebuf,
-		unsigned char *srcSpacing, unsigned char *destSpacing, unsigned int *wordBuffer,
-		EmphasisInfo *emphasisBuffer, int haveEmphasis, int *realInlen,
-		int *cursorPosition, int *cursorStatus, int compbrlStart, int compbrlEnd) {
+		unsigned int *wordBuffer, EmphasisInfo *emphasisBuffer, int haveEmphasis,
+		int *realInlen, int *cursorPosition, int *cursorStatus, int compbrlStart,
+		int compbrlEnd) {
 	int pos;
 	int transOpcode;
 	int prevTransOpcode;
@@ -3675,6 +3669,7 @@ translateString(const TranslationTableHeader *table, int mode, int currentPass,
 			if (!doCompTrans(pos, compbrlEnd, table, &pos, input, output, posMapping,
 						emphasisBuffer, &transRule, cursorPosition, &cs, mode))
 				goto failure;
+			if (cs == 1) *cursorStatus = 1;
 			continue;
 		}
 		TranslationTableCharacterAttributes beforeAttributes;
@@ -3816,7 +3811,8 @@ translateString(const TranslationTableHeader *table, int mode, int currentPass,
 
 		switch (transOpcode) {
 		case CTO_EndNum:
-			if (table->letterSign && checkCharAttr(input->chars[pos], CTC_Letter, table))
+			if (table->letterSign && output->length > 0 &&
+					checkCharAttr(input->chars[pos], CTC_Letter, table))
 				output->length--;
 			break;
 		case CTO_Repeated:
@@ -4004,9 +4000,6 @@ translateString(const TranslationTableHeader *table, int mode, int currentPass,
 		default:
 			break;
 		}
-		if (srcSpacing != NULL && pos < input->length && srcSpacing[pos] >= '0' &&
-				srcSpacing[pos] <= '9')
-			destSpacing[output->length] = srcSpacing[pos];
 		if ((transOpcode >= CTO_Always && transOpcode <= CTO_None) ||
 				(transOpcode >= CTO_Digit && transOpcode <= CTO_LitDigit))
 			prevTransOpcode = transOpcode;

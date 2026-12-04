@@ -196,14 +196,14 @@ class SettingsStructureContractTest {
 
     @Test
     fun everyScreenHasBoundedNodeCount() {
-        // 3 个分组标题 + 启用服务 + 6 个分类入口 + 3 个功能入口 = 13。
+        // 3 个分组标题 + 启用服务 + 启动页面 + 6 个分类入口 + 3 个功能入口 = 14。
         val entries = catalogEntries()
         val sections = sectionOrder().size
         assertTrue(
-            "主屏朗读节点不得超过 13 个，超过会让线性浏览重新变拥挤",
-            sections + entries.size <= 13,
+            "主屏朗读节点不得超过 14 个，超过会让线性浏览重新变拥挤",
+            sections + entries.size <= 14,
         )
-        assertEquals("主屏入口应为十行", 10, entries.size)
+        assertEquals("主屏入口应为十一行", 11, entries.size)
     }
 
     @Test
@@ -249,7 +249,7 @@ class SettingsStructureContractTest {
 
     @Test
     fun everyEntryHasTitleAndSummaryExceptDynamicOne() {
-        val dynamicKeys = setOf("setup_service")
+        val dynamicKeys = setOf("setup_service", "home_start_tab")
         catalogEntries().forEach { entry ->
             assertTrue("${entry.key} 缺少 titleRes", entry.block.contains("titleRes = R.string."))
             assertTrue("${entry.key} 缺少 summaryRes", entry.block.contains("summaryRes = R.string."))
@@ -313,6 +313,11 @@ class SettingsStructureContractTest {
             "pref_key_bindings_summary", "pref_braille_word_wrap_summary_on",
             "pref_braille_word_wrap_summary_off", "pref_os_license_summary",
             "pref_braille_overlay_summary", "pref_braille_overlay_tutorial_summary",
+            "pref_home_start_tab_title", "pref_home_start_tab_summary",
+            "pref_home_start_tab_summary_last", "pref_home_start_tab_dialog_title",
+            "pref_home_start_tab_last", "pref_home_start_tab_reading",
+            "pref_home_start_tab_settings", "pref_home_start_tab_toolbox",
+            "pref_home_start_tab_changed",
         ).forEach { name ->
             val pattern = """<string name="$name">""".toRegex()
             assertTrue("英文 strings.xml 缺少 $name", pattern.containsMatchIn(english))

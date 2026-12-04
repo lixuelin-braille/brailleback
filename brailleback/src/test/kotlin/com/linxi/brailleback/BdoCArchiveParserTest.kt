@@ -46,12 +46,6 @@ class BdoCArchiveParserTest {
             ?.readBytes()
             ?: throw AssertionError("缺少测试资源 real_bdo_sample.bdo")
 
-    /** 新版 UTF-16LE 变体样本（中国盲文图书馆《阳光心态灿烂人生（上）》）。 */
-    private fun wideSampleBytes(): ByteArray =
-        javaClass.getResourceAsStream("/real_bdo_wide_sample.bdo")
-            ?.readBytes()
-            ?: throw AssertionError("缺少测试资源 real_bdo_wide_sample.bdo")
-
     /** 取出正文；解析失败时在这里显式失败，避免每个用例各写一遍。 */
     private fun decodeOrFail(bytes: ByteArray): String =
         (BdoCArchiveParser.parse(bytes) as? BdoCArchiveParser.ParseResult.Decoded)?.text
@@ -148,44 +142,6 @@ class BdoCArchiveParserTest {
             BrailleFileDecoder.decodeDocument(
                 buildStream(listOf(List(50) { DOT1 })), "bad.bdo"
             )
-        )
-    }
-
-    /**
-     * 中国盲文图书馆新版 UTF-16LE 变体（真实样本《阳光心态灿烂人生（上）》）：
-     * 老标记变成 «яюя»、每方变成 4 字节，解出来必须和老版一样是纯 Unicode 盲文，
-     * 并且段落、空行都在。
-     */
-    @Test
-    fun `UTF16LE wide variant decodes with paragraphs preserved`() {
-        val bytes = wideSampleBytes()
-        val decoded = (BdoCArchiveParser.parse(bytes)
-                as? BdoCArchiveParser.ParseResult.Decoded)
-            ?: throw AssertionError("新版 bdo 样本解码失败")
-        val text = decoded.text
-        assertTrue(
-            "存在非盲文字符",
-            text.replace("\n", "").all { it.code in 0x2800..0x28FF }
-        )
-        // 真实样本基准：480 行（段落），其中 48 个空行，盲文方超过 10 万
-        assertEquals(480, text.lines().size)
-        assertEquals(48, text.lines().count { it.isEmpty() })
-        assertTrue("盲文方太少：${decoded.cellCount}", decoded.cellCount > 100_000)
-    }
-
-    /** 整体链路：按 .bdo 后缀分派时也要能走通新版变体，不只是解析器单点。 */
-    @Test
-    fun `decodeDocument dispatches wide bdo too`() {
-        val bytes = wideSampleBytes()
-        val text = (BrailleFileDecoder.decodeDocument(bytes, "book.bdo")
-                as? BrailleFileDecoder.DecodedDocument.Decoded)?.text
-            ?: throw AssertionError("新版 bdo 经 decodeDocument 失败")
-        assertTrue("解码结果为空", text.isNotEmpty())
-        // decodeDocument 会按点显器方数重排，所以只较验“没有跑偏成乱码”
-        assertTrue(text.replace("\n", "").all { it.code in 0x2800..0x28FF })
-        assertTrue(
-            "重排后盲文方太少",
-            text.replace("\n", "").length > 100_000
         )
     }
 

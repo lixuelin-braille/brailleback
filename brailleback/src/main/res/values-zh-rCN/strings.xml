@@ -172,6 +172,14 @@
     <string name="braille_reader_toc_head">"开头"</string>
     <string name="braille_reader_toc_item">"第%1$d-%2$d页"</string>
     <string name="braille_reader_toc_item_preview">"第%1$d-%2$d页  %3$s"</string>
+    <string name="braille_reader_toc_current_suffix">"，当前"</string>
+    <string name="braille_reader_toc_jump">"跳到第几章"</string>
+    <string name="braille_reader_toc_jump_title">"跳到第几章"</string>
+    <string name="braille_reader_toc_jump_hint">"输入章节号，例如 1234"</string>
+    <string name="braille_reader_toc_jump_invalid">"请输入章节号"</string>
+    <string name="braille_reader_toc_jump_not_found">"没有找到第 %1$d 章"</string>
+    <string name="braille_reader_toc_jump_multiple">"找到多个第 %1$d 章，请选择"</string>
+    <string name="braille_reader_toc_back_to_blocks">"返回分章目录"</string>
     <string name="braille_reader_bookmarks_title">"书签"</string>
     <string name="braille_reader_bm_item">"第%1$d页  %2$s"</string>
     <string name="braille_reader_bm_added">"已添加书签：第 %1$d 页"</string>
@@ -466,6 +474,15 @@
 
     <!-- 设置页重规划：主屏分组与平级子屏（两层导航） -->
     <string name="pref_category_start_title">开始使用</string>
+    <string name="pref_home_start_tab_title">启动页面</string>
+    <string name="pref_home_start_tab_summary">当前：%1$s</string>
+    <string name="pref_home_start_tab_summary_last">记住上次，当前：%1$s</string>
+    <string name="pref_home_start_tab_dialog_title">打开软件时进入</string>
+    <string name="pref_home_start_tab_last">记住上次</string>
+    <string name="pref_home_start_tab_reading">书籍阅读管理</string>
+    <string name="pref_home_start_tab_settings">设置</string>
+    <string name="pref_home_start_tab_toolbox">工具</string>
+    <string name="pref_home_start_tab_changed">启动页面已设为%1$s</string>
     <string name="pref_category_settings_title">设置分类</string>
     <string name="pref_category_features_title">功能与内容</string>
     <string name="pref_category_keys_title">按键与手势</string>

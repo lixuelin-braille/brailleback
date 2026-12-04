@@ -24,7 +24,7 @@
    License along with liblouis. If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <config.h>
+#include "config.h"
 
 #include <string.h>
 #include "internal.h"
@@ -85,7 +85,8 @@ _lou_handlePassVariableAction(const widechar *instructions, int *IC) {
 		return 1;
 
 	case pass_plus:
-		passVariables[instructions[*IC + 1]] += 1;
+		if (passVariables[instructions[*IC + 1]] < MAXVARVALUE)
+			passVariables[instructions[*IC + 1]] += 1;
 		*IC += 2;
 		return 1;
 

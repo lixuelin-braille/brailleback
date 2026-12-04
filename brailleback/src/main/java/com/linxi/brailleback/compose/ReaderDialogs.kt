@@ -54,6 +54,9 @@ internal fun ListDialog(
     rowSelectable: Boolean = true,
     /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */
     focusIndex: Int = -1,
+    /** 目录里的附加按钮（例如「跳到第几章」）；为空则不摆按钮。 */
+    confirmLabel: String = "",
+    onConfirm: (() -> Unit)? = null,
 ) {
     // 两级目录返回上一级时要把焦点放回刚才那一卷：读屏用户逐条滑着听，
     // 列表重开却落回第一条，就等于每返回一次都要从头再听一遍。
@@ -71,8 +74,9 @@ internal fun ListDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            // 必须可滚动且限高：目录最多 300 条、体检清单最多 60 余条，
+            // 必须可滚动且限高：普通目录最多 200 条、体检清单最多 60 余条，
             // 裸 Column 会超出弹窗高度被裁掉，读屏用户划不到被裁的那些条目。
+            // 几千章的大目录已经在活动里先分块，一次只铺一块，不在这里全量渲染。
             // 与 FindHitsDialog 保持同一套写法（那里的限高已验证过）。
             // 另注：material3 的 AlertDialog 自身不带滚动容器（反编译 AlertDialogKt
             // 无 verticalScroll 调用），所以这里必须自己给。
@@ -122,7 +126,11 @@ internal fun ListDialog(
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (onConfirm != null && confirmLabel.isNotEmpty()) {
+                Button(onClick = onConfirm) { Text(confirmLabel) }
+            }
+        },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
         },
@@ -347,6 +355,43 @@ internal fun NumberInputDialog(
         },
         confirmButton = {
             Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(okLabel) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
+}
+
+/**
+ * 文本输入弹窗（跳到第几章）。
+ *
+ * 用 label 而不是 placeholder：label 会并进输入框的无障碍描述，读屏聚焦时
+ * 能听到「输入章节号」；用户可能输入阿拉伯数字、中文数字或罗马数字，
+ * 所以这里只回传字符串，具体解析交给纯 JVM 的 ReaderChapterNumbers。
+ */
+@Composable
+internal fun TextInputDialog(
+    title: String,
+    hint: String,
+    okLabel: String,
+    cancelLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(input) }) { Text(okLabel) }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }

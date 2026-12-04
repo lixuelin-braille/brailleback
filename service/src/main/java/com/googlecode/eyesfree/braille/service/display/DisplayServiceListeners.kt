@@ -56,7 +56,6 @@ fun DisplayService.createUsbListener(): UsbDisplayConnection.Listener =
         }
         ConnectionDiagnosticsState.usbActive = true
         ConnectionDiagnosticsState.lastFailureReason = null
-        armPauseKeysFor(properties)
         mHandler.onDisplayConnected(properties)
     }
 
@@ -81,16 +80,6 @@ fun DisplayService.createUsbListener(): UsbDisplayConnection.Listener =
         // 串口失败入链；随后的 HID 失败另起一环，不许覆盖串口的真实原因。
         ConnectionDiagnosticsState.appendFailureReason("usb-port", reason)
         Timber.w("USB connection failed: %s", reason)
-        // 判死链走的是 fail()，不是 disconnect()，所以这里必须自己把状态回落到
-        // 「未连接」。否则 mConnectionState 还挂着 CONNECTED，
-        // shouldAutoReconnect() 的 busy 判据（isConnectionActive）恒为真，
-        // 退避重连一次也排不上，屏就永久停在最后一次内容，只能靠重启服务救。
-        // 12-03 20:55 现场：20:55:31 判死链，之后 5 分钟零重试，21:00:34 手动重启才恢复。
-        if (mConnectionState == DisplayService.STATE_CONNECTED) {
-            mConnectionState = DisplayService.STATE_DISCONNECTED
-            ConnectionDiagnosticsState.resetOnDisconnect()
-            broadcastConnectionState()
-        }
         if (isUsbProtocol() && !mUsbHidTried && canUseUsbHid()) {
             mUsbHidTried = true
             Timber.i("Serial USB path unavailable; trying USB HID")

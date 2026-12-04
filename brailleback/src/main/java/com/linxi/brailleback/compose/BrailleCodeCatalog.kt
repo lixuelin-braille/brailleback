@@ -69,7 +69,9 @@ object BrailleCodeCatalog {
                 codes = group.choices.mapNotNull { choice ->
                     val seed = byId[choice.id] ?: return@mapNotNull null
                     // 八点不再叫「……（八点）」：它是独立方案，名字要一眼可辨。
-                    val name = if (seed.isEightDot) {
+                    // 谷歌方案名已由 seed.displayName 现成给出（与谷歌读屏逐字一致），
+                    // 不再追加「八点」后缀，也不再走等级模板。
+                    val name = seed.displayName ?: if (seed.isEightDot) {
                         codeLabels.eightDotName.format(seed.localeName)
                     } else {
                         choice.label

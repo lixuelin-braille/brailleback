@@ -134,6 +134,7 @@ CI 里额外传 `-x verifyNativeLibs`：那个任务比对「jni 源码 mtime vs
 |:---|:---|
 | [docs/README.md](./docs/README.md) | **文档索引** |
 | [00-项目总览与架构](./docs/00-项目总览与架构.md) | 架构、数据流、构建、资源 |
+| [179-liblouis升级到3.40.0](./docs/179-liblouis升级到3.40.0-2026-12-03.md) | 引擎 3.38/3.35 → 3.40.0，表 500 张，表包重建与验证 |
 | [01~04 各模块文档](./docs/README.md) | brailleback / service / client / libraries |
 | [05-中文盲文引擎详解](./docs/05-中文盲文引擎详解.md) | 分词规则、常量表、质量改进 |
 | [06-下一步开发指引](./docs/06-下一步开发指引.md) | 路线、TODO、扩展点、调试 |

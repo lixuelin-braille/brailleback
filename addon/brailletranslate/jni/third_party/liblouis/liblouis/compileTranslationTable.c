@@ -29,7 +29,7 @@
  * @brief Read and compile translation tables
  */
 
-#include <config.h>
+#include "config.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -758,7 +758,7 @@ passFindCharacters(const FileInfo *file, widechar *instructions, int end,
 		case pass_groupreplace:
 			IC += 3;
 
-		NO_CHARACTERS : { return 1; }
+		NO_CHARACTERS: { return 1; }
 
 		case pass_eq:
 		case pass_lt:
@@ -813,36 +813,29 @@ printSource(const char *currentFile, const char *sourceFile, int sourceLine) {
 
 static void
 addForwardRuleWithSingleChar(const FileInfo *file, TranslationTableOffset ruleOffset,
-		TranslationTableRule *rule, TranslationTableHeader **table) {
+		TranslationTableRule **rule, TranslationTableHeader **table) {
 	/* direction = 0, rule->charslen = 1 */
 	TranslationTableCharacter *character;
 	// get the character from the table, or if the character is not defined yet, define it
 	// (without adding attributes)
-	if (rule->opcode >= CTO_Pass2 && rule->opcode <= CTO_Pass4) {
-		character = putDots(file, rule->charsdots[0], table, rule->index);
-		// putDots may have moved table, so make sure rule is still valid
-		rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
-	} else if (rule->opcode == CTO_CompDots || rule->opcode == CTO_Comp6) {
-		character = putChar(file, rule->charsdots[0], table, NULL, rule->index);
-		// putChar may have moved table, so make sure rule is still valid
-		rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
+	character = putChar(file, (*rule)->charsdots[0], table, NULL, (*rule)->index);
+	// putChar may have moved table, so make sure rule is still valid
+	*rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
+	if ((*rule)->opcode == CTO_CompDots || (*rule)->opcode == CTO_Comp6) {
 		character->compRule = ruleOffset;
 		return;
 	} else {
-		character = putChar(file, rule->charsdots[0], table, NULL, rule->index);
-		// putChar may have moved table, so make sure rule is still valid
-		rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
 		// if the new rule is a character definition rule, set the main definition rule of
 		// this character to it, but don't override existing character definitions rules
 		// or base rules
 		// adding the attributes to the character has already been done elsewhere
-		if (rule->opcode >= CTO_Space && rule->opcode < CTO_UpLow) {
+		if ((*rule)->opcode >= CTO_Space && (*rule)->opcode < CTO_UpLow) {
 			if (character->definitionRule) {
 				TranslationTableRule *prevRule =
 						(TranslationTableRule *)&(*table)
 								->ruleArea[character->definitionRule];
 				char *prevOpcodeName = strdup(_lou_findOpcodeName(prevRule->opcode));
-				char *newOpcodeName = strdup(_lou_findOpcodeName(rule->opcode));
+				char *newOpcodeName = strdup(_lou_findOpcodeName((*rule)->opcode));
 				_lou_logMessage(LOU_LOG_DEBUG,
 						"%s:%d: Character already defined (%s). The existing %s rule "
 						"will take precedence over the new %s rule.",
@@ -867,10 +860,10 @@ addForwardRuleWithSingleChar(const FileInfo *file, TranslationTableOffset ruleOf
 		TranslationTableRule *r = (TranslationTableRule *)&(*table)->ruleArea[*otherRule];
 		if (r->charslen == 0) break;
 		if (r->opcode >= CTO_Space && r->opcode < CTO_UpLow)
-			if (!(rule->opcode >= CTO_Space && rule->opcode < CTO_UpLow)) break;
+			if (!((*rule)->opcode >= CTO_Space && (*rule)->opcode < CTO_UpLow)) break;
 		otherRule = &r->charsnext;
 	}
-	rule->charsnext = *otherRule;
+	(*rule)->charsnext = *otherRule;
 	*otherRule = ruleOffset;
 }
 
@@ -893,28 +886,28 @@ addForwardRuleWithMultipleChars(TranslationTableOffset ruleOffset,
 
 static void
 addBackwardRuleWithSingleCell(const FileInfo *file, widechar cell,
-		TranslationTableOffset ruleOffset, TranslationTableRule *rule,
+		TranslationTableOffset ruleOffset, TranslationTableRule **rule,
 		TranslationTableHeader **table) {
 	/* direction = 1, rule->dotslen = 1 */
 	TranslationTableCharacter *dots;
-	if (rule->opcode == CTO_SwapCc || rule->opcode == CTO_Repeated)
+	if ((*rule)->opcode == CTO_SwapCc || (*rule)->opcode == CTO_Repeated)
 		return; /* too ambiguous */
 	// get the cell from the table, or if the cell is not defined yet, define it (without
 	// adding attributes)
-	dots = putDots(file, cell, table, rule->index);
+	dots = putDots(file, cell, table, (*rule)->index);
 	// putDots may have moved table, so make sure rule is still valid
-	rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
-	if (rule->opcode >= CTO_Space && rule->opcode < CTO_UpLow)
+	*rule = (TranslationTableRule *)&(*table)->ruleArea[ruleOffset];
+	if ((*rule)->opcode >= CTO_Space && (*rule)->opcode < CTO_UpLow)
 		dots->definitionRule = ruleOffset;
 	TranslationTableOffset *otherRule = &dots->otherRules;
 	while (*otherRule) {
 		TranslationTableRule *r = (TranslationTableRule *)&(*table)->ruleArea[*otherRule];
-		if (rule->charslen > r->charslen || r->dotslen == 0) break;
+		if ((*rule)->charslen > r->charslen || r->dotslen == 0) break;
 		if (r->opcode >= CTO_Space && r->opcode < CTO_UpLow)
-			if (!(rule->opcode >= CTO_Space && rule->opcode < CTO_UpLow)) break;
+			if (!((*rule)->opcode >= CTO_Space && (*rule)->opcode < CTO_UpLow)) break;
 		otherRule = &r->dotsnext;
 	}
-	rule->dotsnext = *otherRule;
+	(*rule)->dotsnext = *otherRule;
 	*otherRule = ruleOffset;
 }
 
@@ -1005,8 +998,8 @@ addBackwardPassRule(TranslationTableOffset ruleOffset, TranslationTableRule *rul
 }
 
 static int
-addRule(const FileInfo *file, TranslationTableOpcode opcode, CharsString *ruleChars,
-		CharsString *ruleDots, TranslationTableCharacterAttributes after,
+addRule(const FileInfo *file, TranslationTableOpcode opcode, const CharsString *ruleChars,
+		const CharsString *ruleDots, TranslationTableCharacterAttributes after,
 		TranslationTableCharacterAttributes before, TranslationTableOffset *ruleOffset,
 		TranslationTableRule **rule, int noback, int nofor,
 		TranslationTableHeader **table) {
@@ -1049,13 +1042,9 @@ addRule(const FileInfo *file, TranslationTableOpcode opcode, CharsString *ruleCh
 			return 1;
 		}
 	if (!nofor) {
-		if (r->charslen == 1) {
-			addForwardRuleWithSingleChar(file, offset, r, table);
-			// addForwardRuleWithSingleChar may have moved table, so make sure rule is
-			// still valid
-			r = (TranslationTableRule *)&(*table)->ruleArea[offset];
-			if (rule) *rule = r;
-		} else if (r->charslen > 1)
+		if (r->charslen == 1)
+			addForwardRuleWithSingleChar(file, offset, &r, table);
+		else if (r->charslen > 1)
 			addForwardRuleWithMultipleChars(offset, r, *table);
 	}
 	if (!noback) {
@@ -1070,11 +1059,7 @@ addRule(const FileInfo *file, TranslationTableOpcode opcode, CharsString *ruleCh
 			dotslen = r->dotslen;
 		}
 		if (dotslen == 1) {
-			addBackwardRuleWithSingleCell(file, *cells, offset, r, table);
-			// addBackwardRuleWithSingleCell may have moved table, so make sure rule is
-			// still valid
-			r = (TranslationTableRule *)&(*table)->ruleArea[offset];
-			if (rule) *rule = r;
+			addBackwardRuleWithSingleCell(file, *cells, offset, &r, table);
 		} else if (dotslen > 1)
 			addBackwardRuleWithMultipleCells(cells, dotslen, offset, r, *table);
 	}
@@ -1134,7 +1119,7 @@ addCharacterClass(const FileInfo *file, const widechar *name, int length,
 		// check that name is not reserved
 		int k = 0;
 		while (reservedAttributeNames[k]) {
-			if (strlen(reservedAttributeNames[k]) == length) {
+			if (strlen(reservedAttributeNames[k]) == (size_t)length) {
 				int i;
 				for (i = 0; i < length; i++)
 					if (reservedAttributeNames[k][i] != name[i]) break;
@@ -1215,24 +1200,6 @@ getOpcode(const FileInfo *file, const CharsString *token) {
 	return CTO_None;
 }
 
-TranslationTableOpcode EXPORT_CALL
-_lou_findOpcodeNumber(const char *toFind) {
-	/* Used by tools such as lou_debug */
-	static TranslationTableOpcode lastOpcode = 0;
-	TranslationTableOpcode opcode = lastOpcode;
-	int length = (int)strlen(toFind);
-	do {
-		if (length == opcodeLengths[opcode] &&
-				strcasecmp(toFind, opcodeNames[opcode]) == 0) {
-			lastOpcode = opcode;
-			return opcode;
-		}
-		opcode++;
-		if (opcode >= CTO_None) opcode = 0;
-	} while (opcode != lastOpcode);
-	return CTO_None;
-}
-
 const char *EXPORT_CALL
 _lou_findOpcodeName(TranslationTableOpcode opcode) {
 	static char scratchBuf[MAXSTRING];
@@ -1269,20 +1236,23 @@ hexValue(const FileInfo *file, const widechar *digits, int length) {
 static const unsigned int first0Bit[MAXBYTES] = { 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC,
 	0XFE };
 
+static bool
+isMatchPatternEscape(unsigned int ch, bool inMatchPattern) {
+	return inMatchPattern && (ch == '(' || ch == ')' || ch == ']');
+}
+
 static int
-parseChars(const FileInfo *file, CharsString *result, CharsString *token) {
+parseCharsInternal(const FileInfo *file, CharsString *result, CharsString *token,
+		bool inMatchPattern) {
 	int in = 0;
 	int out = 0;
 	int lastOutSize = 0;
-	int lastIn;
-	unsigned int ch = 0;
-	int numBytes = 0;
-	unsigned int utf32 = 0;
-	int k;
 	while (in < token->length) {
-		ch = token->chars[in++] & 0xff;
+		unsigned int ch = token->chars[in++] & 0xff;
 		if (ch < 128) {
-			if (ch == '\\') { /* escape sequence */
+			if (ch == '\\' &&
+					!isMatchPatternEscape(
+							token->chars[in], inMatchPattern)) { /* escape sequence */
 				switch (ch = token->chars[in]) {
 				case '\\':
 					break;
@@ -1361,11 +1331,12 @@ parseChars(const FileInfo *file, CharsString *result, CharsString *token) {
 			continue;
 		}
 		lastOutSize = out;
-		lastIn = in;
+		int lastIn = in;
+		int numBytes = 0;
 		for (numBytes = MAXBYTES - 1; numBytes > 0; numBytes--)
 			if (ch >= first0Bit[numBytes]) break;
-		utf32 = ch & (0XFF - first0Bit[numBytes]);
-		for (k = 0; k < numBytes; k++) {
+		unsigned int utf32 = ch & (0XFF - first0Bit[numBytes]);
+		for (int k = 0; k < numBytes; k++) {
 			if (in >= MAXSTRING - 1 || in >= token->length) break;
 			if (out >= MAXSTRING - 1) {
 				compileError(file, "Token too long");
@@ -1394,6 +1365,16 @@ parseChars(const FileInfo *file, CharsString *result, CharsString *token) {
 	}
 	result->length = out;
 	return 1;
+}
+
+static int
+parseChars(const FileInfo *file, CharsString *result, CharsString *token) {
+	return parseCharsInternal(file, result, token, false);
+}
+
+static int
+parseMatchPatternChars(const FileInfo *file, CharsString *result, CharsString *token) {
+	return parseCharsInternal(file, result, token, true);
 }
 
 int EXPORT_CALL
@@ -1452,28 +1433,31 @@ parseDots(const FileInfo *file, CharsString *cells, const CharsString *token) {
 				dot = LOU_DOT_9;
 				goto haveDot;
 			case 'a':
-			case 'A':
 				dot = LOU_DOT_10;
 				goto haveDot;
 			case 'b':
-			case 'B':
 				dot = LOU_DOT_11;
 				goto haveDot;
 			case 'c':
-			case 'C':
 				dot = LOU_DOT_12;
 				goto haveDot;
 			case 'd':
-			case 'D':
 				dot = LOU_DOT_13;
 				goto haveDot;
 			case 'e':
-			case 'E':
 				dot = LOU_DOT_14;
 				goto haveDot;
 			case 'f':
-			case 'F':
 				dot = LOU_DOT_15;
+				goto haveDot;
+			case 'A':
+			case 'B':
+			case 'C':
+			case 'D':
+			case 'E':
+			case 'F':
+				compileError(file, "Uppercase virtual dots are not allowed.");
+				return 0;
 			haveDot:
 				if (started && !cell) goto invalid;
 				if (cell & dot) {
@@ -1536,6 +1520,14 @@ getCharacters(FileInfo *file, CharsString *characters) {
 	CharsString token;
 	if (!getToken(file, &token, "characters")) return 0;
 	return parseChars(file, characters, &token);
+}
+
+static int
+getMatchPatternCharacters(FileInfo *file, CharsString *characters) {
+	/* Get match pattern string */
+	CharsString token;
+	if (!getToken(file, &token, "characters")) return 0;
+	return parseMatchPatternChars(file, characters, &token);
 }
 
 static int
@@ -1619,7 +1611,8 @@ deallocateRuleNames(TranslationTableHeader *table) {
 }
 
 static int
-compileSwapDots(const FileInfo *file, CharsString *source, CharsString *dest) {
+compileSwapDots(
+		const FileInfo *file, CharsString *source, CharsString *dest, int singleCell) {
 	int k = 0;
 	int kk = 0;
 	CharsString dotsSource;
@@ -1631,6 +1624,11 @@ compileSwapDots(const FileInfo *file, CharsString *source, CharsString *dest) {
 			dotsSource.chars[dotsSource.length++] = source->chars[k];
 		else {
 			if (!parseDots(file, &dotsDest, &dotsSource)) return 0;
+			if (singleCell && dotsDest.length != 1) {
+				compileError(file,
+						"The second operand of swapdd must contain only single cells");
+				return 0;
+			}
 			dest->chars[dest->length++] = dotsDest.length + 1;
 			for (kk = 0; kk < dotsDest.length; kk++)
 				dest->chars[dest->length++] = dotsDest.chars[kk];
@@ -1639,6 +1637,19 @@ compileSwapDots(const FileInfo *file, CharsString *source, CharsString *dest) {
 		k++;
 	}
 	return 1;
+}
+
+/* Count the dot patterns in an operand compiled by `compileSwapDots'. Each
+ * pattern is stored as its cell count plus one, followed by that many cells. */
+static int
+countSwapDots(const CharsString *dots) {
+	int k = 0;
+	int count = 0;
+	while (k < dots->length) {
+		k += dots->chars[k];
+		count++;
+	}
+	return count;
 }
 
 static int
@@ -1650,18 +1661,32 @@ compileSwap(FileInfo *file, TranslationTableOpcode opcode, int noback, int nofor
 	CharsString matches;
 	CharsString replacements;
 	TranslationTableOffset ruleOffset;
+	int matchCount;
+	int swapCount;
 	if (!getToken(file, &name, "name operand")) return 0;
 	if (!getToken(file, &matches, "matches operand")) return 0;
 	if (!getToken(file, &replacements, "replacements operand")) return 0;
 	if (opcode == CTO_SwapCc || opcode == CTO_SwapCd) {
 		if (!parseChars(file, &ruleChars, &matches)) return 0;
 	} else {
-		if (!compileSwapDots(file, &matches, &ruleChars)) return 0;
+		if (!compileSwapDots(file, &matches, &ruleChars, 1)) return 0;
 	}
 	if (opcode == CTO_SwapCc) {
 		if (!parseChars(file, &ruleDots, &replacements)) return 0;
 	} else {
-		if (!compileSwapDots(file, &replacements, &ruleDots)) return 0;
+		if (!compileSwapDots(file, &replacements, &ruleDots, 0)) return 0;
+	}
+	/* A swap opcode substitutes each item of its second operand for the item in
+	 * the corresponding place in its third operand, so the two operands must
+	 * contain the same number of items. */
+	matchCount = (opcode == CTO_SwapDd) ? countSwapDots(&ruleChars) : ruleChars.length;
+	swapCount = (opcode == CTO_SwapCc) ? ruleDots.length : countSwapDots(&ruleDots);
+	if (matchCount != swapCount) {
+		compileError(file,
+				"%d items in the second operand but %d in the third: the operands of a "
+				"swap opcode must contain the same number of items",
+				matchCount, swapCount);
+		return 0;
 	}
 	if (!addRule(file, opcode, &ruleChars, &ruleDots, 0, 0, &ruleOffset, NULL, noback,
 				nofor, table))
@@ -1793,6 +1818,23 @@ passGetNumber(CharsString *passLine, int *passLinepos, widechar *number) {
 }
 
 static int
+passGetVariableValue(
+		const FileInfo *file, CharsString *passLine, int *passLinepos, widechar *number) {
+	/* Read the value a variable is compared with or set to */
+	int value = 0;
+	while ((*passLinepos < passLine->length) && (passLine->chars[*passLinepos] >= '0') &&
+			(passLine->chars[*passLinepos] <= '9')) {
+		value = 10 * value + (passLine->chars[(*passLinepos)++] - '0');
+		if (value > MAXVARVALUE) {
+			compileError(file, "variable value out of range");
+			return 0;
+		}
+	}
+	*number = value;
+	return 1;
+}
+
+static int
 passGetVariableNumber(
 		const FileInfo *file, CharsString *passLine, int *passLinepos, widechar *number) {
 	if (!passGetNumber(passLine, passLinepos, number)) {
@@ -1875,8 +1917,15 @@ compilePassOpcode(const FileInfo *file, TranslationTableOpcode opcode, int nobac
 	for (k = file->linepos; k < file->linelen; k++)
 		passHoldString.chars[passHoldString.length++] = file->line[k];
 #define SEPCHAR 0x0001
-	for (k = 0; k < passHoldString.length && passHoldString.chars[k] > 32; k++)
-		;
+	/* FIXME: The separation of the test and the action operand works by testing for a
+	   space character. We can do this because the operands are not allowed to contain
+	   spaces (as per the documentation). (We are doing this for consistency and
+	   compatibility with louis-rs.) We are however not actually checking that the action
+	   operand does not contain spaces. It is not trivial to implent because: We can not
+	   simply check the remainder of `passHoldString` after the first space, since we need
+	   to allow comments. We can also not simply adapt `passGetString`: it needs to handle
+	   spaces as any escaped spaces (\s) have been expanded by `parseChars`. */
+	for (k = 0; k < passHoldString.length && passHoldString.chars[k] > 32; k++);
 	if (k < passHoldString.length)
 		passHoldString.chars[k] = SEPCHAR;
 	else {
@@ -1885,8 +1934,7 @@ compilePassOpcode(const FileInfo *file, TranslationTableOpcode opcode, int nobac
 	}
 	parseChars(file, &passLine, &passHoldString);
 	/* Compile test part */
-	for (k = 0; k < passLine.length && passLine.chars[k] != SEPCHAR; k++)
-		;
+	for (k = 0; k < passLine.length && passLine.chars[k] != SEPCHAR; k++);
 	endTest = k;
 	passLine.chars[endTest] = pass_endTest;
 	passLinepos = 0;
@@ -2020,7 +2068,8 @@ compilePassOpcode(const FileInfo *file, TranslationTableOpcode opcode, int nobac
 							file, passInstructions, &passIC, passHoldNumber))
 					return 0;
 				passLinepos++;
-				passGetNumber(&passLine, &passLinepos, &passHoldNumber);
+				if (!passGetVariableValue(file, &passLine, &passLinepos, &passHoldNumber))
+					return 0;
 				if (!appendInstructionChar(
 							file, passInstructions, &passIC, passHoldNumber))
 					return 0;
@@ -2211,7 +2260,8 @@ compilePassOpcode(const FileInfo *file, TranslationTableOpcode opcode, int nobac
 							file, passInstructions, &passIC, passHoldNumber))
 					return 0;
 				passLinepos++;
-				passGetNumber(&passLine, &passLinepos, &passHoldNumber);
+				if (!passGetVariableValue(file, &passLine, &passLinepos, &passHoldNumber))
+					return 0;
 				if (!appendInstructionChar(
 							file, passInstructions, &passIC, passHoldNumber))
 					return 0;
@@ -2354,8 +2404,7 @@ compileGrouping(FileInfo *file, int noback, int nofor, TranslationTableHeader **
 	if (!getToken(file, &name, "name operand")) return 0;
 	if (!getRuleCharsText(file, &groupChars)) return 0;
 	if (!getToken(file, &groupDots, "dots operand")) return 0;
-	for (k = 0; k < groupDots.length && groupDots.chars[k] != ','; k++)
-		;
+	for (k = 0; k < groupDots.length && groupDots.chars[k] != ','; k++);
 	if (k == groupDots.length) {
 		compileError(file, "Dots operand must consist of two cells separated by a comma");
 		return 0;
@@ -2576,8 +2625,7 @@ compileHyphenation(
 		word.chars[j] = 0;
 		word.length = j;
 		pattern[j + 1] = 0;
-		for (i = 0; pattern[i] == '0'; i++)
-			;
+		for (i = 0; pattern[i] == '0'; i++);
 		found = hyphenHashLookup(hashTab, &word);
 		if (found != DEFAULTSTATE)
 			stateNum = found;
@@ -2858,9 +2906,21 @@ compileMacro(FileInfo *file, const Macro **macro) {
 	return 0;
 }
 
+/* Compile one rule (line) of a table.
+ *
+ * If deferredInclude is not NULL and the rule is an include statement, the included file
+ * is not compiled by this function. Instead, the name of the included file is stored in
+ * *deferredInclude (allocated with malloc, to be freed by the caller) and it is the
+ * responsibility of the caller to compile it after this function has returned. This keeps
+ * the stack usage of nested includes small: the stack frame of this function is large
+ * (it holds several CharsString buffers) and it would otherwise be kept alive for every
+ * level of nested includes. Deeply nested includes could then overflow the stack in
+ * applications that call liblouis from a thread with a small stack, such as the JVM (see
+ * https://github.com/liblouis/liblouis/issues/1288). */
 static int
 compileRule(FileInfo *file, TranslationTableHeader **table,
-		DisplayTableHeader **displayTable, const MacroList **inScopeMacros) {
+		DisplayTableHeader **displayTable, const MacroList **inScopeMacros,
+		CharsString **deferredInclude) {
 	CharsString token;
 	TranslationTableOpcode opcode;
 	CharsString ruleChars;
@@ -2878,12 +2938,16 @@ doOpcode:
 	if (file->lineNumber == 1 &&
 			(eqasc2uni((unsigned char *)"ISO", token.chars, 3) ||
 					eqasc2uni((unsigned char *)"UTF-8", token.chars, 5))) {
+		if (file->in == NULL)
+			/* When compileRule is invokded by compileString, it leaves file->in a NULL
+			 * pointer. Add a check to avoid dereferencing the NULL pointer in
+			 * compileHyphenation*/
+			return 0;
 		if (table)
 			compileHyphenation(file, &token, table);
 		else
 			/* ignore the whole file */
-			while (_lou_getALine(file))
-				;
+			while (_lou_getALine(file));
 		return 1;
 	}
 	opcode = getOpcode(file, &token);
@@ -2909,6 +2973,13 @@ doOpcode:
 		CharsString includedFile;
 		if (!getToken(file, &token, "include file name")) return 0;
 		if (!parseChars(file, &includedFile, &token)) return 0;
+		if (deferredInclude) {
+			// let the caller compile the included file (see above)
+			*deferredInclude = malloc(sizeof(CharsString));
+			if (!*deferredInclude) _lou_outOfMemory();
+			**deferredInclude = includedFile;
+			return 1;
+		}
 		return includeFile(file, &includedFile, table, displayTable);
 	}
 	case CTO_NoBack:
@@ -3006,7 +3077,7 @@ doOpcode:
 							widechar c = m->definition[i++];
 							if (c == '\n') {
 								if (!compileRule(&tmpFile, table, displayTable,
-											inScopeMacros)) {
+											inScopeMacros, NULL)) {
 									_lou_logMessage(LOU_LOG_ERROR,
 											"result of macro expansion was: %s",
 											_lou_showString(
@@ -3034,8 +3105,8 @@ doOpcode:
 									? m->substitutions[2 * subst]
 									: m->definition_length;
 						} else {
-							if (!compileRule(
-										&tmpFile, table, displayTable, inScopeMacros)) {
+							if (!compileRule(&tmpFile, table, displayTable, inScopeMacros,
+										NULL)) {
 								_lou_logMessage(LOU_LOG_ERROR,
 										"result of macro expansion was: %s",
 										_lou_showString(
@@ -3069,8 +3140,9 @@ doOpcode:
 					"instead.");
 			return 1;
 		case CTO_Undefined: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->undefined;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "undefined character opcode",
 						CTO_Undefined, &ruleOffset, noback, nofor, table))
 				return 0;
@@ -3090,9 +3162,9 @@ doOpcode:
 			if (!patterns) _lou_outOfMemory();
 			memset(patterns, 0xffff, patternsByteSize);
 			noback = 1;
-			getCharacters(file, &ptn_before);
+			getMatchPatternCharacters(file, &ptn_before);
 			getRuleCharsText(file, &ruleChars);
-			getCharacters(file, &ptn_after);
+			getMatchPatternCharacters(file, &ptn_after);
 			getRuleDotsPattern(file, &ruleDots);
 			if (!addRule(file, opcode, &ruleChars, &ruleDots, after, before, &ruleOffset,
 						&rule, noback, nofor, table))
@@ -3141,9 +3213,9 @@ doOpcode:
 			if (!patterns) _lou_outOfMemory();
 			memset(patterns, 0xffff, patternsByteSize);
 			nofor = 1;
-			getCharacters(file, &ptn_before);
+			getMatchPatternCharacters(file, &ptn_before);
 			getRuleCharsText(file, &ruleChars);
-			getCharacters(file, &ptn_after);
+			getMatchPatternCharacters(file, &ptn_after);
 			getRuleDotsPattern(file, &ruleDots);
 			if (!addRule(file, opcode, &ruleChars, &ruleDots, 0, 0, &ruleOffset, &rule,
 						noback, nofor, table))
@@ -3261,10 +3333,9 @@ doOpcode:
 					0x1 << (MAX_EMPH_CLASSES + i), MAX_EMPH_CLASSES + i };
 			switch (opcode) {
 			case CTO_BegModePhrase: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][begPhraseOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "first word capital sign",
 							// when mode is not caps (i != 0), provide enough information
 							// for back-translator to be able to recognize and ignore the
@@ -3284,10 +3355,8 @@ doOpcode:
 								file, "Capital sign after last word already defined.");
 						return 0;
 					}
-					// not passing pointer because compileBrailleIndicator may reallocate
-					// table
-					ruleOffset = (*table)->emphRules[MAX_EMPH_CLASSES + i]
-													[endPhraseBeforeOffset];
+					// not passing pointer to location inside table because
+					// compileBrailleIndicator may reallocate table
 					if (!compileBrailleIndicator(file, "capital sign before last word",
 								i == 0 ? CTO_EndCapsPhraseBefore : CTO_EndModePhrase,
 								&ruleOffset, noback, nofor, table))
@@ -3302,10 +3371,8 @@ doOpcode:
 								file, "Capital sign before last word already defined.");
 						return 0;
 					}
-					// not passing pointer because compileBrailleIndicator may reallocate
-					// table
-					ruleOffset = (*table)->emphRules[MAX_EMPH_CLASSES + i]
-													[endPhraseAfterOffset];
+					// not passing pointer to location inside table because
+					// compileBrailleIndicator may reallocate table
 					if (!compileBrailleIndicator(file, "capital sign after last word",
 								i == 0 ? CTO_EndCapsPhraseAfter : CTO_EndModePhrase,
 								&ruleOffset, noback, nofor, table))
@@ -3320,10 +3387,9 @@ doOpcode:
 				return 0;
 			}
 			case CTO_BegMode: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][begOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "first letter capital sign",
 							i == 0 ? CTO_BegCaps : CTO_BegMode, &ruleOffset, noback,
 							nofor, table))
@@ -3332,10 +3398,9 @@ doOpcode:
 				return 1;
 			}
 			case CTO_EndMode: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][endOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "last letter capital sign",
 							i == 0 ? CTO_EndCaps : CTO_EndMode, &ruleOffset, noback,
 							nofor, table))
@@ -3344,10 +3409,9 @@ doOpcode:
 				return 1;
 			}
 			case CTO_ModeLetter: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][letterOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "single letter capital sign",
 							i == 0 ? CTO_CapsLetter : CTO_ModeLetter, &ruleOffset, noback,
 							nofor, table))
@@ -3356,10 +3420,9 @@ doOpcode:
 				return 1;
 			}
 			case CTO_BegModeWord: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][begWordOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "capital word",
 							i == 0 ? CTO_BegCapsWord : CTO_BegModeWord, &ruleOffset,
 							noback, nofor, table))
@@ -3368,10 +3431,9 @@ doOpcode:
 				return 1;
 			}
 			case CTO_EndModeWord: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[MAX_EMPH_CLASSES + i][endWordOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "capital word stop",
 							i == 0 ? CTO_EndCapsWord : CTO_EndModeWord, &ruleOffset,
 							noback, nofor, table))
@@ -3508,9 +3570,9 @@ doOpcode:
 			int ok = 0;
 			switch (opcode) {
 			case CTO_EmphLetter: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset = (*table)->emphRules[i][letterOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				// provide enough information for back-translator to be able to recognize
 				// and ignore the indicator (but it won't be able to determine the
 				// emphasis class)
@@ -3522,9 +3584,9 @@ doOpcode:
 				break;
 			}
 			case CTO_BegEmphWord: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset = (*table)->emphRules[i][begWordOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "word", CTO_BegEmphWord, &ruleOffset,
 							noback, nofor, table))
 					break;
@@ -3533,9 +3595,9 @@ doOpcode:
 				break;
 			}
 			case CTO_EndEmphWord: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset = (*table)->emphRules[i][endWordOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "word stop", CTO_EndEmphWord,
 							&ruleOffset, noback, nofor, table))
 					break;
@@ -3554,9 +3616,9 @@ doOpcode:
 							"begemphword or begemphphrase.");
 					break;
 				}
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset = (*table)->emphRules[i][begOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "first letter", CTO_BegEmph,
 							&ruleOffset, noback, nofor, table))
 					break;
@@ -3574,9 +3636,9 @@ doOpcode:
 							"endemphword or endemphphrase.");
 					break;
 				}
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset = (*table)->emphRules[i][endOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "last letter", CTO_EndEmph,
 							&ruleOffset, noback, nofor, table))
 					break;
@@ -3585,10 +3647,9 @@ doOpcode:
 				break;
 			}
 			case CTO_BegEmphPhrase: {
-				// not passing pointer because compileBrailleIndicator may reallocate
-				// table
-				TranslationTableOffset ruleOffset =
-						(*table)->emphRules[i][begPhraseOffset];
+				// not passing pointer to location inside table because
+				// compileBrailleIndicator may reallocate table
+				TranslationTableOffset ruleOffset;
 				if (!compileBrailleIndicator(file, "first word", CTO_BegEmphPhrase,
 							&ruleOffset, noback, nofor, table))
 					break;
@@ -3603,10 +3664,9 @@ doOpcode:
 						compileError(file, "last word after already defined.");
 						break;
 					}
-					// not passing pointer because compileBrailleIndicator may reallocate
-					// table
-					TranslationTableOffset ruleOffset =
-							(*table)->emphRules[i][endPhraseBeforeOffset];
+					// not passing pointer to location inside table because
+					// compileBrailleIndicator may reallocate table
+					TranslationTableOffset ruleOffset;
 					if (!compileBrailleIndicator(file, "last word before",
 								CTO_EndEmphPhrase, &ruleOffset, noback, nofor, table))
 						break;
@@ -3619,10 +3679,9 @@ doOpcode:
 						compileError(file, "last word before already defined.");
 						break;
 					}
-					// not passing pointer because compileBrailleIndicator may reallocate
-					// table
-					TranslationTableOffset ruleOffset =
-							(*table)->emphRules[i][endPhraseAfterOffset];
+					// not passing pointer to location inside table because
+					// compileBrailleIndicator may reallocate table
+					TranslationTableOffset ruleOffset;
 					if (!compileBrailleIndicator(file, "last word after",
 								CTO_EndEmphPhrase, &ruleOffset, noback, nofor, table))
 						break;
@@ -3643,8 +3702,7 @@ doOpcode:
 				if (!getRuleCharsText(file, &ruleChars)) break;
 				widechar *emphmodechars = (*table)->emphModeChars[i];
 				int len;
-				for (len = 0; len < EMPHMODECHARSSIZE && emphmodechars[len]; len++)
-					;
+				for (len = 0; len < EMPHMODECHARSSIZE && emphmodechars[len]; len++);
 				if (len + ruleChars.length > EMPHMODECHARSSIZE) {
 					compileError(file, "More than %d characters", EMPHMODECHARSSIZE);
 					break;
@@ -3664,8 +3722,7 @@ doOpcode:
 				if (!getRuleCharsText(file, &ruleChars)) break;
 				widechar *noemphchars = (*table)->noEmphChars[i];
 				int len;
-				for (len = 0; len < NOEMPHCHARSSIZE && noemphchars[len]; len++)
-					;
+				for (len = 0; len < NOEMPHCHARSSIZE && noemphchars[len]; len++);
 				if (len + ruleChars.length > NOEMPHCHARSSIZE) {
 					compileError(file, "More than %d characters", NOEMPHCHARSSIZE);
 					break;
@@ -3688,8 +3745,9 @@ doOpcode:
 			return ok;
 		}
 		case CTO_LetterSign: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->letterSign;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "letter sign", CTO_LetterSign, &ruleOffset,
 						noback, nofor, table))
 				return 0;
@@ -3726,8 +3784,9 @@ doOpcode:
 						ruleChars.chars[k];
 			return 1;
 		case CTO_NumberSign: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->numberSign;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "number sign", CTO_NumberSign, &ruleOffset,
 						noback, nofor, table))
 				return 0;
@@ -3735,8 +3794,9 @@ doOpcode:
 			return 1;
 		}
 		case CTO_NoNumberSign: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->noNumberSign;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "no number sign", CTO_NoNumberSign,
 						&ruleOffset, noback, nofor, table))
 				return 0;
@@ -3785,8 +3845,9 @@ doOpcode:
 			return 1;
 
 		case CTO_NoContractSign: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->noContractSign;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "no contractions sign", CTO_NoContractSign,
 						&ruleOffset, noback, nofor, table))
 				return 0;
@@ -3867,8 +3928,9 @@ doOpcode:
 			return 1;
 
 		case CTO_BegComp: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->begComp;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "begin computer braille", CTO_BegComp,
 						&ruleOffset, noback, nofor, table))
 				return 0;
@@ -3876,8 +3938,9 @@ doOpcode:
 			return 1;
 		}
 		case CTO_EndComp: {
-			// not passing pointer because compileBrailleIndicator may reallocate table
-			TranslationTableOffset ruleOffset = (*table)->endComp;
+			// not passing pointer to location inside table because
+			// compileBrailleIndicator may reallocate table
+			TranslationTableOffset ruleOffset;
 			if (!compileBrailleIndicator(file, "end computer braslle", CTO_EndComp,
 						&ruleOffset, noback, nofor, table))
 				return 0;
@@ -4004,7 +4067,7 @@ doOpcode:
 				scratchPad.chars[k - 1] = ruleChars.chars[k];
 			scratchPad.length = ruleChars.length - 1;
 			if (!parseDots(file, &ruleDots, &scratchPad)) return 0;
-			return addRule(file, opcode, &ruleChars, &ruleDots, before, after, NULL, NULL,
+			return addRule(file, opcode, &ruleChars, &ruleDots, after, before, NULL, NULL,
 					noback, nofor, table);
 		case CTO_CapsNoCont: {
 			TranslationTableOffset ruleOffset;
@@ -4017,16 +4080,18 @@ doOpcode:
 			return 1;
 		}
 		case CTO_Replace:
-			if (getRuleCharsText(file, &ruleChars)) {
-				if (atEndOfLine(file))
+			if (!getRuleCharsText(file, &ruleChars)) return 0;
+			if (atEndOfLine(file))
+				ruleDots.length = ruleDots.chars[0] = 0;
+			else {
+				if (!getRuleDotsText(file, &ruleDots)) return 0;
+				if (ruleDots.length > 0 && ruleDots.chars[0] == '#')
 					ruleDots.length = ruleDots.chars[0] = 0;
-				else {
-					getRuleDotsText(file, &ruleDots);
-					if (ruleDots.chars[0] == '#')
-						ruleDots.length = ruleDots.chars[0] = 0;
-					else if (ruleDots.chars[0] == '\\' && ruleDots.chars[1] == '#')
-						memmove(&ruleDots.chars[0], &ruleDots.chars[1],
-								ruleDots.length-- * CHARSIZE);
+				else if (ruleDots.length > 1 && ruleDots.chars[0] == '\\' &&
+						ruleDots.chars[1] == '#') {
+					ruleDots.length--;
+					memmove(&ruleDots.chars[0], &ruleDots.chars[1],
+							ruleDots.length * CHARSIZE);
 				}
 			}
 			for (int k = 0; k < ruleChars.length; k++)
@@ -4069,6 +4134,10 @@ doOpcode:
 							_lou_showString(&ruleChars.chars[k], 1, 0));
 					return 0;
 				}
+			}
+			if (opcode == CTO_Literal) {
+				compileWarning(file, "literal is deprecated, use compbrl instead");
+				opcode = CTO_CompBrl;
 			}
 			return addRule(file, opcode, &ruleChars, NULL, after, before, NULL, NULL,
 					noback, nofor, table);
@@ -4332,7 +4401,11 @@ lou_readCharFromFile(const char *fileName, int *mode) {
 	 * ASCII8 */
 	int ch;
 	static FileInfo file;
-	if (fileName == NULL) return 0;
+
+	/* Check for NULL pointers before dereferencing.
+	 * This prevents segmentation faults when invalid arguments are passed. */
+	if (fileName == NULL || mode == NULL) return EOF;
+
 	if (*mode == 1) {
 		*mode = 0;
 		file.fileName = fileName;
@@ -4363,6 +4436,7 @@ finalizeCharacter(TranslationTableHeader *table, TranslationTableOffset characte
 		int detect_loop) {
 	TranslationTableCharacter *character =
 			(TranslationTableCharacter *)&table->ruleArea[characterOffset];
+	if (character->finalized) return character;
 	if (character->basechar) {
 		TranslationTableOffset basecharOffset = 0;
 		TranslationTableCharacter *basechar = character;
@@ -4575,7 +4649,7 @@ compileString(const char *inString, TranslationTableHeader **table,
 		compileError(&file, "Table is finalized");
 		return 0;
 	}
-	return compileRule(&file, table, displayTable, NULL);
+	return compileRule(&file, table, displayTable, NULL, NULL);
 }
 
 static int
@@ -4657,14 +4731,15 @@ resolveSubtable(const char *table, const char *base, const char *searchPath) {
 	//
 	// Then search `LOUIS_TABLEPATH`, `dataPath` and `programPath`
 	//
-	if (searchPath[0] != '\0') {
+	// searchPath may be NULL if _lou_getTablePath failed (e.g. because the
+	// data path was too long); the earlier resolution steps still apply.
+	if (searchPath != NULL && searchPath[0] != '\0') {
 		char *dir;
 		int last;
 		char *cp;
 		char *searchPath_copy = strdup(searchPath);
 		for (dir = searchPath_copy;; dir = cp + 1) {
-			for (cp = dir; *cp != '\0' && *cp != ','; cp++)
-				;
+			for (cp = dir; *cp != '\0' && *cp != ','; cp++);
 			last = (*cp == '\0');
 			*cp = '\0';
 			if (dir == cp) dir = ".";
@@ -4703,6 +4778,7 @@ failure:
 char *EXPORT_CALL
 _lou_getTablePath(void) {
 	char searchPath[MAXSTRING];
+	int remaining = MAXSTRING;
 	char *path;
 	char *cp;
 	int envset = 0;
@@ -4710,16 +4786,30 @@ _lou_getTablePath(void) {
 	path = getenv("LOUIS_TABLEPATH");
 	if (path != NULL && path[0] != '\0') {
 		envset = 1;
-		cp += sprintf(cp, ",%s", path);
+		int written = snprintf(cp, remaining, ",%s", path);
+		if (written < 0 || written >= remaining) {
+			_lou_logMessage(LOU_LOG_ERROR, "LOUIS_TABLEPATH too long");
+			return NULL;
+		}
+		cp += written;
+		remaining -= written;
 	}
 	path = dataPathPtr;
-	if (path != NULL && path[0] != '\0')
-		cp += sprintf(cp, ",%s%c%s%c%s", path, DIR_SEP, "liblouis", DIR_SEP, "tables");
+	if (path != NULL && path[0] != '\0') {
+		int written = snprintf(cp, remaining, ",%s%c%s%c%s", path, DIR_SEP, "liblouis",
+				DIR_SEP, "tables");
+		if (written < 0 || written >= remaining) {
+			_lou_logMessage(LOU_LOG_ERROR, "Data path too long");
+			return NULL;
+		}
+		cp += written;
+		remaining -= written;
+	}
 	if (!envset) {
 #ifdef _WIN32
 		path = lou_getProgramPath();
 		if (path != NULL) {
-			if (path[0] != '\0')
+			if (path[0] != '\0') {
 				// assuming the following directory structure:
 				// .
 				// ├── bin
@@ -4731,11 +4821,26 @@ _lou_getTablePath(void) {
 				//     ├── info
 				//     └── liblouis
 				//         └── tables
-				cp += sprintf(cp, ",%s%s", path, "\\..\\share\\liblouis\\tables");
+				int written = snprintf(
+						cp, remaining, ",%s%s", path, "\\..\\share\\liblouis\\tables");
+				if (written < 0 || written >= remaining) {
+					_lou_logMessage(LOU_LOG_ERROR, "Program path too long");
+					free(path);
+					return NULL;
+				}
+				cp += written;
+				remaining -= written;
+			}
 			free(path);
 		}
 #else
-		cp += sprintf(cp, ",%s", TABLESDIR);
+		int written = snprintf(cp, remaining, ",%s", TABLESDIR);
+		if (written < 0 || written >= remaining) {
+			_lou_logMessage(LOU_LOG_ERROR, "TABLESDIR too long");
+			return NULL;
+		}
+		cp += written;
+		remaining -= written;
 #endif
 	}
 	if (searchPath[0] != '\0')
@@ -4782,8 +4887,7 @@ _lou_defaultTableResolver(const char *tableList, const char *base) {
 	k = 0;
 	tableList_copy = strdup(tableList);
 	for (subTable = tableList_copy;; subTable = cp + 1) {
-		for (cp = subTable; *cp != '\0' && *cp != ','; cp++)
-			;
+		for (cp = subTable; *cp != '\0' && *cp != ','; cp++);
 		last = (*cp == '\0');
 		*cp = '\0';
 		if (!(tableFiles[k++] = resolveSubtable(subTable, base, searchPath))) {
@@ -4827,6 +4931,10 @@ copyStringArray(char **array) {
 
 char **EXPORT_CALL
 _lou_resolveTable(const char *tableList, const char *base) {
+	if (!tableResolver) {
+		_lou_logMessage(LOU_LOG_ERROR, "Table resolver is not set");
+		return NULL;
+	}
 	char **tableFiles = (*tableResolver)(tableList, base);
 	char **result = copyStringArray(tableFiles);
 	if (tableResolver == &_lou_defaultTableResolver) lou_freeTableFiles(tableFiles);
@@ -4842,6 +4950,10 @@ _lou_resolveTable(const char *tableList, const char *base) {
 void EXPORT_CALL
 lou_registerTableResolver(
 		char **(EXPORT_CALL *resolver)(const char *tableList, const char *base)) {
+	if (!resolver) {
+		_lou_logMessage(LOU_LOG_ERROR, "Cannot register a NULL table resolver");
+		return;
+	}
 	tableResolver = resolver;
 }
 
@@ -4859,8 +4971,7 @@ compileFile(const char *fileName, TranslationTableHeader **table,
 	file.fileName = fileName;
 	if (table) {
 		int i;
-		for (i = 0; (*table)->sourceFiles[i]; i++)
-			;
+		for (i = 0; (*table)->sourceFiles[i]; i++);
 		if (i >= MAX_SOURCE_FILES) {
 			_lou_logMessage(LOU_LOG_WARN, "Max number of source files (%i) reached",
 					MAX_SOURCE_FILES);
@@ -4875,11 +4986,20 @@ compileFile(const char *fileName, TranslationTableHeader **table,
 	if ((file.in = fopen(file.fileName, "rb"))) {
 		// the scope of a macro is the current file (after the macro definition)
 		const MacroList *inscopeMacros = NULL;
-		while (_lou_getALine(&file))
-			if (!compileRule(&file, table, displayTable, &inscopeMacros)) {
+		while (_lou_getALine(&file)) {
+			// included files are compiled from here rather than from within compileRule
+			// in order to keep the stack usage of nested includes small (see compileRule)
+			CharsString *includedFile = NULL;
+			int ok = compileRule(
+					&file, table, displayTable, &inscopeMacros, &includedFile);
+			if (ok && includedFile)
+				ok = includeFile(&file, includedFile, table, displayTable);
+			free(includedFile);
+			if (!ok) {
 				if (!errorCount) compileError(&file, "Rule could not be compiled");
 				break;
 			}
+		}
 		fclose(file.in);
 		free_macro_list(inscopeMacros);
 	} else {
@@ -5227,8 +5347,6 @@ lou_getTypeformForEmphClass(const char *tableList, const char *emphClass) {
 	return 0;
 }
 
-static unsigned char *destSpacing = NULL;
-static int sizeDestSpacing = 0;
 static formtype *typebuf = NULL;
 static unsigned int *wordBuffer = NULL;
 static EmphasisInfo *emphasisBuffer = NULL;
@@ -5270,14 +5388,6 @@ _lou_allocMem(AllocBuf buffer, int index, int srcmax, int destmax) {
 		if (emphasisBuffer == NULL) _lou_outOfMemory();
 		return emphasisBuffer;
 
-	case alloc_destSpacing:
-		if (destmax > sizeDestSpacing) {
-			if (destSpacing != NULL) free(destSpacing);
-			destSpacing = malloc(destmax + 4);
-			if (!destSpacing) _lou_outOfMemory();
-			sizeDestSpacing = destmax;
-		}
-		return destSpacing;
 	case alloc_passbuf:
 		if (index < 0 || index >= MAXPASSBUF) {
 			_lou_logMessage(LOU_LOG_FATAL, "Index out of bounds: %d\n", index);
@@ -5369,9 +5479,6 @@ lou_free(void) {
 	if (emphasisBuffer != NULL) free(emphasisBuffer);
 	emphasisBuffer = NULL;
 	sizeTypebuf = 0;
-	if (destSpacing != NULL) free(destSpacing);
-	destSpacing = NULL;
-	sizeDestSpacing = 0;
 	{
 		int k;
 		for (k = 0; k < MAXPASSBUF; k++) {
@@ -5418,6 +5525,7 @@ int EXPORT_CALL
 _lou_compileTranslationRule(const char *tableList, const char *inString) {
 	TranslationTableHeader *table;
 	getTable(tableList, NULL, &table, NULL);
+	if (!table) return 0;
 	return compileString(inString, &table, NULL);
 }
 
@@ -5425,6 +5533,7 @@ int EXPORT_CALL
 _lou_compileDisplayRule(const char *tableList, const char *inString) {
 	DisplayTableHeader *table;
 	getTable(NULL, tableList, NULL, &table);
+	if (!table) return 0;
 	return compileString(inString, NULL, &table);
 }
 

@@ -306,15 +306,6 @@ internal class DefaultNavigationMode(
                 mIgnoreFocusUntilTouch = false
                 return true
             }
-            // 天坦等读屏用「触摸浏览」时发的是悬停事件（32768），不发无障碍焦点事件。
-            // 只认 FOCUSED 的写法会把手指划过的每一项都丢掉，表现就是第三方 App 里
-            // 点显一动不动、按返回才刷一下。静默导航下悬停就是用户当前摸到的那一项。
-            AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> {
-                if (isQuietNavigationEnabled()) {
-                    brailleNodeFromEvent(event)
-                }
-                return true
-            }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 // 读屏自己的手势滚动和惯性滚动不经过 attemptScrollAction，
                 // 但系统滚完同样会把焦点重置到新一屏首行，这里统一记冷却起点。
@@ -331,12 +322,6 @@ internal class DefaultNavigationMode(
                 return true
             }
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> {
-                // 静默导航不动读屏焦点，门控在此只会把第三方 App 的焦点事件吞掉；
-                // 对齐用户版的极简行为：焦点来了就送显。
-                if (isQuietNavigationEnabled()) {
-                    brailleNodeFromEvent(event)
-                    return true
-                }
                 if (mIgnoreFocusUntilTouch) {
                     return true
                 }
@@ -357,11 +342,6 @@ internal class DefaultNavigationMode(
                 scheduleFocusBraille(fallback = true) { brailleNodeFromEvent(event) }
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                // 与用户版对齐：静默导航下页面内容一变就刷，不走滚动冷却门控。
-                if (isQuietNavigationEnabled()) {
-                    brailleFocusedNode()
-                    return true
-                }
                 if (mIgnoreFocusUntilTouch) {
                     return true
                 }

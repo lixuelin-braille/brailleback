@@ -244,6 +244,35 @@ class BrailleTableCatalogTest {
     // -------------------------------------------------------------- 当前值
 
     @Test
+    fun extrasOfGoogleCoveredLanguageJoinThatGroupAndSortAfterSixDot() {
+        // 谷歌已有中文方案时，中文的补充表（八点、词级）不再被丢弃，而是并进「中文」组，
+        // 排在六点方案之后。这正是去掉语言级过滤后要保住的界面形态。
+        val googleZh = listOf(
+            seed("google-chinese-china-current-with-tones", "zh", "CN", "中文", "中国", "中文（中国）", grade = 1),
+            seed("google-chinese-china-common", "zh", "CN", "中文", "中国", "中文（中国）", grade = 1),
+        )
+        val extras = listOf(
+            seed("zh-comp8", "zh", "", "中文", localeName = "中文（通用）", isEightDot = true),
+            seed("zh-CN-sun-word", "zh", "CN", "中文", "中国", "中文（中国）", grade = 1),
+        )
+        // 真实调用点（BrailleDisplayComposeActivity）传的是 googleSeeds + extraSeeds，
+        // 同时把 extraSeeds 再作为第 4 个参数传一次；这里照同一口径构造。
+        val groups = BrailleTableCatalog.build(googleZh + extras, "en", labels, extras)
+        val zh = groups.single { it.language == "zh" }
+        assertEquals(4, zh.choices.size)
+        assertEquals(
+            "谷歌方案永远在前，补充表排在后面（补充表内部仍是通用先于地区、六点先于八点）",
+            listOf(
+                "google-chinese-china-current-with-tones",
+                "google-chinese-china-common",
+                "zh-comp8",
+                "zh-CN-sun-word",
+            ),
+            zh.choices.map { it.id },
+        )
+    }
+
+    @Test
     fun labelForValueReturnsAutoLabelForAutoOrEmpty() {
         val groups = BrailleTableCatalog.build(listOf(chinese), "zh", labels)
         assertEquals("自动（中文）", BrailleTableCatalog.labelForValue("auto", "自动（中文）", groups, "读取中"))

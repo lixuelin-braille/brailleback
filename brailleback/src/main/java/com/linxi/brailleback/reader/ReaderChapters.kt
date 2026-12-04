@@ -41,21 +41,97 @@ object ReaderChapters {
     const val LEVEL_CHAPTER = 1
 
     /** 单章标题的最大长度：超过就该是正文了（长句里也会出现「第三章」）。 */
-    private const val MAX_TITLE_CHARS = 32
+    private const val MAX_TITLE_CHARS = 60
 
-    /** 目录最多给这么多条：再多听不过来，也点不过来。 */
-    private const val MAX_ENTRIES = 300
+    /** 目录最多给这么多条；几千章网文也要完整保留，不在 300 条处截断。 */
+    private const val MAX_ENTRIES = 20000
 
-    /** 章节标题：第X章/节/回/卷/部/篇/集，或序言、尾声这类固定名。 */
+    /** 先收集这么多候选标题，再做目录页去重；最终仍只输出 [MAX_ENTRIES] 条。 */
+    private const val MAX_RAW_CANDIDATES = 30000
+
+    /** 大目录分块大小：每块 200 章，避免一次铺几千条让读屏滑到崩溃。 */
+    const val DEFAULT_BLOCK_SIZE = 200
+
+    /** 连续多少条标题才算「目录页」；少于此数不做跨段去重。 */
+    private const val TOC_RUN_MIN = 3
+
+    /** 目录页相邻条目之间最多隔几行（允许空行或单独一行的页码）。 */
+    private const val TOC_RUN_GAP = 3
+
+    /** 目录页条目之间允许出现的「非标题行」：空行或只有页码 / 罗马数字。 */
+    private val PAGE_NUMBER_LINE = Regex(
+        "^[0-9０-９ivxlcdmIVXLCDM\\s\\-—.．、,，]+$")
+
+    /** 章节标题：第X章/节/回/话/幕/场/课/讲，以及卷一级的第X卷/部/篇/集/编/辑/册/单元/季/部分。 */
     private val NUMBERED = Regex(
-        "^\\s*第[0-9０-９零〇一二三四五六七八九十百千万两]+\\s*[章节回卷部篇集]")
-    private val NAMED = listOf(
-        "序章", "序言", "自序", "代序", "前言", "引子", "楔子",
-        "尾声", "终章", "后记", "跋", "附录", "番外", "外传", "大结局",
+        "^\\s*第[0-9０-９零〇一二三四五六七八九十百千万两]+\\s*" +
+            "([章节回话幕场课讲卷部篇集编辑册季]|单元|部分)")
+
+    /** 「卷一」「卷二」这种不带「第」的卷标题；后面必须跟空白或分隔符，避免误认「卷起」。 */
+    private val VOLUME_PREFIX = Regex(
+        "^\\s*卷[0-9０-９零〇一二三四五六七八九十百千万两]+(?=\\s|$|[：:、.．\\-—])")
+
+    /** 英文标题：Chapter 1 / Chapter IV / Chapter Twenty-One / Part 2 / Book 1 / Unit 3。 */
+    private val ENGLISH_NUMBERED = Regex(
+        "^\\s*(chapter|section|lesson|lecture|unit|part|book)\\s+" +
+            "([0-9]+|[ivxlcdm]+|[a-z]+(?:[\\s-][a-z]+)?)\\b",
+        RegexOption.IGNORE_CASE,
     )
 
-    /** 卷一级的单位字：「第一卷」「第二部」「第三篇」「第四集」都算卷。 */
-    private val VOLUME_UNITS = charArrayOf('卷', '部', '篇', '集')
+    /** Markdown ATX 标题：`# 标题`、`## 标题`，最多 6 个 #。 */
+    private val MARKDOWN_HEADING = Regex(
+        "^\\s{0,3}(#{1,6})\\s+(.+?)\\s*#*\\s*$")
+
+    private val NAMED = listOf(
+        "序", "序章", "序言", "自序", "代序", "前言", "引子", "楔子",
+        "导论", "绪论", "引言", "导言", "结语", "结论",
+        "尾声", "终章", "后记", "跋", "附录", "番外", "外传", "大结局",
+        "出版说明", "译者序", "推荐序", "导读", "凡例", "编后记",
+        "致谢", "参考文献", "索引", "注释", "年表", "大事记", "人物表",
+    )
+
+    /** 这些是目录页/封面页本身，不能当成一条章节。 */
+    private val NON_HEADING = listOf(
+        "目录", "contents", "tableofcontents", "封面", "版权", "版权页",
+        "扉页", "书名页", "出版信息",
+    )
+
+    /** 没有「第」字的卷名，常见于网文合集或出版合集。 */
+    private val VOLUME_NAMED = listOf(
+        "上卷", "中卷", "下卷", "上篇", "中篇", "下篇",
+        "上部", "中部", "下部", "上册", "中册", "下册",
+        "上编", "中编", "下编", "上辑", "中辑", "下辑",
+    )
+
+    /** 英文固定名；不含 Contents，目录页本身不该成为一条章节。 */
+    private val ENGLISH_NAMED = listOf(
+        "prologue", "epilogue", "preface", "foreword",
+        "introduction", "afterword", "appendix",
+        "acknowledgments", "acknowledgements", "references",
+        "bibliography", "index", "conclusion",
+    )
+
+    /** 编号后面直接跟这些字，基本是正文句子而不是标题。 */
+    private val BODY_AFTER_UNIT = setOf(
+        '的', '是', '在', '把', '被', '让', '使', '将',
+        '又', '还', '就', '才', '不', '没', '有', '所',
+    )
+
+    /** 卷一级的单位：「第一卷」「第二部」「第三篇」「第四集」「第一单元」「第一部分」都算卷。 */
+    private val VOLUME_UNITS = setOf(
+        "卷", "部", "篇", "集", "编", "辑", "册", "季", "单元", "部分",
+    )
+
+    /** 去重用的噪声字符：空白、全角空格、各种标点。 */
+    private val TITLE_NOISE = Regex("[\\s\\u3000\\p{P}]")
+
+    private data class Candidate(
+        val title: String,
+        val key: String,
+        val startChar: Int,
+        val level: Int,
+        val lineIndex: Int,
+    )
 
     /**
      * 扫描全文，返回章节列表（至少两条才有意义，调用方自己判）。
@@ -64,21 +140,144 @@ object ReaderChapters {
      */
     fun detect(text: String): List<Chapter> {
         if (text.isEmpty()) return emptyList()
-        val out = ArrayList<Chapter>()
+        val candidates = ArrayList<Candidate>()
+        val lines = text.split('\n')
         var offset = 0
-        for (line in text.split('\n')) {
+        var lineIndex = 0
+        for (line in lines) {
             val start = offset
             offset += line.length + 1
-            val title = line.trim().trim('\r')
+            val currentLine = lineIndex++
+            val rawTitle = line.trim().trim('\r')
+            if (rawTitle.isEmpty()) continue
+            val markdownHashes = MARKDOWN_HEADING.find(rawTitle)
+                ?.groupValues?.get(1)?.length
+            val title = if (markdownHashes != null) {
+                MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(2)?.trim().orEmpty()
+            } else {
+                rawTitle
+            }
             if (title.isEmpty() || title.length > MAX_TITLE_CHARS) continue
-            val level = headingLevel(title) ?: continue
-            // 同一标题连着出现（小说目录页 + 正文标题）只留第一条
-            if (out.isNotEmpty() && out.last().title == title) continue
-            if (out.isNotEmpty() && out.last().startChar == start) continue
-            out.add(Chapter(title, start, level))
-            if (out.size >= MAX_ENTRIES) break
+            val conventional = headingLevel(title)
+            val level = if (conventional != null) {
+                conventional
+            } else if (markdownHashes != null &&
+                !looksLikeNumbered(title) &&
+                !isNonHeading(title)
+            ) {
+                // Markdown 的 # 当卷、## 及更深当章；例如 `# 书名`、`## 初遇`。
+                if (markdownHashes == 1) LEVEL_VOLUME else LEVEL_CHAPTER
+            } else {
+                continue
+            }
+            candidates.add(Candidate(title, normalizeForCompare(title), start, level, currentLine))
+            if (candidates.size >= MAX_RAW_CANDIDATES) break
+        }
+        val out = ArrayList<Chapter>()
+        dropTocPageEntries(candidates, lines).forEach { c ->
+            // 同一标题连着出现（正文里重复印标题）只留第一条。
+            if (out.isNotEmpty() && out.last().title == c.title) return@forEach
+            if (out.isNotEmpty() && out.last().startChar == c.startChar) return@forEach
+            out.add(Chapter(c.title, c.startChar, c.level))
+        }
+        return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
+    }
+
+    /**
+     * 把章节按固定大小切成大目录块，供几千章网文使用。
+     * 标题优先用首尾章号（第1-200章）；章号取不到时用全书序号。
+     */
+    fun blocks(
+        chapters: List<Chapter>,
+        startIndex: Int = 0,
+        endIndex: Int = chapters.size,
+        blockSize: Int = DEFAULT_BLOCK_SIZE,
+    ): List<TocGroup> {
+        if (blockSize <= 0) return emptyList()
+        val start = startIndex.coerceIn(0, chapters.size)
+        val end = endIndex.coerceIn(start, chapters.size)
+        if (start >= end) return emptyList()
+        val out = ArrayList<TocGroup>()
+        var i = start
+        while (i < end) {
+            val last = minOf(i + blockSize, end) - 1
+            val firstNumber = ReaderChapterNumbers.parseChapterNumber(chapters[i].title)
+            val lastNumber = ReaderChapterNumbers.parseChapterNumber(chapters[last].title)
+            val title = if (firstNumber != null && lastNumber != null &&
+                lastNumber >= firstNumber
+            ) {
+                "第${firstNumber}-${lastNumber}章"
+            } else {
+                "第${i + 1}-${last + 1}章"
+            }
+            out.add(TocGroup(title, i, last - i + 1))
+            i = last + 1
         }
         return out
+    }
+
+    /**
+     * 去掉「目录页」里那些在正文中又出现一次的标题。
+     *
+     * 电子书导出常见结构是：目录页先把所有章节列一遍，随后正文又从第一章开始。
+     * 旧逻辑只去掉相邻重复，目录页里的第一章和正文第一章隔了很多行，就会在
+     * 目录里出现两套章节。这里把「连续多条、间距很小」的标题识别成目录页：
+     * - 同一标题在目录页之后还出现：目录页里的那条全部丢掉，只留正文那条；
+     * - 同一标题在目录页里自己重复：只留目录页里最后一条（通常已经接到正文）。
+     *
+     * 只在「目录页」内做这个判断，不碰散落在正文里的同名章节，所以多卷书里
+     * 每一卷都有自己的「第一章」不会被误删。
+     */
+    private fun dropTocPageEntries(
+        candidates: List<Candidate>,
+        lines: List<String>,
+    ): List<Candidate> {
+        if (candidates.size < TOC_RUN_MIN) return candidates
+        val lastByTitle = HashMap<String, Int>()
+        candidates.forEachIndexed { index, c -> lastByTitle[c.key] = index }
+        val drop = HashSet<Int>()
+        var i = 0
+        while (i < candidates.size) {
+            var j = i
+            while (j + 1 < candidates.size &&
+                candidates[j + 1].lineIndex - candidates[j].lineIndex <= TOC_RUN_GAP &&
+                isTocGap(lines, candidates[j].lineIndex, candidates[j + 1].lineIndex)
+            ) {
+                j++
+            }
+            if (j - i + 1 >= TOC_RUN_MIN) {
+                val lastInside = HashMap<String, Int>()
+                for (k in i..j) lastInside[candidates[k].key] = k
+                for (k in i..j) {
+                    val key = candidates[k].key
+                    val last = lastByTitle[key] ?: k
+                    if (last > j) {
+                        // 正文里还有同一条：目录页这条不要。
+                        drop.add(k)
+                    } else if ((lastInside[key] ?: k) > k) {
+                        // 目录页内部重复：只留最后一条。
+                        drop.add(k)
+                    }
+                }
+            }
+            i = j + 1
+        }
+        return candidates.filterIndexed { index, _ -> index !in drop }
+    }
+
+    /**
+     * 两条标题之间是否只是空行 / 页码。
+     *
+     * 只看「隔了几行」会把「标题、正文、标题」也当成目录页；正文行里只要有
+     * 一个汉字或标点，这里就返回 false，目录页识别只认真正的页码或空行。
+     */
+    private fun isTocGap(lines: List<String>, fromLine: Int, toLine: Int): Boolean {
+        for (index in fromLine + 1 until toLine) {
+            val text = lines.getOrNull(index)?.trim().orEmpty()
+            if (text.isEmpty()) continue
+            if (!PAGE_NUMBER_LINE.matches(text)) return false
+        }
+        return true
     }
 
     /**
@@ -88,19 +287,57 @@ object ReaderChapters {
      * 所以取 [Regex.find] 命中的那一段（正则只吃到单位字为止），用它的末字判。
      */
     private fun headingLevel(title: String): Int? {
+        if (isNonHeading(title)) return null
         val m = NUMBERED.find(title)
         if (m != null) {
-            // 「第三章的内容如下」这种正文也会命中编号正则，用长度与结尾兜一层：
-            // 标题一般不长，也不以句号结尾。
+            // 「第三章的内容如下」这种正文也会命中编号正则：标题一般不以句号结尾，
+            // 编号后直接跟「的 / 是 / 在 …」也按正文处理。
             if (title.endsWith("。") || title.endsWith("，")) return null
-            val unit = m.value.lastOrNull() ?: return null
+            val next = title.getOrNull(m.range.last + 1)
+            if (next != null && next in BODY_AFTER_UNIT) return null
+            val unit = m.groupValues.getOrNull(1).orEmpty()
             return if (unit in VOLUME_UNITS) LEVEL_VOLUME else LEVEL_CHAPTER
+        }
+        if (VOLUME_PREFIX.containsMatchIn(title)) return LEVEL_VOLUME
+        val english = ENGLISH_NUMBERED.find(title)
+        if (english != null) {
+            if (title.endsWith(".") || title.endsWith(",")) return null
+            val unit = english.groupValues[1].lowercase()
+            val number = ReaderChapterNumbers.parseInput(english.groupValues[2])
+            if (number == null) return null
+            return if (unit == "part" || unit == "book") LEVEL_VOLUME else LEVEL_CHAPTER
+        }
+        if (VOLUME_NAMED.any { title == it || title.startsWith("$it ") || title.startsWith("$it：") }) {
+            return LEVEL_VOLUME
         }
         if (NAMED.any { title == it || title.startsWith("$it ") || title.startsWith("$it：") }) {
             return LEVEL_CHAPTER
         }
+        val lower = title.lowercase()
+        if (ENGLISH_NAMED.any {
+                lower == it || lower.startsWith("$it ") || lower.startsWith("$it:")
+            }
+        ) {
+            return LEVEL_CHAPTER
+        }
         return null
     }
+
+    private fun looksLikeNumbered(title: String): Boolean =
+        NUMBERED.containsMatchIn(title) || VOLUME_PREFIX.containsMatchIn(title) ||
+            ENGLISH_NUMBERED.containsMatchIn(title)
+
+    private fun isNonHeading(title: String): Boolean {
+        val lower = title.lowercase()
+        val key = normalizeForCompare(title)
+        return NON_HEADING.any {
+            lower == it || key == normalizeForCompare(it)
+        }
+    }
+
+    /** Markdown / 目录页去重用：去掉空白、标点和大小写差异。 */
+    private fun normalizeForCompare(title: String): String =
+        title.lowercase().replace(TITLE_NOISE, "")
 
     /**
      * 把章节列表按卷分组，供「先选卷、再选章」的两级目录用。
