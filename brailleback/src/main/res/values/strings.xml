@@ -250,6 +250,8 @@
     <string name="braille_reader_export_fmt_hanzi_desc">Turns the braille word by word into ordinary Chinese text, for homework, teachers and parents. Anything the table cannot decide is marked ?, and the file starts with the number of marks. No page layout.</string>
     <string name="braille_reader_export_fmt_orig">Original file (no conversion)</string>
     <string name="braille_reader_export_fmt_orig_desc">Copies the file you opened byte for byte: original line breaks, original line width, nothing recoded, nothing dropped. Available only when the book was opened from a real file.</string>
+    <string name="braille_reader_export_fmt_toc">Table of contents (braille)</string>
+    <string name="braille_reader_export_fmt_toc_desc">Chapter titles with leader dots and page numbers, saved as its own BRF file. Page numbers follow the body export layout, so they match the page headers.</string>
     <string name="braille_reader_export_preparing">Preparing to export…</string>
     <string name="braille_reader_export_done">Exported: %1$s</string>
     <string name="braille_reader_export_orig_done">Original file saved unchanged: %1$s</string>
@@ -258,6 +260,8 @@
     <string name="braille_reader_export_hanzi_header_clean">[Back-translated] No uncertain place found</string>
     <string name="braille_reader_export_hanzi_no_translator">Translation service is not ready, cannot back-translate; try again in a moment</string>
     <string name="braille_reader_export_orig_no_source">This book has no original file to copy: it was restored from the translation cache</string>
+    <string name="braille_reader_export_toc_done">Table of contents exported: %1$d entries</string>
+    <string name="braille_reader_export_toc_empty">No chapters found in this book; table of contents not generated</string>
     <string name="braille_reader_export_fail">Export failed: cannot write to the selected location, try another folder</string>
     <string name="braille_reader_export_cancelled">Export cancelled</string>
     <string name="braille_reader_export_empty">Nothing to export</string>

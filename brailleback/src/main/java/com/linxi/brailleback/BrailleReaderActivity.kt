@@ -315,6 +315,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         onOriginalExportUri(uri)
     }
 
+    /** 目录页：独立 BRF，页码引用正文页码；与按格式导出的 SAF 流程分开。 */
+    internal val tocExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        onTocExportUri(uri)
+    }
+
     /**
      * 摘录导出（书签处原文成 md）：与盲文导出共用同一套 SAF + 后台写盘流程，
      * 但取书签、算原文坐标要回主线程，所以发起时先把偏移存在这里。

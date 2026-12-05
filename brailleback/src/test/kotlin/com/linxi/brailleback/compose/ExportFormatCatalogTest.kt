@@ -24,6 +24,8 @@ class ExportFormatCatalogTest {
         // 汉字版排在 Unicode 盲文后面、原文件另存前面：都是文本类，越靠前越常用。
         assertEquals(BrailleExportFormat.HANZI_TXT, ExportFormatCatalog.formatAt(3))
         assertEquals(BrailleExportFormat.ORIGINAL, ExportFormatCatalog.formatAt(4))
+        // 目录页排在最后：它是独立 BRF，与四种正文导出不是同一类。
+        assertEquals(BrailleExportFormat.TOC_BRF, ExportFormatCatalog.formatAt(5))
     }
 
     @Test
@@ -36,8 +38,8 @@ class ExportFormatCatalogTest {
     @Test
     fun everyFormatAppearsExactlyOnce() {
         val labels = ExportFormatCatalog.formats
-        // 三种盲文编码 + 汉字版 + 原文件另存
-        assertEquals(5, labels.size)
+        // 三种盲文编码 + 汉字版 + 原文件另存 + 目录页
+        assertEquals(6, labels.size)
         assertEquals(labels.toSet().size, labels.size)
         BrailleExportFormat.entries.forEach { format ->
             val picks = BrailleExportFormat.entries.indices.count {

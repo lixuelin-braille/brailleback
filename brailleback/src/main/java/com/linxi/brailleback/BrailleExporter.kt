@@ -75,6 +75,14 @@ enum class BrailleExportFormat(val extension: String, val mime: String) {
      * 不在枚举里写死；文件名由 `originalExportName` 按源文件名拼。
      */
     ORIGINAL("", "application/octet-stream"),
+
+    /**
+     * 目录页：单独的 BRF 文件，「标题 + 引导点 + 页码」，页码引用正文导出后的页码。
+     *
+     * 不插进正文——插进去要重算全书页码（两遍排版），正文就必须跟着变。
+     * 走独立的写盘路径（`ReaderExport.startTocExport`），不经过 [export]。
+     */
+    TOC_BRF("brf", "application/octet-stream"),
 }
 
 /**
@@ -261,6 +269,9 @@ object BrailleExporter {
             // 原文件另存不走编码层：字节原样复制在 ReaderExport.onOriginalExportUri。
             BrailleExportFormat.ORIGINAL ->
                 error("原文件另存不经过编码层，不应调用 BrailleExporter.export")
+            // 目录页是独立生成的一小份 BRF：走 ReaderExport.startTocExport。
+            BrailleExportFormat.TOC_BRF ->
+                error("目录导出走独立入口，不应调用 BrailleExporter.export")
         }
     }
 

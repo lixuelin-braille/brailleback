@@ -59,6 +59,8 @@ class BrailleReaderExportContractTest {
             "braille_reader_export_hanzi_done", "braille_reader_export_hanzi_header",
             "braille_reader_export_hanzi_header_clean",
             "braille_reader_export_hanzi_no_translator",
+            "braille_reader_export_fmt_toc", "braille_reader_export_fmt_toc_desc",
+            "braille_reader_export_toc_done", "braille_reader_export_toc_empty",
             "braille_reader_export_done", "braille_reader_export_fail",
             "braille_reader_export_cancelled", "braille_reader_export_empty",
             "braille_reader_export_warn_unmappable",
