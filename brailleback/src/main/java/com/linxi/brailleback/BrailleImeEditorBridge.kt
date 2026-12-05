@@ -112,6 +112,27 @@ internal fun BrailleIME.moveCursor(direction: Int, granularity: Int): Boolean {
 }
 
 /**
+ * 删除一个字词：把 Ctrl+退格 交给编辑器，让「词」的定义跟着编辑器走。
+ *
+ * 中文没有空格分词，自己按字符类猜边界会删成整段或半个字；Android 编辑器
+ * 自己认 Ctrl+DEL 为按词删，选中区、光标位置也由它兜。编辑器不认时明确播
+ * 「命令失败」，不静默吞键。
+ */
+internal fun BrailleIME.deleteWordBackward(): Boolean {
+    cancelComposingText()
+    val ic = getCurrentInputConnection() ?: return false
+    val time = SystemClock.uptimeMillis()
+    val down = KeyEvent(time, time, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0,
+            KeyEvent.META_CTRL_ON)
+    val up = KeyEvent(time, time, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0,
+            KeyEvent.META_CTRL_ON)
+    if (!ic.sendKeyEvent(down)) return false
+    return emitFeedbackOnFailure(
+            ic.sendKeyEvent(up),
+            FeedbackManager.TYPE_COMMAND_FAILED)
+}
+
+/**
  * Attempts to send down and up key events for a raw `keyCode`
  * through an input connection.
  */

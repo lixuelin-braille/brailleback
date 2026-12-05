@@ -142,6 +142,7 @@ class IMENavigationMode @JvmOverloads constructor(
             }
             when (event.command) {
                 BrailleInputEvent.CMD_KEY_DEL -> return ime.sendAndroidKey(KeyEvent.KEYCODE_DEL)
+                BrailleInputEvent.CMD_DEL_WORD -> return ime.deleteWordBackward()
                 BrailleInputEvent.CMD_KEY_ENTER -> return ime.sendAndroidKey(KeyEvent.KEYCODE_ENTER)
                 BrailleInputEvent.CMD_KEY_FORWARD_DEL ->
                     return ime.sendAndroidKey(KeyEvent.KEYCODE_FORWARD_DEL)

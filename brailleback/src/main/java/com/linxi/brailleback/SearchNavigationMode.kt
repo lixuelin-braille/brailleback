@@ -190,6 +190,7 @@ internal class SearchNavigationMode @JvmOverloads constructor(
                         nextResult(NodeFocusFinder.SEARCH_BACKWARD),
                         FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
             BrailleInputEvent.CMD_KEY_DEL -> return handleDelete()
+            BrailleInputEvent.CMD_DEL_WORD -> return handleDeleteWord()
             BrailleInputEvent.CMD_ACTIVATE_CURRENT, BrailleInputEvent.CMD_KEY_ENTER -> {
                 finishSearch()
                 return true
@@ -345,6 +346,26 @@ internal class SearchNavigationMode @JvmOverloads constructor(
             syncBackToInitial()
             finishSearch()
         }
+        return true
+    }
+
+    /**
+     * 删除一个字词：整段非空白查询串一次清掉，而不是一个字一个字退。
+     *
+     * 空查询时退回「关搜索」语义，与逐字删除保持一致——否则按一下没反应，
+     * 用户会以为是键没接通。
+     */
+    private fun handleDeleteWord(): Boolean {
+        if (mQueryText.isEmpty()) {
+            syncBackToInitial()
+            finishSearch()
+            return true
+        }
+        val kept = WordDeletion.dropLastWord(mQueryText.toString())
+        mQueryText.clear()
+        mQueryText.append(kept)
+        brailleMatchedOrFocusedNode()
+        mSearchOverlay.refreshOverlay()
         return true
     }
 
