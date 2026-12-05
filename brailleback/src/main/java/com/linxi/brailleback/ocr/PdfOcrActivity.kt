@@ -382,10 +382,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
                 putExtra(BrailleReaderActivity.EXTRA_URI, uri.toString())
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 val source = pdfUri
-                if (feedNext >= 0 && source != null) {
+                if (source != null) {
+                    // 原书 uri 一律带上：阅读器按它存进度，下一批打开才能接着上次的位置。
                     putExtra(PDF_OCR_EXTRA_PDF_URI, source.toString())
-                    putExtra(PDF_OCR_EXTRA_NEXT_PAGE, feedNext)
                     putExtra(PDF_OCR_EXTRA_TOTAL_PAGES, totalPages)
+                    if (feedNext >= 0) putExtra(PDF_OCR_EXTRA_NEXT_PAGE, feedNext)
                 }
             }
             startActivity(intent)

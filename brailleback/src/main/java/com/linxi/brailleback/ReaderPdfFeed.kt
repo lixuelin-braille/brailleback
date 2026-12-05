@@ -35,11 +35,17 @@ internal data class PdfFeed(
 /** 一次续认识几页：与 PdfOcrActivity 的首批一致，读到文末再等十来秒是能接受的。 */
 private const val FEED_PAGES_PER_RUN = 6
 
-/** 从启动 intent 里接住续认断点；只有扫描件自动转场才带这些 extra。 */
+/**
+ * 从启动 intent 里接住续认断点；只有扫描件自动转场才带这些 extra。
+ *
+ * 顺手把「这本书真正的身份」记成进度键：正文落在临时 txt 上，每批一个新 uri，
+ * 按 txt 存进度等于每批都从第 1 页开始；按 PDF uri 存才能接着上次的位置读。
+ */
 internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
     val source = intent?.getStringExtra(PDF_OCR_EXTRA_PDF_URI)?.let(Uri::parse) ?: return
     val next = intent?.getIntExtra(PDF_OCR_EXTRA_NEXT_PAGE, 0) ?: 0
     val total = intent?.getIntExtra(PDF_OCR_EXTRA_TOTAL_PAGES, 0) ?: 0
+    mProgressKeyUri = source.toString()
     if (total > 0 && next < total) {
         mPdfFeed = PdfFeed(source, next, total)
         Log.i(BrailleReaderActivity.LOG_TAG, "pdf feed attached: next=${next + 1}/$total")

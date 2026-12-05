@@ -43,6 +43,12 @@ internal fun BrailleReaderActivity.flushProgress() {
 internal fun perBookOffsetKey(uri: String): String = "off_$uri"
 
 /**
+ * 进度该记在哪个 uri 上：有「原书 uri」（扫描件分批时的 PDF）就用它，
+ * 否则用当前打开的正文 uri。临时 txt 每批一换，按它记等于每批从第 1 页重来。
+ */
+internal fun progressKeyUri(fileUri: String, logicalUri: String?): String = logicalUri ?: fileUri
+
+/**
  * 单本书「阅读流总长」在偏好里的键。
  *
  * 只存偏移算不出百分比（书架要念「已读 68%」），所以总长必须跟偏移同一次落盘。
@@ -90,6 +96,13 @@ private fun BrailleReaderActivity.writeProgressNow() {
             editor.putInt(perBookOffsetKey(uriStr), mOffset)
             // 总长与偏移同一次写入：分开写会出现「偏移新、总长旧」的错百分比。
             editor.putInt(perBookTotalKey(uriStr), mStream.length)
+        }
+        // 扫描件分批：正文在临时 txt 上，进度要按原书（PDF）也存一份，
+        // 否则下一批打开又从第 1 页开始、书架上永远 0%。
+        val keyUri = mProgressKeyUri
+        if (keyUri != null && keyUri != uriStr) {
+            editor.putInt(perBookOffsetKey(keyUri), mOffset)
+            editor.putInt(perBookTotalKey(keyUri), mStream.length)
         }
         editor.apply()
     }

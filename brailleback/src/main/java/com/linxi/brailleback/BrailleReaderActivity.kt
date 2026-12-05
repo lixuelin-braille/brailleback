@@ -174,6 +174,14 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 扫描件续读断点：读到文末再往下就接着认下一批（见 ReaderPdfFeed.kt）。 */
     internal var mPdfFeed: PdfFeed? = null
 
+    /**
+     * 这本书「逻辑身份」的 uri（扫描件是 PDF 自己的 uri）。
+     *
+     * 分批识别时正文落在临时 txt 上，每批一个新 uri；按 txt 存进度等于每批重来，
+     * 书架上的百分比也永远是 0。带上这个键就按原书存/取。
+     */
+    internal var mProgressKeyUri: String? = null
+
     /** 正在认下一批：这期间别再触发，否则并发开两个 PdfRenderer 抢同一个 fd。 */
     internal var mPdfFeedBusy = false
 
@@ -452,9 +460,10 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 // 按书各存一份位置：以前只存「最近读的那一本」一个槽，
                 // 读过 B 书再回 A 书，A 的进度就被覆盖没了。
                 val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                val savedOffset = prefs.getInt(perBookOffsetKey(uriStr), 0)
-                // 扫描件分批转场进来：记住续认断点，读到文末再接下一批。
+                // 扫描件分批转场进来：先接住续认断点与「原书 uri」，再按原书取进度。
                 attachPdfFeedFromIntent()
+                val offsetKey = progressKeyUri(uriStr, mProgressKeyUri)
+                val savedOffset = prefs.getInt(perBookOffsetKey(offsetKey), 0)
                 takeReadGrant(uri)
                 loadFile(uri, savedOffset)
             } catch (e: Exception) {
