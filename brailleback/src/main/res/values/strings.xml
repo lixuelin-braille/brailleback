@@ -627,6 +627,7 @@
     <string name="bookshelf_type_md">Markdown document</string>
     <string name="bookshelf_type_pdf">PDF document</string>
     <string name="bookshelf_type_docx">Word document</string>
+    <string name="bookshelf_type_image">image to recognize</string>
 
     <string name="bookshelf_type_unknown">file</string>
 

@@ -82,6 +82,16 @@ internal class PdfOcrExtractor(
     fun cacheFile(pageIndex: Int): File =
         File(cacheRoot(), PdfOcrPages.cacheName(pageIndex))
 
+    /**
+     * 已识别过的页（0 起页号 → 文本），按页号排序；只读缓存，不触发识别。
+     * 整本识别中断后，存书架时用它拼出「已认过的那些页」。
+     */
+    fun cachedPages(): List<Pair<Int, String>> = (0 until pageCount).mapNotNull { index ->
+        val file = cacheFile(index)
+        if (!file.isFile) return@mapNotNull null
+        runCatching { index to file.readText() }.getOrNull()
+    }
+
     private fun cacheRoot(): File =
         File(context.cacheDir, "pdf-ocr/${Integer.toHexString(uri.toString().hashCode())}")
 

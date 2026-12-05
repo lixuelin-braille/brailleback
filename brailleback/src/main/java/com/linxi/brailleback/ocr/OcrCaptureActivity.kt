@@ -58,6 +58,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.compose.ShelfTextStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -147,6 +148,10 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                                 onClick = { openInReader(s.text) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text(getString(R.string.ocr_open_reader)) }
+                            Button(
+                                onClick = { saveToShelf(s.text) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(getString(R.string.ocr_save_shelf)) }
                             TextButton(
                                 onClick = { copyText(s.text) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -290,6 +295,16 @@ internal class OcrCaptureActivity : AppCompatActivity() {
         val clipboard = getSystemService(Activity.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.ocr_title), text))
         Toast.makeText(this, R.string.ocr_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 存进书架：以后从书架点开就是阅读器，不用再拍一次。 */
+    private fun saveToShelf(text: String) {
+        val saved = ShelfTextStore.save(this, ShelfTextStore.defaultName(this), text)
+        Toast.makeText(
+            this,
+            if (saved != null) R.string.ocr_saved_shelf else R.string.ocr_saved_shelf_failed,
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     private fun statusText(s: UiState): String = when (s) {

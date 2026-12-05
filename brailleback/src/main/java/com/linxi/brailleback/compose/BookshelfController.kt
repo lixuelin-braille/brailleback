@@ -36,6 +36,7 @@ import com.googlecode.eyesfree.utils.LogUtils
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
 import com.linxi.brailleback.readProgressPercent
+import com.linxi.brailleback.reader.OpenWithFormats
 
 /**
  * 书架里的一本书（存储条目的运行时形态）。
@@ -139,6 +140,8 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         "odt", "fodt" -> activity.getString(R.string.bookshelf_type_odt)
         "rtf" -> activity.getString(R.string.bookshelf_type_rtf)
         "mobi", "azw3", "prc" -> activity.getString(R.string.bookshelf_type_mobi)
+        // 图片不是「书」：点开会进拍照识字，朗读时先说清楚这一步。
+        in OpenWithFormats.IMAGE_EXT -> activity.getString(R.string.bookshelf_type_image)
         "" -> activity.getString(R.string.bookshelf_type_unknown)
         else -> ext.uppercase()
     }
@@ -256,8 +259,25 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
     /** 导入后加入书架：去重置顶、上限 [BOOK_LIMIT]。 */
     private fun addBook(uri: Uri) {
-        val name = uri.lastPathSegment?.substringAfterLast("/") ?: "file"
+        val name = displayNameOf(uri) ?: uri.lastPathSegment?.substringAfterLast("/") ?: "file"
         addBook(uri.toString(), name)
+    }
+
+    /**
+     * provider 报的文件显示名。相册/文件管理器给的 uri 末段常是数字 ID，
+     * 直接拿它当书名，读屏只会念一串数，用户分不清哪张是哪张。
+     */
+    private fun displayNameOf(uri: Uri): String? = try {
+        activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+        }
+    } catch (e: SecurityException) {
+        Log.w(TAG, "查询文件名失败：${e.message}")
+        null
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "查询文件名失败：${e.message}")
+        null
     }
 
     private fun addBook(uri: String, name: String) {
@@ -365,10 +385,13 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         fun recordRecent(context: Activity, uri: String, name: String) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
             val list = decode(prefs.getStringSet(KEY_BOOKS, null)).toMutableList()
+            // 已在书架里的书保留原书名：用户在书架改过名，或这条是「识字」自动命名的，
+            // 不能因为阅读器报了个文件名就被改回去。
+            val existing = list.firstOrNull { it.uri == uri }
             list.removeAll { it.uri == uri }
             list.add(0, ShelfBook(
                 uri = uri,
-                name = name,
+                name = existing?.name ?: name,
                 ext = extOf(uri),
                 openedAt = System.currentTimeMillis(),
                 seq = nextSeq(list),

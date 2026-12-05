@@ -17,6 +17,10 @@
     <string name="ocr_open_reader_failed">没能把文字交给阅读器</string>
     <string name="ocr_copy">复制文字</string>
     <string name="ocr_copied">已复制</string>
+    <string name="ocr_save_shelf">存入书架</string>
+    <string name="ocr_saved_shelf">已存入书架，可在书架里直接打开</string>
+    <string name="ocr_saved_shelf_failed">没能存入书架</string>
+    <string name="ocr_shelf_name">识字 %1$s</string>
 
     <!-- 扫描版 PDF（没有文字层） -->
     <string name="pdf_ocr_title">扫描件识别</string>

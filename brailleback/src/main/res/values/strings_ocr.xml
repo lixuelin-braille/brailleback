@@ -19,6 +19,10 @@
     <string name="ocr_open_reader_failed">Could not hand the text to the reader</string>
     <string name="ocr_copy">Copy text</string>
     <string name="ocr_copied">Text copied</string>
+    <string name="ocr_save_shelf">Save to bookshelf</string>
+    <string name="ocr_saved_shelf">Saved. Open it from the bookshelf.</string>
+    <string name="ocr_saved_shelf_failed">Could not save to the bookshelf</string>
+    <string name="ocr_shelf_name">Text %1$s</string>
 
     <!-- Scanned PDF (no text layer) -->
     <string name="pdf_ocr_title">Scanned PDF to text</string>

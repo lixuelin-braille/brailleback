@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.linxi.brailleback.ocr.OcrCaptureActivity
 import com.linxi.brailleback.ocr.PdfOcrActivity
 import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
@@ -31,6 +32,12 @@ import java.io.ByteArrayOutputStream
 private const val MAX_SOURCE_CHARS = 24_000_000
 
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
+        // 书架里存着的图片：位图不送阅读器（会当文本解出一堆乱码），
+        // 直接转「拍照识字」，认完就能存回书架或进阅读器。
+        if (looksLikeImage(uri)) {
+            openOcrForImage(uri)
+            return
+        }
         takeReadGrant(uri)
         try {
             loadBytes(uri, resetPosition = true, targetOffset = targetOffset)
@@ -508,6 +515,28 @@ internal fun BrailleReaderActivity.displayNameOf(uri: Uri): String? {
         }
         return uri.lastPathSegment
     }
+
+/**
+ * 这个 uri 是不是图片：先看后缀（书架存的 FileProvider uri 带 .jpg/.png），
+ * 再问 provider 的 MIME（相册给的 uri 末段常常只是数字）。
+ */
+private fun BrailleReaderActivity.looksLikeImage(uri: Uri): Boolean {
+    if (OpenWithFormats.isImage(OpenWithFormats.extOfUri(uri.toString()))) return true
+    // provider 不认这个 uri（权限被收回等）时按「不是图片」处理，让后面的失败提示照常走。
+    val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+    return mime?.startsWith("image/") == true
+}
+
+/** 图片转「拍照识字」：阅读器读不了位图，留在这里只会解出乱码。 */
+private fun BrailleReaderActivity.openOcrForImage(uri: Uri) {
+    val intent = Intent(this, OcrCaptureActivity::class.java).apply {
+        action = Intent.ACTION_VIEW
+        data = uri
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    startActivity(intent)
+    finish()
+}
 
 internal fun BrailleReaderActivity.readAllBytes(uri: Uri): ByteArray {
         contentResolver.openInputStream(uri)?.use { input ->

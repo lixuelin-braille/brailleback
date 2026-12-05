@@ -2,11 +2,12 @@
 <!--
   FileProvider 暴露范围：
   - logs/：日志分享用的临时文件；
-  - ocr/：拍照识字拍到的临时照片，以及识别文本（交给阅读器读一次就够，
-    不落 filesDir，也不进书架持久记录）。
-  filesDir（含持久日志与阅读数据）不暴露。
+  - ocr/：拍照识字拍到的临时照片，以及「用阅读器打开一次」的临时文本；
+  - ocr-shelf/：用户按「存入书架」后留下的识别文本，是长期文件，删书时不删它。
+  其余 filesDir（持久日志、阅读数据等）不暴露。
 -->
 <paths>
     <cache-path name="log-cache" path="logs/" />
     <cache-path name="ocr-cache" path="ocr/" />
+    <files-path name="ocr-shelf" path="ocr-shelf/" />
 </paths>

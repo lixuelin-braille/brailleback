@@ -54,6 +54,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.compose.ShelfTextStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -186,6 +187,10 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     onClick = { openInReader(shown) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(getString(R.string.ocr_open_reader)) }
+                Button(
+                    onClick = { saveToShelf() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(getString(R.string.ocr_save_shelf)) }
                 TextButton(
                     onClick = { copyText(shown) },
                     modifier = Modifier.fillMaxWidth(),
@@ -323,6 +328,32 @@ internal class PdfOcrActivity : AppCompatActivity() {
         clipboard.setPrimaryClip(
             android.content.ClipData.newPlainText(getString(R.string.pdf_ocr_title), text))
         Toast.makeText(this, R.string.ocr_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 存进书架：把已识别过的页（缓存里有的）按页序拼成一本，跳过还没认的页，
+     * 这样中断过整本识别也能先存个半本，不必整本重跑。
+     */
+    private fun saveToShelf() {
+        val ex = extractor
+        val fallback = pageText ?: return
+        lifecycleScope.launch {
+            val pages = if (ex == null) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching { ex.cachedPages() }.getOrDefault(emptyList())
+                }
+            }
+            val text = if (pages.isEmpty()) fallback else PdfOcrPages.join(pages)
+            val saved = ShelfTextStore.save(
+                this@PdfOcrActivity, ShelfTextStore.defaultName(this@PdfOcrActivity), text)
+            Toast.makeText(
+                this@PdfOcrActivity,
+                if (saved != null) R.string.ocr_saved_shelf else R.string.ocr_saved_shelf_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     @Composable

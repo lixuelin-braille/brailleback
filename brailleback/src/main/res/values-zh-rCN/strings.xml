@@ -406,6 +406,7 @@
     <string name="bookshelf_type_md">Markdown 文档</string>
     <string name="bookshelf_type_pdf">"PDF 文档"</string>
     <string name="bookshelf_type_docx">Word 文档</string>
+    <string name="bookshelf_type_image">"待识别图片"</string>
 
     <string name="bookshelf_type_unknown">文件</string>
 
