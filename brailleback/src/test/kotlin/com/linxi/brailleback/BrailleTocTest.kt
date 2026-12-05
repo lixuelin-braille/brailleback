@@ -45,12 +45,18 @@ class BrailleTocTest {
     }
 
     @Test
-    fun longTitleIsTruncatedToKeepLeaderAndPage() {
-        val entries = listOf(BrailleToc.Entry("很长的标题很长的标题很长的标题", 3, 1))
-        val line = BrailleToc.lines(entries, 12) { title -> title.map { cell }.joinToString("") }.single()
-        assertEquals(12, line.length)
-        assertEquals(cell, line[2])
-        assertEquals(BrailleToc.pageCells(3).last(), line.last())
+    fun longTitleWrapsAndKeepsLeaderAndPageOnLastLine() {
+        val entries = listOf(BrailleToc.Entry("很长的章节标题很长的章节标题很长的章节标题", 3, 1))
+        val lines = BrailleToc.lines(entries, 20) { title -> title.map { cell }.joinToString("") }
+        val page = BrailleToc.pageCells(3)
+        assertTrue("长标题必须回行，不能截断成一行", lines.size >= 2)
+        lines.forEach { line ->
+            assertEquals(20, line.length)
+            assertTrue("回行必须与首行同缩进", line.startsWith("$blank$blank"))
+        }
+        // 页码只出现在最后一行，前面的行不带页码。
+        lines.dropLast(1).forEach { assertTrue(!it.endsWith(page)) }
+        assertTrue(lines.last().endsWith(page))
     }
 
     @Test

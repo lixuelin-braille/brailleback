@@ -86,25 +86,73 @@ object BrailleToc {
     }
 
     /**
-     * 排成盲文行（Unicode 盲文，空方 U+2800）：卷顶格、章缩两方，
-     * 标题按方数截断，引导点补到页码右端对齐。
+     * 排成盲文行（Unicode 盲文，空方 U+2800）：卷顶格、章缩两方。
+     *
+     * 一条目录项可以占多行：标题在方数内回行，续行与首行同缩进，**引导点和页码
+     * 只放在最后一行**（与盲文书目录的排法一致）。这样 32 方、26/27 行的书页上
+     * 长章名也放得下，不会被截成半截。
      *
      * @param translate 标题正向译成盲文；返回 null 时该条跳过（宁可少一条，不猜点位）
      */
     fun lines(entries: List<Entry>, columns: Int, translate: (String) -> String?): List<String> =
-        entries.mapNotNull { entry ->
-            val indent = if (entry.level == ReaderChapters.LEVEL_VOLUME) 0 else CHAPTER_INDENT
-            val titleCells = translate(entry.title) ?: return@mapNotNull null
-            val pageCells = pageCells(entry.page)
-            // 窄到连「缩进 + 页码 + 两个引导点」都放不下时不排：硬排会把标题压成零格。
-            if (indent + pageCells.length + MIN_LEADER >= columns) return@mapNotNull null
-            val maxTitle = columns - indent - pageCells.length - MIN_LEADER
-            val title = if (titleCells.length > maxTitle) titleCells.substring(0, maxTitle)
-            else titleCells
-            val leader = columns - indent - title.length - pageCells.length
-            BLANK.toString().repeat(indent) + title +
-                LEADER.toString().repeat(leader) + pageCells
+        entries.flatMap { entry -> entryLines(entry, columns, translate) }
+
+    /** 单条目录项的行；放不下（版面过窄或标题译不出）时返回空。 */
+    private fun entryLines(
+        entry: Entry,
+        columns: Int,
+        translate: (String) -> String?,
+    ): List<String> {
+        val indent = if (entry.level == ReaderChapters.LEVEL_VOLUME) 0 else CHAPTER_INDENT
+        val titleCells = translate(entry.title) ?: return emptyList()
+        val pageCells = pageCells(entry.page)
+        val width = columns - indent
+        // 末行标题最多占「行宽 - 页码」，其中还要扣掉最少两个引导点。
+        val titleRoom = width - pageCells.length
+        val minRoom = titleRoom - MIN_LEADER
+        // 连「标题一格 + 两个引导点 + 页码」都放不下：这条不排，免得排出一行认不出的东西。
+        if (minRoom < 1) return emptyList()
+        val prefix = BLANK.toString().repeat(indent)
+        if (titleCells.length <= minRoom) {
+            return listOf(
+                prefix + titleCells + LEADER.toString().repeat(titleRoom - titleCells.length) +
+                    pageCells)
         }
+        val chunks = splitTitle(titleCells, width, minRoom)
+        if (chunks.isEmpty()) return emptyList()
+        val last = chunks.removeAt(chunks.lastIndex)
+        val out = ArrayList<String>(chunks.size + 1)
+        chunks.forEach { out.add(prefix + it) }
+        // 末行：标题最后一段 + 引导点 + 页码，页码仍右端对齐。
+        out.add(prefix + last + LEADER.toString().repeat(titleRoom - last.length) + pageCells)
+        return out
+    }
+
+    /**
+     * 把标题切成若干段：前面每段尽量排满 [width]，最后一段不超过 [lastRoom]。
+     *
+     * 断点优先落在空方（词间）上，找不到合适的空方才硬切——目录里断在词中间
+     * 比正文更难受，但也好过截断丢字。
+     */
+    private fun splitTitle(title: String, width: Int, lastRoom: Int): MutableList<String> {
+        val chunks = ArrayList<String>()
+        var rest = title
+        while (rest.length > lastRoom) {
+            val take = breakAt(rest, width)
+            chunks.add(rest.substring(0, take))
+            rest = rest.substring(take).trimStart(BLANK)
+            if (rest.isEmpty()) break
+        }
+        if (rest.isNotEmpty()) chunks.add(rest)
+        return chunks
+    }
+
+    /** 一段最多取 [width] 格：优先取到最近的空方之后，找不到就硬切。 */
+    private fun breakAt(text: String, width: Int): Int {
+        if (text.length <= width) return text.length
+        val lastBlank = text.lastIndexOf(BLANK, width - 1)
+        return if (lastBlank >= 2) lastBlank + 1 else width
+    }
 
     /**
      * 整份目录的 BRF 文本：ASCII 盲文、CRLF、每 [linesPerPage] 行插换页符（末页不插）。
