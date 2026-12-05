@@ -383,6 +383,9 @@
     <string name="bookshelf_open">打开</string>
 
     <string name="bookshelf_rename">重命名</string>
+    <string name="bookshelf_reocr">重新识别</string>
+    <string name="bookshelf_reocr_cleared">已清除识别缓存，重新打开识别</string>
+    <string name="bookshelf_reocr_none">这本没有识别缓存，直接重新打开</string>
 
     <string name="bookshelf_delete">删除</string>
 

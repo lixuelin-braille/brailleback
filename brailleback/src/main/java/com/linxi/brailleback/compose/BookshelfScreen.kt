@@ -53,6 +53,7 @@ internal data class BookshelfLabels(
     val empty: String,
     val open: String,
     val rename: String,
+    val reocr: String,
     val delete: String,
     val confirm: String,
     val cancel: String,
@@ -77,6 +78,7 @@ internal interface BookshelfActions {
     fun onDismissDialog()
     fun onMenuOpen(entry: BookshelfEntry)
     fun onMenuRename(entry: BookshelfEntry)
+    fun onMenuReocr(entry: BookshelfEntry)
     fun onMenuDelete(entry: BookshelfEntry)
     fun onConfirmDelete()
     fun onConfirmRename(newName: String)
@@ -142,6 +144,8 @@ internal fun BookshelfScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { actions.onMenuOpen(dialog.entry) }) { Text(labels.open) }
                     TextButton(onClick = { actions.onMenuRename(dialog.entry) }) { Text(labels.rename) }
+                // 认错字、换引擎档、图片拍糊了：清缓存重认一次，不用删了重导入。
+                TextButton(onClick = { actions.onMenuReocr(dialog.entry) }) { Text(labels.reocr) }
                     TextButton(onClick = { actions.onMenuDelete(dialog.entry) }) { Text(labels.delete) }
                 }
             },

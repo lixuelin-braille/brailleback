@@ -604,6 +604,9 @@
     <string name="bookshelf_open">Open</string>
 
     <string name="bookshelf_rename">Rename</string>
+    <string name="bookshelf_reocr">Re-recognize</string>
+    <string name="bookshelf_reocr_cleared">Recognition cache cleared</string>
+    <string name="bookshelf_reocr_none">No recognition cache for this item</string>
 
     <string name="bookshelf_delete">Delete</string>
 

@@ -36,6 +36,7 @@ import com.googlecode.eyesfree.utils.LogUtils
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
 import com.linxi.brailleback.readProgressPercent
+import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.reader.OpenWithFormats
 
 /**
@@ -153,6 +154,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         empty = activity.getString(R.string.bookshelf_empty),
         open = activity.getString(R.string.bookshelf_open),
         rename = activity.getString(R.string.bookshelf_rename),
+        reocr = activity.getString(R.string.bookshelf_reocr),
         delete = activity.getString(R.string.bookshelf_delete),
         confirm = activity.getString(android.R.string.ok),
         cancel = activity.getString(android.R.string.cancel),
@@ -195,6 +197,18 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
         override fun onMenuRename(entry: BookshelfEntry) {
             dialog = BookshelfDialog.Rename(entry.uri, entry.name)
+        }
+
+        override fun onMenuReocr(entry: BookshelfEntry) {
+            dialog = null
+            val cleared = OcrCache.clear(activity, entry.uri)
+            Toast.makeText(
+                activity,
+                if (cleared) R.string.bookshelf_reocr_cleared else R.string.bookshelf_reocr_none,
+                Toast.LENGTH_SHORT,
+            ).show()
+            // 清完立刻重开：用户点这一项就是想马上再认一次，不该还要再点一次「打开」。
+            openInReader(Uri.parse(entry.uri))
         }
 
         override fun onMenuDelete(entry: BookshelfEntry) {
