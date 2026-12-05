@@ -418,6 +418,14 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- 盲文格式转换：由主屏工具 Tab 进入；Unicode / BRF / 阳光三种盲文表示互转，
+             纯本地字符串处理，不依赖 service 进程。 -->
+        <activity
+            android:name=".convert.ConvertActivity"
+            android:label="@string/convert_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <activity
              android:name=".IMESetupWizardActivity"
              android:label="@string/ime_setup_wizard_name"

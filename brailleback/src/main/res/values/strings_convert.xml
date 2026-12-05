@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  盲文格式转换工具页文案（工具箱第 3 项）。键前缀 convert_ / toolbox_convert_。
+-->
+<resources>
+    <string name="convert_title">Braille format converter</string>
+    <string name="toolbox_convert_summary">Convert between Unicode, BRF and Sunshine braille</string>
+
+    <string name="convert_input_hint">Braille text</string>
+    <string name="convert_input_example">Paste Unicode braille, BRF ASCII braille, or Sunshine braille</string>
+
+    <string name="convert_target_label">Target format</string>
+    <string name="convert_to_unicode">Unicode braille</string>
+    <string name="convert_to_brf">BRF (ASCII)</string>
+    <string name="convert_to_sunshine">Sunshine braille</string>
+    <string name="convert_action">Convert</string>
+    <string name="convert_clear">Clear</string>
+
+    <string name="convert_need_input">Please enter some text first</string>
+    <string name="convert_detected">Detected: %1$s</string>
+    <string name="convert_unknown">This does not look like braille; treating it as Unicode</string>
+    <string name="convert_done">Converted: %1$d cells</string>
+    <string name="convert_eight_dot">, %1$d cells use dots 7 or 8 and are kept as they are</string>
+    <string name="convert_plain_chars">, %1$d plain characters cannot be expressed and are kept as they are</string>
+    <string name="convert_trimmed">, %1$d trailing blank cells removed</string>
+
+    <string name="convert_result_label">Result</string>
+    <string name="convert_result_braille_label">Result, %1$d cells</string>
+
+    <string name="convert_push">Push to display</string>
+    <string name="convert_push_done">Sent. Display is %1$s</string>
+    <string name="convert_push_connected">connected</string>
+    <string name="convert_push_not_connected">not connected</string>
+
+    <string name="convert_copy">Copy</string>
+    <string name="convert_copied">Copied</string>
+</resources>

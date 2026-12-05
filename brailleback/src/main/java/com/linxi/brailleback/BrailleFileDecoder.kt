@@ -311,6 +311,34 @@ object BrailleFileDecoder {
     }
 
     /**
+     * 标准 Unicode 盲文 → 阳光 PUA，[sunshineToUnicode] 的逆变换（逐字一对一）。
+     *
+     * 六点制：点位 1..63（U+2801..U+283F）→ U+E234..U+E272，空方 U+2800 → U+E273。
+     * 七点/八点（点位 ≥ 64）在阳光表里没有对应字符，**原样保留**：宁可让用户看见
+     * 一方「没转过去」，也不能悄悄折成六点丢点——反译与打印都靠这一方。
+     * 换行、汉字等非盲文字符原样保留，所以对混合文本是安全的（长度也不变）。
+     */
+    fun unicodeToSunshine(text: String): String {
+        var hasUnicode = false
+        for (c in text) {
+            if (c.code in 0x2800..0x28FF) { hasUnicode = true; break }
+        }
+        if (!hasUnicode) return text
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            val code = c.code
+            sb.append(
+                when {
+                    code == 0x2800 -> SUN_BLANK.toChar()
+                    code in 0x2801..0x283F -> (SUN_MIN + (code - 0x2801)).toChar()
+                    else -> c
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    /**
      * 阳光书「30 方一行 → 点显器文本列宽」重排（code71：段落感知实验版）。
      *
      * 只针对从中国盲文图书馆下载的电子盲文：原书每行的正文被切成 30 方，

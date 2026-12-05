@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  盲文格式转换工具页文案（中文）。键与 values/strings_convert.xml 一一对应。
+-->
+<resources>
+    <string name="convert_title">盲文格式转换</string>
+    <string name="toolbox_convert_summary">Unicode、BRF、阳光盲文三种格式互转</string>
+
+    <string name="convert_input_hint">盲文文本</string>
+    <string name="convert_input_example">粘贴 Unicode 盲文、BRF 盲文，或阳光盲文</string>
+
+    <string name="convert_target_label">目标格式</string>
+    <string name="convert_to_unicode">Unicode 盲文</string>
+    <string name="convert_to_brf">BRF（ASCII 盲文）</string>
+    <string name="convert_to_sunshine">阳光盲文</string>
+    <string name="convert_action">转换</string>
+    <string name="convert_clear">清空</string>
+
+    <string name="convert_need_input">请先输入内容</string>
+    <string name="convert_detected">识别为：%1$s</string>
+    <string name="convert_unknown">认不出这是哪种盲文，按 Unicode 处理</string>
+    <string name="convert_done">已转换：共 %1$d 方</string>
+    <string name="convert_eight_dot">，其中 %1$d 方含 7/8 点，目标格式放不下，原样保留</string>
+    <string name="convert_plain_chars">，%1$d 个汉字或全角标点表达不了，原样保留</string>
+    <string name="convert_trimmed">，已清掉行尾补位空方 %1$d 个</string>
+
+    <string name="convert_result_label">结果</string>
+    <string name="convert_result_braille_label">转换结果，共 %1$d 方</string>
+
+    <string name="convert_push">下发点显</string>
+    <string name="convert_push_done">已下发，点显器%1$s</string>
+    <string name="convert_push_connected">已连接</string>
+    <string name="convert_push_not_connected">未连接</string>
+
+    <string name="convert_copy">复制</string>
+    <string name="convert_copied">已复制</string>
+</resources>

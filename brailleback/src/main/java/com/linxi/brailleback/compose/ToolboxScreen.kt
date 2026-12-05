@@ -25,12 +25,12 @@ import com.linxi.brailleback.R
 /**
  * 工具清单。
  *
- * 枚举顺序 = 列表顺序，固定为「拍照识字 → 盲汉翻译 → 图片转点显 → 数学公式转盲文
- * → 触觉图导出」：这是读屏用户最常用的顺序（先读手头的字，再转文字，摸图，
- * 处理公式，最后导出打印），不要按字母或笔画重排。标题复用既有功能页的标题文案，
- * 不另起一套叫法。
+ * 枚举顺序 = 列表顺序，固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 → 图片转点显
+ * → 数学公式转盲文 → 触觉图导出」：这是读屏用户最常用的顺序（先读手头的字，
+ * 再转文字、再统一格式，摸图，处理公式，最后导出打印），不要按字母或笔画重排。
+ * 标题复用既有功能页的标题文案，不另起一套叫法。
  *
- * 五条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
+ * 六条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
  * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
  * 读屏用户看不到界面上的 beta 标记，所以这件事只能靠文案说清。
  */
@@ -43,6 +43,9 @@ internal enum class ToolboxTool(
 
     /** 盲汉翻译：汉字与盲文双向互转（2026-12-05 新增，等价于阅读器「汉字版」与导入翻译）。 */
     TRANSLATE(R.string.translate_title, R.string.toolbox_translate_summary),
+
+    /** 盲文格式转换：Unicode / BRF / 阳光三种盲文表示互转（2026-12-05 新增，纯本地）。 */
+    CONVERT(R.string.convert_title, R.string.toolbox_convert_summary),
 
     /** 图片转点显。 */
     STRIP(R.string.tactile_strip_title, R.string.toolbox_strip_summary),
