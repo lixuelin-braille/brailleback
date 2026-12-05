@@ -8,6 +8,7 @@
 package com.linxi.brailleback
 
 import android.util.Log
+import com.googlecode.eyesfree.utils.LogUtils
 
     /**
      * 发送当前屏到点显器：取从 [mOffset] 开始的 [mDisplayCells] 个方。
@@ -25,22 +26,47 @@ internal fun BrailleReaderActivity.sendToDisplay() {
             releaseDisplay()
             return
         }
+        // 查找结果列表浏览时，点显器临时铺在命中的那一处（正文位置不动）。
+        val from = if (mFindPreviewAt >= 0) mFindPreviewAt else mOffset
         // 只发到词边界为止：多出来的那半方会把字劈在屏尾，摸到的就是半个字。
-        val end = BrailleFileDecoder.nextOffset(mStream, mOffset, mDisplayCells)
-        val cells = BrailleFileDecoder.cellsAt(mStream, mOffset, end - mOffset)
+        val end = BrailleFileDecoder.nextOffset(mStream, from, mDisplayCells)
+        val cells = BrailleFileDecoder.cellsAt(mStream, from, end - from)
         if (cells.isEmpty()) {
             releaseDisplay()
             return
         }
+        val len = cells.length
+        // 光标这一拍亮不亮，决定这次推的内容和上一次是不是同一张屏。
+        val cursorCell = if ((mCursorEnabled || mCursorPinned) && mCursorBlinkOn &&
+            mCursorCell in 0 until len) {
+            mCursorCell
+        } else {
+            -1
+        }
+        // 同一屏、同一光标状态就不重发。滑动/滚动会反复触发同一页的 showPage，
+        // 每触发一次就整屏重画，点显器上看着就是同一段内容不停闪跳。
+        if (from == lastSentOffset && cells == lastSentCells && cursorCell == lastSentCursor) {
+            return
+        }
+        lastSentOffset = from
+        lastSentCells = cells
+        lastSentCursor = cursorCell
         // 先冻服务再画点位：反过来的话，服务那次文字刷新有可能落在点位之后把它盖掉。
         holdDisplay()
-        val len = cells.length
-        Log.d(BrailleReaderActivity.LOG_TAG, "send: from=$mOffset to=$end len=$len display=$mDisplayCells")
+        Log.d(BrailleReaderActivity.LOG_TAG, "send: from=$from to=$end len=$len display=$mDisplayCells")
+        // 现场取证：阅读时每一帧写屏都留一条带时间的事件，闪屏时按时刻对账。
+        LogUtils.event(BrailleReaderActivity.LOG_TAG,
+            "reader-send from=%d len=%d preview=%s cursor=%d",
+            from, len, mFindPreviewAt >= 0, cursorCell)
         val patterns = ByteArray(len)
         val map = IntArray(len)
         for (i in 0 until len) {
             patterns[i] = (BrailleFileDecoder.toDots(cells[i]) and 0xFF).toByte()
             map[i] = i
+        }
+        // 定位光标只在本页内叠加 7、8 点，不改 cells/map，正文点位一个字都不动。
+        if (cursorCell >= 0) {
+            patterns[cursorCell] = (patterns[cursorCell].toInt() or CURSOR_DOTS_MASK).toByte()
         }
         display.displayDots(patterns, cells, map)
     }
@@ -70,7 +96,12 @@ internal fun BrailleReaderActivity.clearDisplay() {
         val cells = mDisplayCells.coerceIn(1, BrailleReaderActivity.MAX_DISPLAY_CELLS)
         holdDisplay()
         display.displayDots(ByteArray(cells), "", null)
+        // 屏已经擦空，下一次无论内容是否相同都得重新写。
+        lastSentCells = null
+        lastSentOffset = -1
+        lastSentCursor = -1
         Log.d(BrailleReaderActivity.LOG_TAG, "display cleared: cells=$cells")
+        LogUtils.event(BrailleReaderActivity.LOG_TAG, "reader-clear cells=%d", cells)
     }
 
     /**
@@ -78,8 +109,14 @@ internal fun BrailleReaderActivity.clearDisplay() {
      * 服务没起来时返回 false，行为回落到普通模式，不报错。
      */
 internal fun BrailleReaderActivity.holdDisplay() {
-        if (holdingDisplay) return
-        holdingDisplay = BrailleBackService.holdDisplayForApp()
+        // 不做「本地以为拿着就不再要」的短路：服务可能因为一次误判（输入法、系统浮层）
+        // 已经把独占交还，本地标志却还是 true。hold 本身幂等，每次推屏重报一次，
+        // 最迟半秒内就能把屏抢回来，服务那边的文字也就盖不上来了。
+        val ok = BrailleBackService.holdDisplayForApp()
+        if (ok != holdingDisplay) {
+            LogUtils.event(BrailleReaderActivity.LOG_TAG, "reader-hold ok=%s", ok)
+        }
+        holdingDisplay = ok
     }
 
     /**
@@ -92,4 +129,5 @@ internal fun BrailleReaderActivity.holdDisplay() {
 internal fun BrailleReaderActivity.releaseDisplay() {
         holdingDisplay = false
         BrailleBackService.releaseDisplayForApp()
+        LogUtils.event(BrailleReaderActivity.LOG_TAG, "reader-release")
     }

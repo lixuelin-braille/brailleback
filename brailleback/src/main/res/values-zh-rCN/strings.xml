@@ -100,6 +100,25 @@
     <string name="braille_reader_find_first">"已经是第一处"</string>
     <string name="braille_reader_find_last">"已经是最后一处"</string>
     <string name="braille_reader_find_not_ready">"这一处还没翻译到，请稍后再试"</string>
+    <!-- 盲文流里按点位串找：一格一串数字，格与格用点号分开。 -->
+    <string name="braille_reader_find_dot_title">"查找点位"</string>
+    <string name="braille_reader_find_dot_hint">"点位串，如 134.136.23；空格代表空方"</string>
+    <string name="braille_reader_find_dot_bad">"点位串不合法：只能输 1 到 6 和点号"</string>
+    <string name="braille_reader_find_dot_item">"第 %1$d 处，共 %2$d 处，%3$s"</string>
+    <string name="braille_reader_find_dot_menu">"查找点位"</string>
+    <string name="braille_reader_find_dot_menu_desc">"按点位串在整本书里找，如 134.136.23"</string>
+    <string name="braille_reader_find_dot_scanning">"正在全书查找…"</string>
+    <string name="braille_reader_find_dot_results_title">"全书共 %1$d 处"</string>
+    <string name="braille_reader_find_dot_results_title_q">"「%1$s」全书共 %2$d 处"</string>
+    <string name="braille_reader_find_dot_hit_at">"第 %1$d 处，共 %2$d 处"</string>
+    <string name="braille_reader_find_dot_item_page">"第 %1$d 处，共 %2$d 处，第 %3$d 页"</string>
+    <string name="braille_reader_find_dot_after">"后面 %1$s"</string>
+    <string name="braille_reader_find_dot_page">"第 %1$d 页"</string>
+    <string name="braille_reader_find_dot_prev">"前面 %1$s"</string>
+    <string name="braille_reader_find_dot_hit">"命中 %1$s"</string>
+    <string name="braille_reader_find_dot_next">"后面 %1$s"</string>
+    <string name="braille_reader_find_dot_list_capped">"只列出前 %1$d 处"</string>
+    <string name="braille_reader_find_jumped">"已跳到这一处，命中在屏首：%1$s"</string>
     <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
     <string name="braille_reader_excerpt_menu">"摘录导出"</string>
     <string name="braille_reader_excerpt_menu_desc">"把书签处的原文导出成一个文件"</string>
@@ -189,6 +208,15 @@
     <string name="braille_reader_bm_clear_all">"清除全部"</string>
     <string name="braille_reader_bm_delete">"删除"</string>
     <string name="braille_reader_bm_deleted">"书签已删除"</string>
+    <string name="braille_reader_bm_actions_title">"书签操作"</string>
+    <string name="braille_reader_bm_action_edit">"编辑备注"</string>
+    <string name="braille_reader_bm_action_jump">"跳转"</string>
+    <string name="braille_reader_bm_action_delete">"删除"</string>
+    <string name="braille_reader_bm_note_title">"书签备注"</string>
+    <string name="braille_reader_bm_note_hint">"写一句备注，可留空"</string>
+    <string name="braille_reader_bm_note_saved">"备注已保存"</string>
+    <string name="braille_reader_bm_folder">"书签夹"</string>
+    <string name="braille_reader_bm_folder_desc">"查看这本书的全部书签，可改备注、跳转、删除"</string>
     <string name="braille_reader_goto_title">"跳到指定页"</string>
     <string name="braille_reader_goto_hint">"1 - %1$d"</string>
     <string name="braille_reader_page_only">"第 %1$d / %2$d 页"</string>

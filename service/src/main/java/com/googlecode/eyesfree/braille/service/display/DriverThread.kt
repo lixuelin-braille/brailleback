@@ -170,6 +170,11 @@ class DriverThread(
                     SystemClock.uptimeMillis(), lastSuccessAt,
                     pending > 0, consecutiveWriteFailures)) {
                 if (driverFailureNotified.compareAndSet(false, true)) {
+                    LogUtils.event("DriverThread",
+                        "link-dead pending=%d lastSuccessAgo=%dms failures=%d",
+                        pending,
+                        SystemClock.uptimeMillis() - lastSuccessAt,
+                        consecutiveWriteFailures)
                     LogUtils.e(this@DriverThread,
                         "link declared dead: %d request(s) waiting, " +
                             "last success %dms ago, %d consecutive failure(s); " +

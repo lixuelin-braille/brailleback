@@ -72,11 +72,17 @@ internal fun DisplayManager.panRight() {
 /** Resets the idle-clearing timer; call on any display activity. */
 internal fun DisplayManager.resetIdleTimer() {
     // 每次显示活动都重置：安静满 mIdleClearTimeoutMs 才清屏，之后按同一间隔继续清。
-    idleClearTimer.restart(mIdleClearTimeoutMs) { doSendEmptyCommand() }
+    idleClearTimer.restart(mIdleClearTimeoutMs) { doSendEmptyCommand("idle") }
 }
 
 /** Sends an all-blank dot pattern. Runs on the display handler thread. */
-internal fun DisplayManager.doSendEmptyCommand() {
+internal fun DisplayManager.doSendEmptyCommand(reason: String = "explicit") {
+    // 阅读器独占时，空闲清屏一律不动屏：那是服务自己的超时，跟正文无关。
+    if (reason == "idle" && isHostOwned()) {
+        com.googlecode.eyesfree.utils.LogUtils.event("DisplayManager",
+            "idle-clear skipped (host owned)")
+        return
+    }
     val currentDisplay = display ?: return
     if (!connected) {
         return
@@ -86,6 +92,9 @@ internal fun DisplayManager.doSendEmptyCommand() {
     if (cells <= 0) {
         return
     }
+    // 清屏是“整行灭一下”的直接来源，单独留痕：谁在什么时候清了几方。
+    com.googlecode.eyesfree.utils.LogUtils.event("DisplayManager",
+        "empty-write reason=%s cells=%d", reason, cells)
     currentDisplay.displayDots(ByteArray(cells), "", null)
 }
 

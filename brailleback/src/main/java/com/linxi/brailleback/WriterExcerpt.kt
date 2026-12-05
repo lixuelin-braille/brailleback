@@ -38,7 +38,7 @@ internal data class ExcerptTarget(
 /** 摘录入口：没有书签就明说一句，有书签才起 SAF 保存框。 */
 internal fun BrailleReaderActivity.startExcerptExport() {
     if (mExporting || isFinishing) return
-    val offsets = loadBookmarkOffsets().sorted()
+    val offsets = loadBookmarks().map { it.offset }.sorted()
     if (offsets.isEmpty()) {
         announce(getString(R.string.braille_reader_excerpt_empty))
         Toast.makeText(this, R.string.braille_reader_excerpt_empty,

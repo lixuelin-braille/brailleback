@@ -327,11 +327,11 @@ class DisplayManager(
     override fun onConnectionStateChanged(state: Int) {
         if (state == Display.STATE_CONNECTED) {
             runtimeState.update { it.copy(connected = true) }
-            sendEmptyCommand()
+            sendEmptyCommand("connect")
             displayHandler.retranslate()
             resetIdleTimer()
         } else {
-            sendEmptyCommand()
+            sendEmptyCommand("disconnect")
             runtimeState.update { it.copy(connected = false) }
             idleClearTimer.cancel()
         }
@@ -694,9 +694,9 @@ class DisplayManager(
     }
 
     /** Posts an empty (blank) command to clear the display. */
-    fun sendEmptyCommand() {
+    fun sendEmptyCommand(reason: String = "explicit") {
         displayHandler.post {
-            doSendEmptyCommand()
+            doSendEmptyCommand(reason)
         }
     }
 
@@ -709,7 +709,10 @@ class DisplayManager(
         if (!state.connected || state.frozen || hostOwned) {
             return false
         }
-        return messageFlash.show(text)
+        val shown = messageFlash.show(text)
+        // 只记长度不记正文：提示里可能带书名/文件名，没必要落到日志里。
+        LogUtils.event("DisplayManager", "show-message shown=%s len=%d", shown, text.length)
+        return shown
     }
 
     /**
@@ -717,12 +720,13 @@ class DisplayManager(
      * stays on the display and updates are suppressed until resumed.
      */
     fun setFrozen(frozen: Boolean, clear: Boolean = mPauseClear) {
+        LogUtils.event("DisplayManager", "set-frozen frozen=%s clear=%s", frozen, clear)
         displayHandler.post {
             runtimeState.update { it.copy(frozen = frozen) }
             if (frozen) {
                 if (clear) {
                     // Paused: clear the display.
-                    doSendEmptyCommand()
+                    doSendEmptyCommand("pause")
                 }
             } else {
                 refresh()
@@ -751,7 +755,14 @@ class DisplayManager(
      * 不清屏是必需的——调用方刚把点位画上去，这条清屏命令会把它擦掉。
      */
     fun holdForHostApp() {
-        hostOwned = true
+        if (!hostOwned) {
+            hostOwned = true
+            LogUtils.event("DisplayManager", "hold-host")
+        }
+        // 阅读器独占期间，服务的"空闲清屏"必须停：它只该清自己那份文字输出，
+        // 不该在用户摸读时把整行擦掉。以前定时器照跑，安静满 3 分钟就清一次屏，
+        // 阅读器要等下一次 500ms 刷新才画回来——摸到的就是"闪一下又回来"。
+        idleClearTimer.cancel()
         displayHandler.post {
             runtimeState.update { it.copy(frozen = true) }
         }
@@ -766,12 +777,18 @@ class DisplayManager(
      */
     fun releaseFromHostApp() {
         hostOwned = false
+        LogUtils.event("DisplayManager", "release-host")
         displayScope.launch {
             runtimeState.update { it.copy(frozen = false) }
             delay(HOST_RELEASE_REFRESH_DELAY_MILLIS)
             refresh()
+            // 交还后服务的空闲清屏重新计时，不能拿阅读器期间的空档去算。
+            resetIdleTimer()
         }
     }
+
+    /** 是否被应用内界面（阅读器等）独占：空闲清屏据此让路。 */
+    internal fun isHostOwned(): Boolean = hostOwned
 
     /**
      * 只吞输入、不动输出（按键试听页用）。
@@ -911,6 +928,8 @@ class DisplayManager(
         // 提示闪现期间刷新一律重画提示：触发提示的动作本身常会连带改一次屏，
         // 不压住的话提示一帧都留不下。正文指纹不转正，提示结束后照常补发。
         messageFlash.overlay()?.let { cells ->
+            LogUtils.event("DisplayManager", "message-flash cells=%d zero=%s",
+                cells.size, cells.all { it.toInt() == 0 })
             display?.displayDots(cells, "", null)
             return
         }
@@ -925,10 +944,16 @@ class DisplayManager(
         if (toDisplay.isEmpty() && stats.lastCells() > 0) {
             // 空数组会被编码成一整屏空白，点显器先清屏再画，看起来就是闪一下。
             // 焦点在两个节点之间切换时会短暂下发空内容，此时保持原屏更稳。
+            LogUtils.event("DisplayManager", "empty-frame suppressed cells=%d",
+                stats.lastCells())
             stats.onEmpty()
             return
         }
         stats.onRefreshOk(toDisplay.size, toDisplay.contentHashCode())
+        // 服务侧正文每次真写硬件都留一条：和阅读器帧、清屏帧按时间排在一起。
+        LogUtils.event("DisplayManager", "text-write cells=%d hash=%08X zero=%s",
+            toDisplay.size, toDisplay.contentHashCode(),
+            toDisplay.all { it.toInt() == 0 })
         display?.displayDots(toDisplay, displayedText, displayedBrailleToTextPositions)
         // 时刻与指纹一起转正：只有真的送达点显器，重复下发才允许被丢弃。
         refreshGate.onDelivered(SystemClock.uptimeMillis())

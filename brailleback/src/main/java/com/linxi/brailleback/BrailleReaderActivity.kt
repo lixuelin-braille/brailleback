@@ -34,6 +34,7 @@ import com.googlecode.eyesfree.braille.display.BrailleInputEvent
 import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
+import com.googlecode.eyesfree.utils.LogUtils
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.compose.BrailleReaderScreen
 import com.linxi.brailleback.compose.ReaderActionBundle
@@ -68,6 +69,7 @@ import java.nio.charset.StandardCharsets
 import kotlin.math.min
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChangeListener {
@@ -93,7 +95,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      */
     internal val displayKeyListener = object : Display.OnInputEventListener {
         override fun onInputEvent(inputEvent: BrailleInputEvent) {
-            runOnUiThread { onDisplayKey(inputEvent.command) }
+            // 定位键要带 argument（第几方），不能只传 command。
+            runOnUiThread { onDisplayKey(inputEvent.command, inputEvent.argument) }
         }
     }
 
@@ -101,11 +104,40 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var mStream: CharSequence = ""
     /** 当前阅读位置（字符偏移）。 */
     internal var mOffset = 0
+
+    /**
+     * 定位光标：只在阅读器里生效，别处仍按作者原样。
+     * [mCursorCell] 是光标在本屏第几方（0 基），[mCursorBlinkOn] 控制 7、8 点这半拍亮不亮。
+     */
+    internal var mCursorEnabled = false
+    internal var mCursorCell = 0
+    internal var mCursorBlinkOn = true
+    /** 去抖用：上一次定位键的时间。 */
+    internal var mCursorLastRouteAt = 0L
+    /** 查找跳转后临时钉住的光标：不受「显示光标点」开关影响。 */
+    internal var mCursorPinned = false
+    /**
+     * 查找结果列表刚弹出来的时刻。确认查找的那一下回车常会连发/重发，
+     * 落到新弹窗上就等于「什么都没干自己跳了」，所以开头这一小段不认跳转。
+     */
+    internal var mFindHitsOpenedAt = 0L
+    /**
+     * 查找结果列表浏览时，点显器临时铺在这个流偏移上（不动正文 [mOffset]）。
+     * -1 表示照常铺正文。
+     */
+    internal var mFindPreviewAt = -1
+    /** 光标闪烁的协程：跟着 Activity 生命周期走，销毁/暂停自动停，不留裸 Handler。 */
+    internal var cursorBlinkJob: Job? = null
     internal var mConnected = false
     internal var mFileUri: Uri? = null
 
     /** 上一次已推送到点显器的页号（unit）；同页重复重铺不重复推屏。 */
     internal var lastPushedUnit = -1
+
+    /** 上一次真正写到点显器的内容指纹：同一屏不重复重画，避免闪跳。 */
+    internal var lastSentOffset = -1
+    internal var lastSentCells: String? = null
+    internal var lastSentCursor = -1
 
     /** Compose 界面状态与弹窗。 */
     internal var uiState by mutableStateOf(ReaderUiState())
@@ -411,6 +443,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     next = getString(R.string.braille_reader_next),
                     toc = getString(R.string.braille_reader_toc),
                     bookmark = getString(R.string.braille_reader_bookmark),
+                    find = getString(R.string.braille_reader_find_menu),
                     goto = getString(R.string.braille_reader_goto),
                     export = getString(R.string.braille_reader_export),
                     translate = getString(R.string.braille_reader_translate_menu),
@@ -464,6 +497,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onResume() {
         super.onResume()
+        BrailleBackService.setReaderForeground(true)
+        // 光标只在阅读页里闪：开关沿用作者原有的「光标点」偏好，别处不受影响。
+        mCursorEnabled = SettingsStore.get(this)
+            .getBoolean(getString(R.string.pref_cursor_dots_key), false)
+        startCursorBlink()
         val display = DisplayClient(this)
         mDisplay = display
         display.setOnConnectionStateChangeListener(this)
@@ -482,6 +520,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onPause() {
         super.onPause()
+        BrailleBackService.setReaderForeground(false)
+        // 先停闪再清屏，否则那半拍 7、8 点会把刚擦干净的空屏又点亮。
+        stopCursorBlink()
         flushProgress()
         // 退出正文先擦屏：设备上留着上一页点位，回到书架或别的应用后摸到的
         // 还是半页盲文，会以为书没关干净。清成空方后再交还点显器。
@@ -495,6 +536,10 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onDestroy() {
         super.onDestroy()
+        stopCursorBlink()
+        // 兜底：万一没走 onPause（异常销毁），也要把"阅读器在前台"的标记清掉，
+        // 否则服务会一直以为阅读器还占着屏，别的应用就摸不到字了。
+        BrailleBackService.setReaderForeground(false)
         progressSaveJob?.cancel()
         progressSaveJob = null
         mTranslatorManager.removeOnTablesChangedListener(mTranslationReadyListener)
@@ -507,8 +552,14 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         mConnected = state == Display.STATE_CONNECTED
         Log.d(LOG_TAG, "display state=$state connected=$mConnected " +
             "cells=${mDisplay?.displayProperties?.numTextCells ?: -1}")
+        LogUtils.event(LOG_TAG, "reader-state state=%d cells=%d",
+            state, mDisplay?.displayProperties?.numTextCells ?: -1)
         if (mConnected) {
             lastPushedUnit = -1
+            // 重连后屏上是什么不知道，下一次必须实打实推一遍。
+            lastSentCells = null
+            lastSentOffset = -1
+            lastSentCursor = -1
             // 完全采用系统/驱动上报的方数（numTextCells），不做推测。
             // 仅对明显异常的值兜底：0 表示尚未就绪，过大则是驱动误报，
             // 若照单全收会让「一屏」变成整本书、步进失控。
@@ -587,19 +638,15 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             labels.add(getString(R.string.braille_reader_translate_menu))
             descriptions.add(getString(R.string.braille_reader_more_translate_desc))
             actions.add(MoreAction.TRANSLATE)
-            // 查找紧跟在翻译之后：读屏按顺序滑下来，先听到「查找」，再去调字号。
-            // 盲文文件没有原文，汉字无从搜起，所以和翻译同一口径——不列，而不是置灰。
-            if (mStream.isNotEmpty()) {
-                labels.add(getString(R.string.braille_reader_find_menu))
-                descriptions.add(getString(R.string.braille_reader_find_menu_desc))
-                actions.add(MoreAction.FIND)
-            }
-            // 摘录导出的也是原文，与翻译、查找同一口径：盲文文件压根没有原文，不列。
+            // 摘录导出的也是原文，与翻译同一口径：盲文文件压根没有原文，不列。
             // 书签为空时不藏这一项，点了一句「还没有书签」比菜单里找不到更好懂。
             labels.add(getString(R.string.braille_reader_excerpt_menu))
             descriptions.add(getString(R.string.braille_reader_excerpt_menu_desc))
             actions.add(MoreAction.EXCERPT)
         }
+        labels.add(getString(R.string.braille_reader_bm_folder))
+        descriptions.add(getString(R.string.braille_reader_bm_folder_desc))
+        actions.add(MoreAction.BOOKMARKS)
         labels.add(getString(R.string.braille_reader_font_size))
         descriptions.add(getString(R.string.braille_reader_more_font_desc, uiState.fontSizeSp))
         actions.add(MoreAction.FONT)
@@ -620,6 +667,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             MoreAction.TRANSLATE -> showTranslateMenu()
             MoreAction.FIND -> showFindInput()
             MoreAction.EXCERPT -> startExcerptExport()
+            MoreAction.BOOKMARKS -> showBookmarks()
             MoreAction.FONT -> showFontSizeDialog()
             MoreAction.EXPORT -> showExportMenu()
         }
@@ -985,7 +1033,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     private fun readerActionBundle(): ReaderActionBundle = ReaderActionBundle(
         menu = ReaderMenuActions(
             onToc = ::showToc,
-            onBookmark = ::showBookmarks,
+            onBookmark = ::addBookmarkHere,
+            onFind = ::showFindInput,
             onMore = ::showMoreMenu,
         ),
         toc = ReaderTocActions(
@@ -999,6 +1048,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 onPick = ::onBookmarkPicked,
                 onDelete = ::onBookmarkDeleteRequested,
                 onClear = ::onBookmarkClearRequested,
+                onActionPick = ::onBookmarkActionPicked,
+                onNoteConfirm = ::onBookmarkNoteConfirmed,
             ),
             onDeletePick = ::onDeletePicked,
             onGotoConfirm = ::onGotoConfirmed,
@@ -1011,6 +1062,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             onFindConfirm = ::onFindConfirmed,
             onFindPick = ::onFindHitPicked,
             onFindStep = ::onFindStep,
+            onFindGo = ::onFindGoPicked,
+            onFindFocus = ::onFindFocusChanged,
+            onFindTextChange = ::onFindTextChanged,
             onFontSizePick = ::onFontSizePicked,
             onTranslatePick = ::onTranslatePick,
             onMorePick = ::onMorePick,

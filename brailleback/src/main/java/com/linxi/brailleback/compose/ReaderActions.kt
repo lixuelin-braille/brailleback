@@ -38,10 +38,11 @@ internal class ReaderScrollActions(
     val onTextMetrics: (Int, Int) -> Unit = { _, _ -> },
 )
 
-/** 正文上方那排按钮：目录 / 书签 / 更多。 */
+/** 正文上方那排按钮：目录 / 书签 / 查找 / 更多。 */
 internal class ReaderMenuActions(
     val onToc: () -> Unit = {},
     val onBookmark: () -> Unit = {},
+    val onFind: () -> Unit = {},
     val onMore: () -> Unit = {},
 )
 
@@ -53,11 +54,15 @@ internal class ReaderTocActions(
     val onTocJumpCancel: () -> Unit = {},
 )
 
-/** 书签列表与清空：选一条、删一条、删全部。 */
+/** 书签列表与清空：选一条、删一条、删全部；选中后再问改备注/跳转/删除。 */
 internal class ReaderBookmarkActions(
     val onPick: (Int) -> Unit = {},
     val onDelete: () -> Unit = {},
     val onClear: () -> Unit = {},
+    /** 三选一菜单：0 改备注、1 跳过去、2 删掉。 */
+    val onActionPick: (Int) -> Unit = {},
+    /** 备注输入框确认：偏移 + 备注文本。 */
+    val onNoteConfirm: (Int, String) -> Unit = { _, _ -> },
 )
 
 /** 其余弹窗（删除确认、跳页、导出、字号、翻译、更多、体检清单）。 */
@@ -76,6 +81,12 @@ internal class ReaderFindActions(
     val onFindConfirm: (String) -> Unit = {},
     val onFindPick: (Int) -> Unit = {},
     val onFindStep: (Int) -> Unit = {},
+    /** 结果列表里「双击/确定进正文」：当前选中那一处。 */
+    val onFindGo: () -> Unit = {},
+    /** 点显器在结果列表里上下移动，焦点第几处。 */
+    val onFindFocus: (Int) -> Unit = {},
+    /** 查找输入框文字变化（含点显器键盘敲进来的点位）。 */
+    val onFindTextChange: (String) -> Unit = {},
     val onFontSizePick: (Int) -> Unit = {},
     val onTranslatePick: (Int) -> Unit = {},
     val onMorePick: (Int) -> Unit = {},

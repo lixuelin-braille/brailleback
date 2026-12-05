@@ -12,22 +12,84 @@
 
 package com.linxi.brailleback
 
+import com.googlecode.eyesfree.braille.display.BrailleInputEvent
 import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.reader.ReaderChapters
 import com.linxi.brailleback.search.FindHit
 import com.linxi.brailleback.search.FindHits
+import android.os.SystemClock
 
-/** 「更多」→「查找」：只在明眼文字书上有意义，盲文文件连入口都不出现。 */
+/** 「更多」→「查找」：明眼文字书按汉字找，盲文文件按点位串找。 */
 internal fun BrailleReaderActivity.showFindInput() {
     if (mStream.isEmpty()) {
         toastNoContent()
         return
     }
-    if (mSourceKind != ReaderSourceKind.TEXT) return
-    readerDialog = ReaderDialog.FindInput(
-        getString(R.string.braille_reader_find_title),
-        getString(R.string.braille_reader_find_hint),
-    )
+    readerDialog = if (mSourceKind == ReaderSourceKind.TEXT) {
+        ReaderDialog.FindInput(
+            getString(R.string.braille_reader_find_title),
+            getString(R.string.braille_reader_find_hint),
+        )
+    } else {
+        ReaderDialog.FindInput(
+            getString(R.string.braille_reader_find_dot_title),
+            getString(R.string.braille_reader_find_dot_hint),
+            dots = true,
+        )
+    }
+}
+
+/** 查找框里的文字：手机软键盘和点显器键盘都往这一份状态里写。 */
+internal fun BrailleReaderActivity.onFindTextChanged(text: String) {
+    val dialog = readerDialog as? ReaderDialog.FindInput ?: return
+    if (dialog.text == text) return
+    readerDialog = dialog.copy(text = text)
+}
+
+/**
+ * 查找框打开时，点显器自带键盘敲进来的点位直接拼进输入框：
+ * 一格一串数字（1～6），格与格之间自动补点号；回车确认，删除键退一格。
+ * 没有这种键盘的用户照旧用手机软键盘，两条路共用同一个输入框。
+ *
+ * @return true 表示这个按键已被查找框吃掉，不再往下当翻页/跳转处理。
+ */
+internal fun BrailleReaderActivity.handleFindDisplayKey(command: Int, argument: Int): Boolean {
+    val dialog = readerDialog as? ReaderDialog.FindInput ?: return false
+    when (command) {
+        BrailleInputEvent.CMD_BRAILLE_KEY -> {
+            readerDialog = dialog.copy(text = appendDotCell(dialog.text, argument))
+            return true
+        }
+        BrailleInputEvent.CMD_KEY_DEL, BrailleInputEvent.CMD_KEY_FORWARD_DEL -> {
+            readerDialog = dialog.copy(text = dropLastDotCell(dialog.text))
+            return true
+        }
+        BrailleInputEvent.CMD_KEY_ENTER -> {
+            onFindConfirmed(dialog.text)
+            return true
+        }
+    }
+    return false
+}
+
+/** 一格的点位掩码 → "134" 这样的点位串；空方（掩码 0）给一个空格。 */
+private fun appendDotCell(text: String, mask: Int): String {
+    if (mask == 0) return if (text.isEmpty()) " " else "$text "
+    val cell = buildString {
+        for (dot in 1..6) {
+            if (mask and (1 shl (dot - 1)) != 0) append(dot)
+        }
+    }
+    return if (text.isEmpty()) cell else "$text.$cell"
+}
+
+/** 退一格：小数点或空格都当分隔符，退完把末尾多余的分隔去掉。 */
+private fun dropLastDotCell(text: String): String {
+    var end = text.length
+    while (end > 0 && text[end - 1] == ' ') end--
+    var i = end
+    while (i > 0 && text[i - 1] != '.' && text[i - 1] != ' ') i--
+    return text.substring(0, i).trimEnd('.', ' ')
 }
 
 /**
@@ -38,6 +100,11 @@ internal fun BrailleReaderActivity.onFindConfirmed(query: String) {
     val q = query.trim()
     if (q.isEmpty()) {
         announce(getString(R.string.braille_reader_find_empty))
+        return
+    }
+    val dialog = readerDialog as? ReaderDialog.FindInput
+    if (dialog?.dots == true || mSourceKind != ReaderSourceKind.TEXT) {
+        confirmDotFind(q)
         return
     }
     val result = FindHits.find(mSourceText, q)
@@ -57,21 +124,239 @@ internal fun BrailleReaderActivity.onFindConfirmed(query: String) {
         offsets = offsets,
         current = 0,
     )
+    mFindHitsOpenedAt = SystemClock.uptimeMillis()
     // 一句话同时给出「找到几处」和第一处的位置/上下文，避免连着播报两句互相打断。
     var spoken = getString(R.string.braille_reader_find_found_detail, result.hits.size, labels[0])
     if (result.truncated) {
         spoken += "，" + getString(R.string.braille_reader_find_truncated, FindHits.MAX_HITS)
     }
-    goToFindHit(0, offsets, labels, spoken)
+    // 只把结果列出来，不自动跳：正文动不动，要等用户在列表里按「确定」。
+    announce(spoken)
+}
+
+/**
+ * 盲文流里按点位串找：解析 → **从头到尾扫整本书** → 列出每处并跳到第一处。
+ * 点位串不合法（出现 0、7、8 或字母）时不关输入框，改一改还能再来。
+ */
+private fun BrailleReaderActivity.confirmDotFind(query: String) {
+    val pattern = BrailleFileDecoder.parseDotQuery(query)
+    if (pattern == null) {
+        announce(getString(R.string.braille_reader_find_dot_bad))
+        return
+    }
+    // 大文件扫一遍要点时间，先报一声，别让人以为没反应。
+    announce(getString(R.string.braille_reader_find_dot_scanning))
+    val hits = BrailleFileDecoder.findDotPattern(mStream, pattern)
+    if (hits.isEmpty()) {
+        announce(getString(R.string.braille_reader_find_not_found))
+        return
+    }
+    // 命中太多时只列前 DOT_LIST_MAX 条，但播报里给的是全书总数。
+    val shown = hits.take(ReaderFindLimits.DOT_LIST_MAX)
+    val offsets = shown.map { it.coerceIn(0, maxOffset()) }
+    // 列表报「第几处、共几处、第几页」。
+    // 只有汉字原文的书，才在后面再念一小段原文；盲文书不念——
+    // 反译出来的字读屏念得又慢又不准，盲文那一段直接到点显器上摸。
+    val withContext = mSourceKind == ReaderSourceKind.TEXT
+    val sourceTable = (mCellSpans as? CellPositionSource)
+        ?.takeIf { it.sourceText == mSourceText }
+    val cells = if (withContext) {
+        cellIndicesForOffsets(mStream, offsets)
+    } else {
+        IntArray(offsets.size) { -1 }
+    }
+    val labels = shown.mapIndexed { index, offset ->
+        val head = getString(
+            R.string.braille_reader_find_dot_item_page,
+            index + 1, hits.size, pageOfOffset(offset) + 1)
+        val tail = if (withContext && index < ReaderFindLimits.CONTEXT_ITEMS) {
+            hitContextAfter(sourceTable, cells[index], offset)
+        } else {
+            ""
+        }
+        if (tail.isEmpty()) head else "$head，$tail"
+    }
+    readerDialog = ReaderDialog.FindHits(
+        title = getString(R.string.braille_reader_find_dot_results_title, hits.size),
+        labels = labels,
+        offsets = offsets,
+        current = 0,
+    )
+    mFindHitsOpenedAt = SystemClock.uptimeMillis()
+    // 列表一出来，点显器就铺第一条命中处的点位：不用先跳进正文，
+    // 上下移焦点时摸到的就是那一处后面的一小段盲文。
+    previewFindHit(offsets[0])
+    var spoken = getString(R.string.braille_reader_find_dot_results_title, hits.size)
+    if (hits.size > shown.size) {
+        spoken += "，" + getString(R.string.braille_reader_find_dot_list_capped, shown.size)
+    }
+    // 只列结果，不自动跳：让用户先听清楚、自己选中，再按「确定」进正文。
+    announce(spoken + "，" + labels[0])
+}
+
+/** 点位查找列表的上限：只影响列出来的条数，不影响全书命中总数。 */
+internal object ReaderFindLimits {
+    const val DOT_LIST_MAX = 300
+    /** 前多少条给「后面一小段」；再往后只报页号，省得算半天。 */
+    const val CONTEXT_ITEMS = 80
+}
+
+/** 后面这一小段最多几个字。 */
+private const val CONTEXT_CHARS = 18
+
+/** 反译取多少格。太少定不准词，太多又拖慢。 */
+private const val CONTEXT_CELLS = 10
+
+/** 每个命中在流里是第几格（换行不算格）；顺着流走一遍，不逐条重扫。 */
+private fun cellIndicesForOffsets(stream: CharSequence, offsets: List<Int>): IntArray {
+    val out = IntArray(offsets.size) { -1 }
+    var h = 0
+    var cell = 0
+    for (i in 0 until stream.length) {
+        if (h < offsets.size && i == offsets[h]) {
+            out[h] = cell
+            h++
+            if (h >= offsets.size) break
+        }
+        val c = stream[i]
+        if (c != '\n' && c != '\r') cell++
+    }
+    return out
+}
+
+/**
+ * 命中位置后面的一小段，用来自查「是不是这一处」。
+ *
+ * 翻译过的书有逐格源表，直接取原文那一段，最准；盲文文件没有原文，
+ * 才拿阅读器当前的翻译表把这十格反译回来。反译不出字就只报页号。
+ */
+private fun BrailleReaderActivity.hitContextAfter(
+    table: CellPositionSource?,
+    cell: Int,
+    offset: Int,
+): String {
+    if (table != null && cell in 0 until table.size) {
+        val src = table.charPosAt(cell)
+        if (src in mSourceText.indices) {
+            val text = snippetFrom(mSourceText, src + 1)
+            if (text.isNotEmpty()) {
+                return getString(R.string.braille_reader_find_dot_after, text)
+            }
+        }
+    }
+    val cells = StringBuilder(CONTEXT_CELLS)
+    var i = offset
+    while (i < mStream.length && cells.length < CONTEXT_CELLS) {
+        val c = mStream[i]
+        i++
+        if (c == '\n' || c == '\r') continue
+        cells.append(c)
+    }
+    if (cells.isEmpty()) return ""
+    val bytes = ByteArray(cells.length) { BrailleFileDecoder.toDots(cells[it]).toByte() }
+    val raw = try {
+        mTranslatorManager.getTranslator()?.backTranslate(bytes)
+    } catch (e: RuntimeException) {
+        null
+    } ?: return ""
+    val clean = raw.filter { it == ' ' || !it.isISOControl() }.trim()
+    if (clean.isEmpty()) return ""
+    return getString(R.string.braille_reader_find_dot_after, clean.take(CONTEXT_CHARS))
+}
+
+/** 从 [start] 起取一小段，遇换行就停，去掉开头的标点空白。 */
+private fun snippetFrom(text: String, start: Int): String {
+    if (start !in text.indices) return ""
+    val sb = StringBuilder(CONTEXT_CHARS)
+    var i = start
+    while (i < text.length && sb.length < CONTEXT_CHARS) {
+        val c = text[i]
+        if (c == '\n' || c == '\r') break
+        sb.append(c)
+        i++
+    }
+    return sb.toString().trim().trimStart('，', '、', '。', '；', '：', '！', '？', ' ')
+}
+
+/** 一格的掩码 → 点位串（"134"）；空方写成「空」，用耳朵听也知道是个空方。 */
+private fun dotsOfCell(dots: Int): String {
+    if (dots == 0) return "空"
+    val sb = StringBuilder()
+    for (dot in 1..8) {
+        if (dots and (1 shl (dot - 1)) != 0) sb.append(dot)
+    }
+    return sb.toString()
+}
+
+/** 某个流偏移落在第几页（从 0 起）；页表还没建好时给 0。 */
+private fun BrailleReaderActivity.pageOfOffset(offset: Int): Int {
+    if (mPageOffsets.isEmpty()) return 0
+    val found = mPageOffsets.binarySearch(offset)
+    val index = if (found >= 0) found else -found - 2
+    return index.coerceIn(0, mPageOffsets.lastIndex)
 }
 
 /** 点列表里的某一处：原地跳过去，列表保持打开，方便接着挑。 */
+/**
+ * 点结果列表里的某一处：选中它并直接跳过去。
+ * 读屏的「双击」就是这一下，和按「确定」效果一样；
+ * 上下左右只是在条目间移焦点，不会触发这里。
+ */
 internal fun BrailleReaderActivity.onFindHitPicked(which: Int) {
     val dialog = readerDialog as? ReaderDialog.FindHits ?: return
     if (which !in dialog.offsets.indices) return
+    if (!findHitsSettled()) return
     readerDialog = dialog.copy(current = which)
     goToFindHit(which, dialog.offsets, dialog.labels,
         dialog.labels.getOrElse(which) { "" })
+}
+
+/** 焦点移到哪一条就把它记成「当前选中」，正文不动；按确定时才跳这一条。 */
+internal fun BrailleReaderActivity.onFindFocusChanged(which: Int) {
+    val dialog = readerDialog as? ReaderDialog.FindHits ?: return
+    if (which !in dialog.offsets.indices || which == dialog.current) return
+    readerDialog = dialog.copy(current = which)
+    // 只看不跳：点显器改铺这一条命中处的点位，让人先摸一段再决定要不要进去。
+    previewFindHit(dialog.offsets[which])
+}
+
+/**
+ * 把点显器临时铺在某个命中处（不动正文 [mOffset]）。
+ *
+ * 列表浏览时用：摸到的是命中那几方后面的连续盲文，和跳进正文后看到的是同一段。
+ */
+internal fun BrailleReaderActivity.previewFindHit(offset: Int) {
+    if (offset < 0) return
+    mFindPreviewAt = offset.coerceIn(0, maxOffset())
+    mCursorCell = 0
+    if (mConnected) sendToDisplay()
+}
+
+/** 关掉当前弹窗；若刚才在预览命中，点显器退回正文那一屏。 */
+internal fun BrailleReaderActivity.closeReaderDialog() {
+    val wasPreview = mFindPreviewAt >= 0
+    readerDialog = null
+    if (wasPreview) {
+        mFindPreviewAt = -1
+        if (mConnected) sendToDisplay()
+    }
+}
+
+/** 结果列表刚出来的这一下不认跳转：确认查找的那声回车常会跟着重发一次。 */
+private fun BrailleReaderActivity.findHitsSettled(): Boolean =
+    SystemClock.uptimeMillis() - mFindHitsOpenedAt >= FIND_SETTLE_MILLIS
+
+/** 结果列表弹出后多久之内不接受跳转（毫秒）。 */
+private const val FIND_SETTLE_MILLIS = 600L
+
+/** 结果列表里按「确定」：这时才把正文位置和光标一起落到选中的那一处。 */
+internal fun BrailleReaderActivity.onFindGoPicked() {
+    val dialog = readerDialog as? ReaderDialog.FindHits ?: return
+    if (dialog.offsets.isEmpty()) return
+    if (!findHitsSettled()) return
+    val index = dialog.current.coerceIn(0, dialog.offsets.lastIndex)
+    goToFindHit(index, dialog.offsets, dialog.labels,
+        dialog.labels.getOrElse(index) { "" })
 }
 
 /**
@@ -90,8 +375,8 @@ internal fun BrailleReaderActivity.onFindStep(delta: Int) {
         return
     }
     readerDialog = dialog.copy(current = next)
-    goToFindHit(next, dialog.offsets, dialog.labels,
-        dialog.labels.getOrElse(next) { "" })
+    previewFindHit(dialog.offsets[next])
+    announce(dialog.labels.getOrElse(next) { "" })
 }
 
 /**
@@ -119,8 +404,15 @@ private fun BrailleReaderActivity.goToFindHit(
         return
     }
     mOffset = offset.coerceIn(0, maxOffset())
+    // 进去就把结果列表收掉：留着它，点显器的翻行键会先被弹窗挡掉，
+    // 正文按了没反应，看着就像卡住、抖动。
+    mFindPreviewAt = -1
+    readerDialog = null
     showPage(viewportAtOffset = true)
-    announce(spoken.ifEmpty { labels.getOrNull(index).orEmpty() })
+    // 命中那一方直接点亮 7、8 点：用户不用猜关键词在当前光标前面还是后面。
+    pinCursorToHit()
+    val base = spoken.ifEmpty { labels.getOrNull(index).orEmpty() }
+    announce(getString(R.string.braille_reader_find_jumped, base))
 }
 
 /**

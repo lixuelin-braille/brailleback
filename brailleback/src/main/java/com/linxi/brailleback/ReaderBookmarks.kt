@@ -13,27 +13,83 @@ import android.util.Log
 import android.widget.Toast
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.compose.ReaderDialog
+import org.json.JSONArray
+import org.json.JSONObject
 
-    /** 书签：尚无书签时直接把当前页加为书签，否则弹出列表供跳转/删除。 */
+/** 一条书签：字符偏移 + 一句备注（可以为空，空备注显示原文预览）。 */
+internal data class ReaderBookmark(val offset: Int, val note: String)
+
+    /** 底部「书签」只做一件事：在当前页记一条；管理书签走「更多 → 书签夹」。 */
+internal fun BrailleReaderActivity.addBookmarkHere() {
+        if (mStream.isEmpty()) {
+            toastNoContent()
+            return
+        }
+        openBookmarkNote(mOffset, "")
+    }
+
+    /** 书签夹：列出全部书签供操作（点进来时还没有书签，就直接给当前页新建一条）。 */
 internal fun BrailleReaderActivity.showBookmarks() {
         if (mStream.isEmpty()) {
             toastNoContent()
             return
         }
-        val offsets = loadBookmarkOffsets()
-        if (offsets.isEmpty()) {
-            addBookmark()
+        val list = loadBookmarks()
+        if (list.isEmpty()) {
+            openBookmarkNote(mOffset, "")
             return
         }
-        val labels = offsets.map { offsetLabel(it) }
         readerDialog = ReaderDialog.Bookmarks(
-            getString(R.string.braille_reader_bookmarks_title), labels, offsets)
+            getString(R.string.braille_reader_bookmarks_title),
+            list.map { bookmarkLabel(it) },
+            list.map { it.offset },
+            list.map { it.note })
     }
 
+    /** 点一条书签先不跳，先问要干什么：改备注、跳过去、还是删掉。 */
 internal fun BrailleReaderActivity.onBookmarkPicked(which: Int) {
         val dialog = readerDialog as? ReaderDialog.Bookmarks ?: return
+        val offset = dialog.offsets.getOrNull(which) ?: return
+        val note = dialog.notes.getOrNull(which).orEmpty()
+        readerDialog = ReaderDialog.BookmarkActions(
+            getString(R.string.braille_reader_bm_actions_title),
+            listOf(
+                getString(R.string.braille_reader_bm_action_edit),
+                getString(R.string.braille_reader_bm_action_jump),
+                getString(R.string.braille_reader_bm_action_delete)),
+            offset, note)
+    }
+
+internal fun BrailleReaderActivity.onBookmarkActionPicked(which: Int) {
+        val dialog = readerDialog as? ReaderDialog.BookmarkActions ?: return
+        when (which) {
+            0 -> openBookmarkNote(dialog.offset, dialog.note)
+            1 -> {
+                readerDialog = null
+                jumpToOffset(dialog.offset)
+            }
+            2 -> {
+                removeBookmark(dialog.offset)
+                readerDialog = null
+                Toast.makeText(this, R.string.braille_reader_bm_deleted,
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** 打开备注输入框：新增时 [initial] 为空，编辑时带原备注。 */
+internal fun BrailleReaderActivity.openBookmarkNote(offset: Int, initial: String) {
+        readerDialog = ReaderDialog.BookmarkNote(
+            getString(R.string.braille_reader_bm_note_title),
+            getString(R.string.braille_reader_bm_note_hint),
+            offset, initial)
+    }
+
+internal fun BrailleReaderActivity.onBookmarkNoteConfirmed(offset: Int, note: String) {
         readerDialog = null
-        if (which in dialog.offsets.indices) jumpToOffset(dialog.offsets[which])
+        saveBookmarkAt(offset, note.trim())
+        Toast.makeText(this, R.string.braille_reader_bm_note_saved,
+            Toast.LENGTH_SHORT).show()
     }
 
 internal fun BrailleReaderActivity.onBookmarkDeleteRequested() {
@@ -55,25 +111,30 @@ internal fun BrailleReaderActivity.showDeleteBookmark(offsets: List<Int>) {
 
 internal fun BrailleReaderActivity.onDeletePicked(which: Int) {
         val dialog = readerDialog as? ReaderDialog.DeleteBookmark ?: return
-        val remaining = dialog.offsets.toMutableList().also { it.removeAt(which) }
-        saveBookmarkOffsets(remaining)
+        val offset = dialog.offsets.getOrNull(which) ?: return
+        removeBookmark(offset)
         readerDialog = null
         Toast.makeText(this, R.string.braille_reader_bm_deleted,
             Toast.LENGTH_SHORT).show()
     }
 
-internal fun BrailleReaderActivity.addBookmark() {
-        val offsets = loadBookmarkOffsets()
-        if (offsets.contains(mOffset)) {
-            Toast.makeText(this, getString(R.string.braille_reader_bm_exists,
-                currentUnit() + 1), Toast.LENGTH_SHORT).show()
-            return
+    /** 存一条书签：同一偏移只留一条，相当于改备注。 */
+internal fun BrailleReaderActivity.saveBookmarkAt(offset: Int, note: String) {
+        val list = loadBookmarks()
+        val existing = list.indexOfFirst { it.offset == offset }
+        if (existing >= 0) {
+            list[existing] = ReaderBookmark(offset, note)
+        } else {
+            list.add(ReaderBookmark(offset, note))
         }
-        offsets.add(mOffset)
-        offsets.sort()
-        saveBookmarkOffsets(offsets)
-        Toast.makeText(this, getString(R.string.braille_reader_bm_added,
-            currentUnit() + 1), Toast.LENGTH_SHORT).show()
+        list.sortBy { it.offset }
+        saveBookmarks(list)
+    }
+
+internal fun BrailleReaderActivity.removeBookmark(offset: Int) {
+        val list = loadBookmarks()
+        list.removeAll { it.offset == offset }
+        saveBookmarks(list)
     }
 
     /** 跳到书签位置：落到该位置所在那一串盲文的词首，不劈字。 */
@@ -87,6 +148,11 @@ internal fun BrailleReaderActivity.jumpToOffset(offset: Int) {
 internal fun BrailleReaderActivity.offsetLabel(offset: Int): String =
         getString(R.string.braille_reader_bm_item,
             unitForOffset(offset) + 1, previewAt(offset))
+
+    /** 书签优先显示备注；没写备注就退回原文预览，至少摸得出是哪一段。 */
+internal fun BrailleReaderActivity.bookmarkLabel(b: ReaderBookmark): String =
+        getString(R.string.braille_reader_bm_item, unitForOffset(b.offset) + 1,
+            b.note.ifBlank { previewAt(b.offset) })
 
     /** 取某偏移处的一行预览（去掉首尾空白方，按词边界截断，不劈字）。 */
 internal fun BrailleReaderActivity.previewAt(offset: Int): String {
@@ -201,14 +267,35 @@ internal fun BrailleReaderActivity.toastNoContent() {
      */
 internal fun BrailleReaderActivity.bookmarkKey(): String = BrailleReaderActivity.KEY_BM_PREFIX + (mFileUri?.toString() ?: "")
 
-internal fun BrailleReaderActivity.loadBookmarkOffsets(): MutableList<Int> {
-        val raw = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet(bookmarkKey(), null) ?: return ArrayList()
-        return raw.mapNotNull { it.toIntOrNull() }.toMutableList().also { it.sort() }
+    /**
+     * 读书签。新格式是一条 JSON 数组（每项 {"o":偏移,"n":"备注"}）；
+     * 老版本存的是 StringSet<Int>，读到就当作“无备注”迁移过来，不能当作没书签。
+     */
+internal fun BrailleReaderActivity.loadBookmarks(): MutableList<ReaderBookmark> {
+        val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val out = ArrayList<ReaderBookmark>()
+        when (val raw = prefs.all[bookmarkKey()]) {
+            is String -> runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    out.add(ReaderBookmark(o.optInt("o", 0), o.optString("n", "")))
+                }
+            }
+            is Set<*> -> raw.forEach { v ->
+                (v as? String)?.toIntOrNull()?.let { out.add(ReaderBookmark(it, "")) }
+            }
+        }
+        out.sortBy { it.offset }
+        return out
     }
 
-internal fun BrailleReaderActivity.saveBookmarkOffsets(offsets: List<Int>) {
+internal fun BrailleReaderActivity.saveBookmarks(list: List<ReaderBookmark>) {
+        val arr = JSONArray()
+        list.forEach { b ->
+            arr.put(JSONObject().put("o", b.offset).put("n", b.note))
+        }
         getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putStringSet(bookmarkKey(), offsets.map { it.toString() }.toSet())
+            .putString(bookmarkKey(), arr.toString())
             .apply()
     }

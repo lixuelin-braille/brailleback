@@ -15,6 +15,8 @@ import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.reader.ReaderChapterNumbers
 import com.linxi.brailleback.reader.ReaderChapters
 import kotlin.math.min
+import org.json.JSONArray
+import org.json.JSONObject
 
     /**
      * 目录：优先按书自己的章节标题（「第X章」「序言」「尾声」…）列，识别不到才按页分组。

@@ -615,7 +615,16 @@ class BrailleBackService : AccessibilityService(),
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg != null && pkg != packageName) {
-                displayManager?.onForeignAppWindow()
+                if (isReaderForeground()) {
+                    // 阅读器还在前台：这多半是输入法 / 系统浮层，不是真的切走了应用。
+                    // 交还点显器会让服务和阅读器同时往屏上写，抖动就是这么来的。
+                    LogUtils.event("BrailleBackService",
+                        "foreign-window ignored pkg=%s", pkg)
+                } else {
+                    LogUtils.event("BrailleBackService",
+                        "foreign-window release pkg=%s", pkg)
+                    displayManager?.onForeignAppWindow()
+                }
             }
         }
         modeSwitcher?.let { switcher ->
@@ -718,6 +727,25 @@ class BrailleBackService : AccessibilityService(),
         const val LABELING_ENABLED = false
 
         private var instance: BrailleBackService? = null
+
+        /**
+         * 阅读器是否在前台。
+         *
+         * 只用来判断「前台换了应用」要不要交还点显器：查找框弹出输入法、系统弹窗
+         * 都会发一条别包名的 WINDOW_STATE_CHANGED，但本应用其实还在前台。以前
+         * 一律交还，阅读器本地还以为自己拿着，服务就开始往屏上刷字，两边互相
+         * 覆盖，用户摸到的就是整行抖。阅读器 onResume/onPause 维护这个标记。
+         */
+        @Volatile
+        private var readerForeground = false
+
+        @JvmStatic
+        fun setReaderForeground(value: Boolean) {
+            readerForeground = value
+        }
+
+        @JvmStatic
+        fun isReaderForeground(): Boolean = readerForeground
 
         /**
          * Dot combination for switching navigation mode.

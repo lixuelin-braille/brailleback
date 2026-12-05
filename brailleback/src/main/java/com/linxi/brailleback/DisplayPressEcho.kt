@@ -56,6 +56,8 @@ internal class DisplayPressEcho(
             // brltty 的点位掩码与点阵字节位序一致：bit0 = 1 点 … bit5 = 6 点。
             pattern[0] = dots.toByte()
         }
+        com.googlecode.eyesfree.utils.LogUtils.event("DisplayPressEcho",
+            "echo dots=%d cells=%d", dots, cells)
         currentDisplay.displayDots(pattern, "", null)
         restoreTimer.schedule(RESTORE_DELAY_MILLIS) {
             restore()

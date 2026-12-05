@@ -496,6 +496,8 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         // 会覆盖原生全局状态，旧线程下一次读就会踩空（findItem 空指针）。
         LogUtils.event(LOG_TAG, "Starting driver; alive driver threads=%d",
                 DriverThread.aliveInstanceCount())
+        LogUtils.event(LOG_TAG, "usb-open-driver driver=%s device=%04X:%04X",
+                mDriverCode, device.getVendorId(), device.getProductId())
         try {
             mDriverThread = DriverThread(NoOpOutputStream(),
                     DeviceFinder.DeviceInfo.forUsb(mDriverCode, parameter),
@@ -613,6 +615,8 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         mFailed = true
         mSilentPermissionWait = false
         LogUtils.w(this, "USB connection failed: " + reason)
+        // 通道被关掉再重开时点显器会先灭一下，这是“闪一下”的另一条候选来源。
+        LogUtils.event(LOG_TAG, "usb-fail reason=%s", reason)
         mHandler.removeCallbacks(mInputPollRunnable)
         mHandler.removeCallbacks(mPermissionPollRunnable)
         unregisterPermissionReceiver()

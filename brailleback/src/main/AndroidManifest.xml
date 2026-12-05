@@ -248,6 +248,8 @@
         <activity
             android:name=".BrailleReaderActivity"
             android:label="@string/pref_braille_reader_title"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
             android:exported="false" />
 
         <activity

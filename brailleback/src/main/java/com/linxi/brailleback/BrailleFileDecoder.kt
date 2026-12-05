@@ -888,6 +888,97 @@ object BrailleFileDecoder {
     }
 
     /**
+     * 解析点位串。按手机上实际好按的规矩来：
+     * - 一格的 1～6 连写，如 134；
+     * - 格与格用小数点隔开，连按几个点也只当一个分隔，**不**产生空方；
+     * - 空格代表一个空方（分词），连按几个空格也只当一个空方，首尾的空格忽略；
+     * - 也认全角数字和中文句号；0、7、8、字母等一律算非法。
+     * 例："134.136.23" → [1|3|4, 1|3|6, 2|3]；"134 136" → [134, 空方, 136]。
+     */
+    fun parseDotQuery(query: String): IntArray? {
+        if (query.isEmpty()) return null
+        val out = ArrayList<Int>()
+        var mask = 0
+        var hasDigit = false
+        var lastDot = 0
+        fun flushCell() {
+            if (hasDigit) {
+                out.add(mask)
+                mask = 0
+                hasDigit = false
+                lastDot = 0
+            }
+        }
+        for (ch in query) {
+            when {
+                ch in '1'..'6' -> {
+                    val dot = ch - '0'
+                    // 一格里点号只会往上写：重复或倒退，说明中间那个小数点漏按了。
+                    // 「2345256」其实是「2345.256」。这里替用户补上分隔，
+                    // 免得漏一个点把两格并成一格、查出完全不相干的结果。
+                    if (hasDigit && (mask and (1 shl (dot - 1)) != 0 || dot < lastDot)) {
+                        flushCell()
+                    }
+                    mask = mask or (1 shl (dot - 1))
+                    hasDigit = true
+                    lastDot = dot
+                }
+                ch in '\uFF11'..'\uFF16' -> {
+                    val dot = ch - '\uFF10'
+                    if (hasDigit && (mask and (1 shl (dot - 1)) != 0 || dot < lastDot)) {
+                        flushCell()
+                    }
+                    mask = mask or (1 shl (dot - 1))
+                    hasDigit = true
+                    lastDot = dot
+                }
+                ch == '.' || ch == '\uFF0E' || ch == '\u3002' -> flushCell()
+                ch == ' ' || ch == '\u3000' || ch == '\t' || ch == '\n' -> {
+                    flushCell()
+                    // 连着几个空格只算一个空方；开头的空格不要。
+                    if (out.isNotEmpty() && out.last() != 0) out.add(0)
+                }
+                else -> return null
+            }
+        }
+        flushCell()
+        // 末尾多按的空格不算数，免得把「最后一个词」也卡死。
+        while (out.isNotEmpty() && out.last() == 0) out.removeAt(out.lastIndex)
+        return if (out.isEmpty()) null else out.toIntArray()
+    }
+
+    /**
+     * 在盲文流里按点位串逐格找，返回每个命中起点的字符偏移。
+     * 换行（\n / \r）不参与比较；命中之后从窗口末尾继续，不重叠计数。
+     */
+    fun findDotPattern(stream: CharSequence, pattern: IntArray): List<Int> {
+        if (pattern.isEmpty() || stream.isEmpty()) return emptyList()
+        val hits = ArrayList<Int>()
+        var i = 0
+        while (i < stream.length) {
+            var k = 0
+            var j = i
+            while (k < pattern.size && j < stream.length) {
+                val c = stream[j]
+                if (c == '\n' || c == '\r') {
+                    j++
+                    continue
+                }
+                if (toDots(c) != pattern[k]) break
+                k++
+                j++
+            }
+            if (k == pattern.size) {
+                hits.add(i)
+                i = if (j > i) j else i + 1
+            } else {
+                i++
+            }
+        }
+        return hits
+    }
+
+    /**
      * 构建分页。
      *
      * - 先按 BRF 换页符 [FORM_FEED] 分段（尊重文件自带分页）

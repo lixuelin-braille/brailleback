@@ -8,7 +8,9 @@
 package com.linxi.brailleback
 
 import android.util.Log
+import com.googlecode.eyesfree.braille.display.BrailleInputEvent
 import com.googlecode.eyesfree.utils.SettingsStore
+import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.reader.ReaderDisplayAction
 import com.linxi.brailleback.reader.ReaderDisplayKey
 
@@ -190,27 +192,51 @@ internal fun BrailleReaderActivity.moveLineFromKey(delta: Int) {
      *
      * 平移键逐行、上下行键整屏翻、顶/底键跳文首文末、回车播报当前页位置。
      */
-internal fun BrailleReaderActivity.onDisplayKey(command: Int) {
-        val action = ReaderDisplayKey.resolve(command)
-        if (action == ReaderDisplayAction.NONE) return
-        if (mStream.isEmpty()) return
-        when (action) {
-            ReaderDisplayAction.PREV_LINE -> moveLineFromKey(-1)
-            ReaderDisplayAction.NEXT_LINE -> moveLineFromKey(1)
-            // 上下行键在单行点显器上没有行可分，按「它自己一屏」步进：
-            // 一次挪动 mDisplayCells 方，正好换掉点显器上的一屏。
-            ReaderDisplayAction.PREV_PAGE -> moveLineFromKey(-1)
-            ReaderDisplayAction.NEXT_PAGE -> moveLineFromKey(1)
-            ReaderDisplayAction.FIRST_PAGE -> gotoUnit(0)
-            // 越界由 gotoUnit 钳到末屏，不必自己算页数。
-            ReaderDisplayAction.LAST_PAGE -> gotoUnit(Int.MAX_VALUE)
-            ReaderDisplayAction.ANNOUNCE_PAGE -> {
-                val pos = pagePositionSpeech()
-                if (pos.isNotEmpty()) announce(pos)
-            }
-            ReaderDisplayAction.NONE -> return
-        }
+internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0) {
+    // 每个按键先确认：点显器还在阅读器手里。服务那边也接 K1/K3（就地翻屏），
+    // 独占一旦丢了，两边会同时处理同一个键，正文就不动、屏还在抖。
+    if (mConnected) {
+        holdDisplay()
     }
+    // 查找框打开时，点显器自带键盘的按键先给输入框用（点位/退格/回车）。
+    if (handleFindDisplayKey(command, argument)) return
+    // 弹窗开着时，除「查找结果里按确定」外，正文按键一律不碰正文。
+    // 以前按暂停/恢复或翻页键会顺手把弹窗后面的正文挪走，看着像自己跳了。
+    if (readerDialog != null) {
+        val dialog = readerDialog
+        if (dialog is ReaderDialog.FindHits &&
+            command == BrailleInputEvent.CMD_KEY_ENTER) {
+            onFindGoPicked()
+        }
+        return
+    }
+    // 定位键：光标就地跳到按下的那一方，不动阅读位置、不翻页。
+    if (command == BrailleInputEvent.CMD_ROUTE) {
+        routeCursorTo(argument)
+        return
+    }
+    // 一旦用正文按键走开，查找钉住的那个标记就不再代表当前内容。
+    mCursorPinned = false
+    val action = ReaderDisplayKey.resolve(command)
+    if (action == ReaderDisplayAction.NONE) return
+    if (mStream.isEmpty()) return
+    when (action) {
+        ReaderDisplayAction.PREV_LINE -> moveLineFromKey(-1)
+        ReaderDisplayAction.NEXT_LINE -> moveLineFromKey(1)
+        // 上下行键在单行点显器上没有行可分，按「它自己一屏」步进：
+        // 一次挪动 mDisplayCells 方，正好换掉点显器上的一屏。
+        ReaderDisplayAction.PREV_PAGE -> moveLineFromKey(-1)
+        ReaderDisplayAction.NEXT_PAGE -> moveLineFromKey(1)
+        ReaderDisplayAction.FIRST_PAGE -> gotoUnit(0)
+        // 越界由 gotoUnit 钳到末屏，不必自己算页数。
+        ReaderDisplayAction.LAST_PAGE -> gotoUnit(Int.MAX_VALUE)
+        ReaderDisplayAction.ANNOUNCE_PAGE -> {
+            val pos = pagePositionSpeech()
+            if (pos.isNotEmpty()) announce(pos)
+        }
+        ReaderDisplayAction.NONE -> return
+    }
+}
 
     /**
      * 正文列表的段落窗口：从 [fromUnit] 起连续 [pages] 页的可聚焦段落，每段带页号。
@@ -336,6 +362,8 @@ internal fun BrailleReaderActivity.showPage(
     resetScroll: Boolean = true,
     viewportAtOffset: Boolean = false,
 ) {
+        // 换页就把光标收回第一方，别把上一页的方号带到新页。
+        resetCursor()
         val unit = readingUnit()
         // 屏幕正文从**视口首行**开始铺满一整屏。
         // 视口首行取光标所在的那一行：光标停在页首时视口就是整页（与翻页观感完全一致），

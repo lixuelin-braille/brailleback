@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -263,33 +264,68 @@ internal fun GotoDialog(
 }
 
 /**
- * 书内查找输入框。
- *
- * 用 TextField 的 label 而不是 placeholder 当说明：label 会并进输入框的
- * 无障碍描述，读屏聚焦时能听到「要查找的词」；placeholder 只给眼睛看。
- * 输入过程不额外播报（不逐字 announce），只在确认后由 Activity 报命中数。
+ * 书签备注输入框。备注可以不写：不写就在列表里显示原文预览。
+ * 这里不做「必须填」的校验，盲文用户按两下就退出的情况很常见。
  */
 @Composable
-internal fun FindInputDialog(
-    dialog: ReaderDialog.FindInput,
+internal fun BookmarkNoteDialog(
+    dialog: ReaderDialog.BookmarkNote,
     labels: ReaderLabels,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var input by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf(dialog.initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(dialog.title) },
         text = {
             TextField(
-                value = input,
-                onValueChange = { input = it },
+                value = note,
+                onValueChange = { note = it },
                 label = { Text(dialog.hint) },
                 singleLine = true,
             )
         },
         confirmButton = {
-            Button(onClick = { onConfirm(input) }) { Text(labels.ok) }
+            Button(onClick = { onConfirm(note) }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
+        },
+    )
+}
+
+/**
+ * 书内查找输入框。
+ *
+ * 用 TextField 的 label 而不是 placeholder 当说明：label 会并进输入框的
+ * 无障碍描述，读屏聚焦时能听到「要查找的词」；placeholder 只给眼睛看。
+ * 输入过程不额外播报（不逐字 announce），只在确认后由 Activity 报命中数。
+ *
+ * 文字状态放在 Activity（[ReaderDialog.FindInput.text]）：点显器自带键盘敲的
+ * 点位要从外面追加进来，组件自己 remember 一份就接不上。
+ */
+@Composable
+internal fun FindInputDialog(
+    dialog: ReaderDialog.FindInput,
+    labels: ReaderLabels,
+    onInputChange: (String) -> Unit,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            TextField(
+                value = dialog.text,
+                onValueChange = onInputChange,
+                label = { Text(dialog.hint) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(dialog.text) }) { Text(labels.ok) }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
@@ -310,6 +346,8 @@ internal fun FindHitsDialog(
     labels: ReaderLabels,
     onPick: (Int) -> Unit,
     onStep: (Int) -> Unit,
+    onGo: () -> Unit,
+    onFocus: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -328,6 +366,7 @@ internal fun FindHitsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
+                            .onFocusChanged { if (it.isFocused) onFocus(index) }
                             .combinedClickable(onClick = { onPick(index) })
                             .padding(vertical = 12.dp),
                     )
@@ -336,6 +375,8 @@ internal fun FindHitsDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 先选中、再按这里才真跳：防止误碰一下就进了正文别的页。
+                Button(onClick = onGo) { Text(labels.ok) }
                 OutlinedButton(onClick = { onStep(-1) }) { Text(labels.findPrev) }
                 OutlinedButton(onClick = { onStep(1) }) { Text(labels.findNext) }
             }

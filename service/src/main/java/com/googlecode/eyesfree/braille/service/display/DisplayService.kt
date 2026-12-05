@@ -747,6 +747,9 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         }
         mLastPauseKeyAt = now
         mOutputPaused = !mOutputPaused
+        // 暂停键会主动清屏/写回整屏，是“闪一下”的候选来源之一，必须留时间点。
+        LogUtils.event(LOG_TAG, "pause-key paused=%s cells=%d",
+            mOutputPaused, mPauseTextCells)
         if (mOutputPaused) {
             val cells = mPauseTextCells
             Timber.i("输出暂停：已暂停（清屏 %d 方）", cells)
@@ -791,6 +794,9 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
 
     /*package*/ fun onDisplayConnected(
         properties: BrailleDisplayProperties?) {
+        LogUtils.event(LOG_TAG, "display-connected cells=%s keys=%s",
+            properties?.numTextCells ?: -1,
+            properties?.keyBindings?.size ?: -1)
         armPauseKeysFor(properties)
         mHandler.onDisplayConnected(properties)
         promoteDisplayForeground()
@@ -833,6 +839,7 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
     }
 
     /*package*/ fun onDisplayDisconnected() {
+        LogUtils.event(LOG_TAG, "display-disconnected")
         mHandler.onDisplayDisconnected()
     }
 

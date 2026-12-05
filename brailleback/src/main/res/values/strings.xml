@@ -156,6 +156,25 @@
     <string name="braille_reader_find_first">This is the first result</string>
     <string name="braille_reader_find_last">This is the last result</string>
     <string name="braille_reader_find_not_ready">This part is not translated yet. Try again in a moment.</string>
+    <!-- 盲文流里按点位串找：一格一串数字，格与格用点号分开。 -->
+    <string name="braille_reader_find_dot_title">Find dots</string>
+    <string name="braille_reader_find_dot_hint">Dot pattern, e.g. 134.136.23; space = blank cell</string>
+    <string name="braille_reader_find_dot_bad">Invalid dot pattern: use 1-6 and dots only</string>
+    <string name="braille_reader_find_dot_item">Result %1$d of %2$d, %3$s</string>
+    <string name="braille_reader_find_dot_menu">Find dots</string>
+    <string name="braille_reader_find_dot_menu_desc">Find a dot pattern in the whole book, e.g. 134.136.23</string>
+    <string name="braille_reader_find_dot_scanning">Searching the whole book…</string>
+    <string name="braille_reader_find_dot_results_title">%1$d matches in the book</string>
+    <string name="braille_reader_find_dot_results_title_q">"%1$s": %2$d matches in the book</string>
+    <string name="braille_reader_find_dot_hit_at">Hit %1$d of %2$d</string>
+    <string name="braille_reader_find_dot_item_page">Hit %1$d of %2$d, page %3$d</string>
+    <string name="braille_reader_find_dot_after">after %1$s</string>
+    <string name="braille_reader_find_dot_page">page %1$d</string>
+    <string name="braille_reader_find_dot_prev">before %1$s</string>
+    <string name="braille_reader_find_dot_hit">match %1$s</string>
+    <string name="braille_reader_find_dot_next">after %1$s</string>
+    <string name="braille_reader_find_dot_list_capped">Showing the first %1$d</string>
+    <string name="braille_reader_find_jumped">Jumped here; the match is the first cell: %1$s</string>
     <!-- 摘录导出：把书签处的原文导出成 md，只在明眼文字（TEXT 源）上出现。 -->
     <string name="braille_reader_excerpt_menu">Export excerpts</string>
     <string name="braille_reader_excerpt_menu_desc">Save the text at each bookmark to one file</string>
@@ -217,6 +236,15 @@
     <string name="braille_reader_bm_clear_all">Clear all</string>
     <string name="braille_reader_bm_delete">Delete</string>
     <string name="braille_reader_bm_deleted">Bookmark deleted</string>
+    <string name="braille_reader_bm_actions_title">Bookmark</string>
+    <string name="braille_reader_bm_action_edit">Edit note</string>
+    <string name="braille_reader_bm_action_jump">Go to</string>
+    <string name="braille_reader_bm_action_delete">Delete</string>
+    <string name="braille_reader_bm_note_title">Bookmark note</string>
+    <string name="braille_reader_bm_note_hint">Note (optional)</string>
+    <string name="braille_reader_bm_note_saved">Note saved</string>
+    <string name="braille_reader_bm_folder">Bookmarks</string>
+    <string name="braille_reader_bm_folder_desc">See all bookmarks in this book: edit note, go to, delete</string>
     <string name="braille_reader_goto_title">Go to page</string>
     <string name="braille_reader_goto_hint">1 - %1$d</string>
     <string name="braille_reader_page_only">Page %1$d of %2$d</string>

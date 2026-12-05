@@ -31,6 +31,8 @@ internal data class ReaderLabels(
     val next: String,
     val toc: String,
     val bookmark: String,
+    /** 底部「查找」：明眼书按汉字找，盲文书按点位串找。 */
+    val find: String,
     val goto: String,
     val export: String,
     /** 「翻译」菜单入口：重新翻译 / 停止翻译 / 清除缓存。 */
@@ -163,6 +165,21 @@ internal sealed interface ReaderDialog {
         val title: String,
         val labels: List<String>,
         val offsets: List<Int>,
+        val notes: List<String> = emptyList(),
+    ) : ReaderDialog
+    /** 点中一条书签后的操作菜单：改备注 / 跳转 / 删除。 */
+    data class BookmarkActions(
+        val title: String,
+        val labels: List<String>,
+        val offset: Int,
+        val note: String,
+    ) : ReaderDialog
+    /** 书签备注输入：新增时 [initial] 为空，编辑时带原备注。 */
+    data class BookmarkNote(
+        val title: String,
+        val hint: String,
+        val offset: Int,
+        val initial: String = "",
     ) : ReaderDialog
     data class DeleteBookmark(
         val title: String,
@@ -213,8 +230,17 @@ internal sealed interface ReaderDialog {
         const val TOC_BACK = -1
     }
 
-    /** 书内查找输入框：标题 + 输入框的 label（也会被读屏念出来）。 */
-    data class FindInput(val title: String, val hint: String) : ReaderDialog
+    /**
+     * 书内查找输入框：标题 + 输入框的 label（也会被读屏念出来）。
+     * [text] 由外部持有，这样点显器自带键盘敲进来的点位也能追加到同一个框里；
+     * [dots] = true 表示这次是在盲文流里按点位串找（不是按汉字找）。
+     */
+    data class FindInput(
+        val title: String,
+        val hint: String,
+        val text: String = "",
+        val dots: Boolean = false,
+    ) : ReaderDialog
     /**
      * 书内查找结果：每条已经拼好「第 N 处，共 M 处，章节，上下文」，
      * [offsets] 是与 [labels] 等长的阅读流偏移（-1 表示这一处还没翻译到），
@@ -232,7 +258,7 @@ internal sealed interface ReaderDialog {
 internal enum class TranslateAction { RETRY, STOP, CLEAR_CACHE }
 
 /** 「更多」菜单里的动作：翻译、查找、摘录导出、字号、导出。 */
-internal enum class MoreAction { TRANSLATE, FIND, EXCERPT, FONT, EXPORT }
+internal enum class MoreAction { TRANSLATE, FIND, EXCERPT, BOOKMARKS, FONT, EXPORT }
 
 @Composable
 internal fun BrailleReaderScreen(
@@ -315,11 +341,11 @@ private fun ReaderScrubbers(
 }
 
 /**
- * 第一行：目录 / 书签 / 更多。
+ * 第一行：目录 / 查找 / 书签 / 更多。
  *
  * 翻页与逐行都改成滑块了，「上一页 / 下一页」按钮不再需要；
  * 「跳页」按钮也去掉了：页码滑块双击就是「跳到第几页」。
- * 翻译、字号、导出都收进「更多」：正文上方只留三个入口，
+ * 翻译、字号、导出都收进「更多」：正文上方只留四个入口，
  * 免得一排按钮把正文挤没，读屏滑过按钮区也要多走好几步。
  */
 @Composable
@@ -334,6 +360,13 @@ private fun ReaderMenuRow(uiState: ReaderUiState, labels: ReaderLabels, menu: Re
             modifier = Modifier.weight(1f),
         ) {
             Text(labels.toc)
+        }
+        OutlinedButton(
+            onClick = menu.onFind,
+            enabled = uiState.hasContent,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(labels.find)
         }
         OutlinedButton(
             onClick = menu.onBookmark,
@@ -388,6 +421,13 @@ private fun ReaderDialogHost(
         is ReaderDialog.Bookmarks -> BookmarksDialog(
             current, labels, d.bookmarks.onPick, d.bookmarks.onDelete, d.bookmarks.onClear,
             d.onDismissDialog)
+        is ReaderDialog.BookmarkActions -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel),
+            onPick = d.bookmarks.onActionPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.BookmarkNote -> BookmarkNoteDialog(
+            current, labels,
+            onConfirm = { note -> d.bookmarks.onNoteConfirm(current.offset, note) },
+            onDismiss = d.onDismissDialog)
         is ReaderDialog.DeleteBookmark -> ListDialog(
             ListDialogSpec(current.title, current.labels, labels.cancel),
             onPick = d.onDeletePick, onDismiss = d.onDismissDialog)
@@ -422,8 +462,9 @@ private fun ReaderDialogHost(
                 rowSelectable = false),
             onPick = {}, onDismiss = d.onDismissDialog)
         is ReaderDialog.FindInput -> FindInputDialog(
-            current, labels, f.onFindConfirm, d.onDismissDialog)
+            current, labels, f.onFindTextChange, f.onFindConfirm, d.onDismissDialog)
         is ReaderDialog.FindHits -> FindHitsDialog(
-            current, labels, f.onFindPick, f.onFindStep, d.onDismissDialog)
+            current, labels, f.onFindPick, f.onFindStep, f.onFindGo, f.onFindFocus,
+            d.onDismissDialog)
     }
 }
