@@ -97,6 +97,9 @@ dependencies {
     implementation libs.poi.core
     implementation libs.poi.scratchpad
     implementation libs.androidx.appcompat
+    // 拍照识字：PP-OCRv6 端侧推理（现用 small 档，可换 tiny），模型不入库，
+    // 用 tools/fetch-ocr-models.ps1 拉到 assets/ocr/ 下，见 docs/183 §9。
+    implementation libs.onnxruntime.android
     // Jetpack Compose：不引 BOM，逐个写死（见 libs.versions.toml）。
     implementation libs.androidx.activity.compose
     implementation libs.compose.ui
@@ -124,4 +127,28 @@ dependencies {
     androidTestImplementation libs.compose.ui.test.junit4
     debugImplementation libs.compose.ui.test.manifest
 }
+
+// 拍照识字模型不入库（单个 onnx 9–21 MB，超 tools/hooks 的 8 MiB 阈值），
+// 缺资产时在 preBuild 直接说清楚怎么拉，别等到运行时 OcrEngine 抛文件不存在。
+// 路径在配置期解析成 File，闭包里只用值，兼容 configuration cache。
+def ocrAssets = [
+    'ocr/det/inference.onnx',
+    'ocr/rec/inference.onnx',
+    'ocr/rec/inference.yml',
+].collectEntries { [it, file("src/main/assets/$it")] }
+
+tasks.register('checkOcrAssets') {
+    description = '确认 assets/ocr 下的两个 onnx 与字符表在位'
+    inputs.files(ocrAssets.values())
+    doLast {
+        def missing = ocrAssets.findAll { name, f -> !f.exists() }.keySet()
+        if (!missing.isEmpty()) {
+            throw new GradleException(
+                    "缺少 OCR 模型资产：${missing.join('、')}。" +
+                    "先跑 tools/fetch-ocr-models.ps1（默认 small，可 -Tier tiny）。")
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn 'checkOcrAssets' }
 

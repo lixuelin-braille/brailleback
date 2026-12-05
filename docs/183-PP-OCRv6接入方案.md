@@ -8,7 +8,10 @@
 
 ## §0 结论先行
 
-走 **PP-OCRv6_tiny + ONNX Runtime for Android**，不走 Paddle-Lite，也不走 ML Kit。
+走 **PP-OCRv6 + ONNX Runtime for Android**，不走 Paddle-Lite，也不走 ML Kit。
+
+> 2026-12-05 更新：用户拍板换**中间档 small**（检测 9.88 MB、识别 21.16 MB、字典 18708 条），
+> APK 实测 145.57 MB。下方 §0–§8 保留 tiny 档的原始实测数据作为对照与回退依据，换档记录见 §9。
 
 | 项 | 实测值 |
 |:---|:---|
@@ -190,3 +193,72 @@ Kotlin 侧只要与这三行结果一致，就说明预处理、后处理、解�
 - **真机未跑**：`adb devices` 为空，三台设备都没连；而且现有 APK 只打 arm64+v7a，x86 模拟器装不上，验证只能在真机。
 - **R8 keep 未加**：release 混淆后才暴露，debug 测不出。
 - **倾斜实测未做**：轴对齐框的代价要在 20 页真实课本上看「漏行率」。
+
+---
+
+## §9 换档记录：tiny → small（2026-12-05）
+
+### 9.1 为什么换
+
+§4 的取舍是「tiny 已经够用」。用户看过三档对比后拍板要精度，换中间档 small：检测 Hmean 84.1、识别 81.3（tiny 是 80.6 / 73.5）。代价是体积与耗时。
+
+### 9.2 换的是什么（只换三个文件，代码零改动）
+
+| 文件 | tiny | small | 变化 |
+|:---|:---|:---|:---|
+| `assets/ocr/det/inference.onnx` | 1,780,590 B（1.70 MB） | 9,880,512 B（9.88 MB） | +8.18 MB |
+| `assets/ocr/rec/inference.onnx` | 4,462,639 B（4.26 MB） | 21,159,378 B（21.16 MB） | +16.90 MB |
+| `assets/ocr/rec/inference.yml` | 55,571 B（字典 6904 条） | 150,579 B（字典 **18708 条**） | +95 KB |
+| 合计 | 6.01 MB | 29.75 MB | +23.74 MB |
+
+模型输出类别数：tiny 6906 → small **18710**（18708 + 空格 + blank）。代码里没有硬编码类别数，`OcrDictionary` 的表长直接决定映射，越界那一类按空格处理。
+
+**模型不入库**：单个 onnx 9–21 MB，超过 `tools/hooks` 的 8 MiB 阈值（规则见 docs/179）。改成按需拉取：
+
+```
+powershell -ExecutionPolicy Bypass -File tools\fetch-ocr-models.ps1            # 默认 small
+powershell -ExecutionPolicy Bypass -File tools\fetch-ocr-models.ps1 -Tier tiny  # 回退 tiny
+```
+
+`.gitignore` 已忽略 `brailleback/src/main/assets/ocr/`；`preBuild` 挂了 `checkOcrAssets`，资产缺失时直接报错并给出上面这条命令，不会拖到运行时才崩。
+
+下载源（HTTP 200 可复现）：
+
+```
+https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_small_det_onnx_infer.tar   9.89 MB
+https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_small_rec_onnx_infer.tar  21.32 MB
+```
+
+### 9.3 体积实测
+
+`assembleDebug` 产物 **145.57 MB**，换档前 120.35 MB，**净增 25.22 MB**（模型 +23.74 MB，其余是压缩差与 dex 微动）。APK 内三条：
+
+- `assets/ocr/det/inference.onnx` 9,880,512 B（压缩后 7,754,239）
+- `assets/ocr/rec/inference.onnx` 21,159,378 B（压缩后 18,694,613）
+- `assets/ocr/rec/inference.yml` 150,579 B（压缩后 49,414）
+
+要压回 32 位机器的覆盖：`abiFilters` 砍 v7a 可再省约 12.4 MB，代价是 32 位机装不上。
+
+### 9.4 新踩的一个坑：全角空格被吃掉
+
+small 的字符表第 **1749 项**是一个全角空格（U+3000），写法是 `  - 　`。
+
+`OcrDictionary` 原来用 `substring(2).trim()`：Kotlin 的 `trim()` 按 `Char.isWhitespace` 判空白，U+3000 也算空白，那一项被去成空串 —— 模型把这一类判出来时输出空，正文里会缺字，而且不报错。
+
+修法：只去半角空白，`trim(' ', '\t')`；`trimStart()` 同样换成 `trimStart(' ', '\t')`。加了一条回归测试 `dictionaryKeepsFullWidthSpaceEntry`（`OcrPipelineTest` 从 8 条到 9 条）。
+
+### 9.5 PC 侧参考结果（small）
+
+同一张 900×270 三行样张、同一套参数（长边 960 / 短边 64 / 32 对齐 / 0.5/0.5 / 阈值 0.3）：
+
+- 检测输出 `288×928`，`max=1.000`，`>0.3` 的像素占 9.15%
+- 逐行识别全对：`拍照识字测试`（1.000）、`BrailleBack 2026 test 123`（**0.570**）、`第二行中文内容`（0.995）
+
+对照 tiny 的 8.4：中文两行置信度更高，中英数混排行从 0.97 掉到 0.57 —— 这一行是小字号 + 数字混排，属 small 的短板区间，真机验收时重点看这类画面。
+
+### 9.6 还差什么
+
+- **真机未跑**：`adb devices` 为空。small 的耗时比 tiny 长（参数量约 5 倍），单页端到端预计从数百毫秒升到 1–2 秒，必须在真机上量。
+- **入口 Activity 仍未写**：引擎可用，但没有界面调起。
+- **R8 keep 仍未加**。
+- **回退方式**：跑 `tools\fetch-ocr-models.ps1 -Tier tiny` 换回最低档，代码不用动；本机 `%TEMP%\ocrv6small\tiny-backup` 另有一份旧文件可直接覆盖。

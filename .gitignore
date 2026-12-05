@@ -79,3 +79,7 @@ keystore.properties
 
 # 阳光产品的词库/逆向资料只在本机研究用，不入库
 /阳光盲文编辑器_逆向/
+
+# 拍照识字模型（PP-OCRv6，单文件 9–21 MB，超提交守卫阈值）：用
+# tools/fetch-ocr-models.ps1 拉到 brailleback/src/main/assets/ocr/，不入库
+/brailleback/src/main/assets/ocr/

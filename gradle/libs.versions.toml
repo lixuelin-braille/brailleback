@@ -59,6 +59,9 @@ autovalue = "1.11.0"
 detekt = "1.23.7"
 # PDF 文字层提取：pdfbox-android 是 PDFBox 的 Android 移植，纯 Java，不依赖 native。
 pdfboxAndroid = "2.0.27.0"
+# 端侧 OCR 推理：ONNX Runtime。1.21.1 是 PP-OCRv6 官方 Android Demo 的版本，
+# arm64 的 libonnxruntime.so 已是 16KB 页对齐（实测 LOAD Align=0x4000）。见 docs/183。
+onnxruntime = "1.21.1"
 # Word 97-2003（.doc）文本提取：HWPF 是这份二进制格式唯一成熟的 JVM 实现。
 # 4.1.2 是 Android 上验证过能跑的一版；5.x 起依赖 StAX / java.awt，在 Android 上容易缺类。
 poi = "4.1.2"
@@ -105,6 +108,8 @@ detekt-cli = { module = "io.gitlab.arturbosch.detekt:detekt-cli", version.ref = 
 poi-core = { module = "org.apache.poi:poi", version.ref = "poi" }
 poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfboxAndroid" }
+# 拍照识字：PP-OCRv6 的推理引擎（官方 Android Demo 同款版本，见 docs/183）。
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
