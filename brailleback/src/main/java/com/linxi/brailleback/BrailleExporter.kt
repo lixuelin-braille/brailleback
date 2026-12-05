@@ -49,6 +49,15 @@ data class PageGeometry(
 
         /** 可选每页数行预设。 */
         val PRESET_LINES = listOf(20, 25, 28)
+
+        /**
+         * 国标书页常用版面：26/27 行这一档是印刷厂排盲文书时的常见值，
+         * 但和 [PRESET_LINES] 的 20/25/28 三档都对不上，只能进自定义手填。
+         * 这里单列两条，让菜单里有一项能直接念出来，也不把固定项从 12 涨到 20。
+         *
+         * 只放最常用的两种组合；其它方数 × 26/27 行仍走「自定义」。
+         */
+        val STANDARD_LAYOUTS = listOf(PageGeometry(30, 27), PageGeometry(32, 26))
     }
 }
 

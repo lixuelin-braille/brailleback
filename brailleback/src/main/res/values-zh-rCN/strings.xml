@@ -264,6 +264,7 @@
     <string name="braille_reader_export_page_number_off_announce">"已关闭页码：每页恢复满行"</string>
     <string name="braille_reader_export_page_label">"第%1$d页"</string>
     <string name="braille_reader_export_geometry_item">"%1$d 方 × %2$d 行"</string>
+    <string name="braille_reader_export_geometry_standard">"%1$d 方 × %2$d 行（国标书页）"</string>
     <string name="braille_reader_export_geometry_custom">"自定义…"</string>
     <string name="braille_reader_export_geometry_preview">"每行 %1$d 方、每页 %2$d 行、共 %3$d 页"</string>
     <string name="braille_reader_export_custom_columns">"每行方数（20–40）"</string>

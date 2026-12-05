@@ -292,6 +292,7 @@
     <string name="braille_reader_export_page_number_off_announce">Page numbers off: every page has its full lines again</string>
     <string name="braille_reader_export_page_label">Page %1$d</string>
     <string name="braille_reader_export_geometry_item">%1$d cells × %2$d lines</string>
+    <string name="braille_reader_export_geometry_standard">%1$d cells × %2$d lines (print standard)</string>
     <string name="braille_reader_export_geometry_custom">Custom…</string>
     <string name="braille_reader_export_geometry_preview">%1$d cells per line, %2$d lines per page, %3$d pages</string>
     <string name="braille_reader_export_custom_columns">Cells per line (20–40)</string>

@@ -73,6 +73,7 @@ internal fun BrailleReaderActivity.geometryChoices(): List<GeometryChoice> = Exp
         linesForFollow = loadGeometry().linesPerPage,
         wrapMode = exportWrapMode(),
         pageNumbers = pageNumbersEnabled(),
+        standardLayouts = PageGeometry.STANDARD_LAYOUTS,
     )
 
 internal fun BrailleReaderActivity.showGeometryDialog() {
@@ -84,6 +85,9 @@ internal fun BrailleReaderActivity.showGeometryDialog() {
                     choice.cells, choice.lines)
                 is GeometryChoice.Fixed -> getString(
                     R.string.braille_reader_export_geometry_item,
+                    choice.columns, choice.lines)
+                is GeometryChoice.Standard -> getString(
+                    R.string.braille_reader_export_geometry_standard,
                     choice.columns, choice.lines)
                 GeometryChoice.Custom ->
                     getString(R.string.braille_reader_export_geometry_custom)
@@ -115,10 +119,11 @@ internal fun BrailleReaderActivity.onGeometryPicked(which: Int) {
                 saveFollowDisplay(true)
                 startExport(pendingFormat ?: BrailleExportFormat.BRF)
             }
-            is GeometryChoice.Fixed -> {
+            is GeometryChoice.Fixed, is GeometryChoice.Standard -> {
+                val page = ExportGeometryCatalog.fixedPage(choice) ?: return
                 readerDialog = null
                 saveFollowDisplay(false)
-                saveGeometry(PageGeometry(choice.columns, choice.lines))
+                saveGeometry(page)
                 startExport(pendingFormat ?: BrailleExportFormat.BRF)
             }
             GeometryChoice.Custom, null -> {

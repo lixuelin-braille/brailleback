@@ -17,6 +17,40 @@ class ExportGeometryCatalogTest {
     private val lines = listOf(20, 25, 28)
 
     @Test
+    fun standardLayoutsSitAfterFixedGridAndBeforeCustom() {
+        val choices = ExportGeometryCatalog.choices(
+            reportedCells = null, fixedColumns = columns, fixedLines = lines, linesForFollow = 25,
+            standardLayouts = PageGeometry.STANDARD_LAYOUTS)
+        // 12 档固定 + 2 条国标 + 自定义 + 折行 + 页码
+        assertEquals(17, choices.size)
+        assertEquals(GeometryChoice.Standard(30, 27), choices[12])
+        assertEquals(GeometryChoice.Standard(32, 26), choices[13])
+        assertEquals(GeometryChoice.Custom, choices[14])
+        assertEquals(GeometryChoice.PageNumberToggle(false), choices.last())
+    }
+
+    @Test
+    fun standardLayoutsCarryPrintPageLinesAndStayWithinExportBounds() {
+        // 国标 26/27 行是印刷厂口径，必须落在导出允许的 20~28 行内，
+        // 否则选中后会被对话框拒掉，菜单里就成了死项。
+        val bounds = 20..28
+        PageGeometry.STANDARD_LAYOUTS.forEach { geometry ->
+            assertTrue(geometry.linesPerPage in bounds)
+            assertTrue(geometry.columns in 1..PageGeometry.MAX_COLUMNS)
+        }
+    }
+
+    @Test
+    fun fixedPageOnlyAnswersForFlatLayouts() {
+        assertEquals(PageGeometry(30, 27), ExportGeometryCatalog.fixedPage(GeometryChoice.Standard(30, 27)))
+        assertEquals(PageGeometry(20, 20), ExportGeometryCatalog.fixedPage(GeometryChoice.Fixed(20, 20)))
+        assertEquals(null, ExportGeometryCatalog.fixedPage(GeometryChoice.Custom))
+        assertEquals(null, ExportGeometryCatalog.fixedPage(GeometryChoice.WrapToggle(BrailleWrapMode.WORD)))
+        assertEquals(null, ExportGeometryCatalog.fixedPage(GeometryChoice.PageNumberToggle(true)))
+        assertEquals(null, ExportGeometryCatalog.fixedPage(GeometryChoice.FollowDisplay(32, 25)))
+    }
+
+    @Test
     fun noDisplayMeansNoFollowItem() {
         val choices = ExportGeometryCatalog.choices(null, columns, lines, 25)
         assertEquals(GeometryChoice.Fixed(20, 20), choices.first())

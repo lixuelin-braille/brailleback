@@ -24,6 +24,14 @@ internal sealed interface GeometryChoice {
     /** 固定版面（20/30/32/40 × 20/25/28）。 */
     data class Fixed(val columns: Int, val lines: Int) : GeometryChoice
 
+    /**
+     * 国标书页常用版面（26/27 行这类印刷厂口径）。
+     *
+     * 与 [Fixed] 分开是为了让菜单念出「国标」两个字——用户按行数找版面时，
+     * 念成「30 方 27 行」会以为和固定档里的 30 方混在一起。
+     */
+    data class Standard(val columns: Int, val lines: Int) : GeometryChoice
+
     /** 自定义方数 × 行数。 */
     data object Custom : GeometryChoice
 
@@ -67,6 +75,7 @@ internal object ExportGeometryCatalog {
         linesForFollow: Int,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         pageNumbers: Boolean = false,
+        standardLayouts: List<PageGeometry> = emptyList(),
     ): List<GeometryChoice> {
         val cells = followCells(reportedCells)
         return buildList {
@@ -76,10 +85,20 @@ internal object ExportGeometryCatalog {
                     add(GeometryChoice.Fixed(columns, lines))
                 }
             }
+            standardLayouts.forEach { geometry ->
+                add(GeometryChoice.Standard(geometry.columns, geometry.linesPerPage))
+            }
             add(GeometryChoice.Custom)
             add(GeometryChoice.WrapToggle(wrapMode))
             add(GeometryChoice.PageNumberToggle(pageNumbers))
         }
+    }
+
+    /** 该选项拍定的固定版面；跟随设备、自定义和两个开关返回 null。 */
+    fun fixedPage(choice: GeometryChoice): PageGeometry? = when (choice) {
+        is GeometryChoice.Fixed -> PageGeometry(choice.columns, choice.lines)
+        is GeometryChoice.Standard -> PageGeometry(choice.columns, choice.lines)
+        else -> null
     }
 
     /**
