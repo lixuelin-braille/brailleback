@@ -685,126 +685,172 @@ class BrailleSegmenter(private val dict: JiebaDict) {
         val splitCuts = HashSet<Int>()
         var wi = 0
         while (wi < words.size) {
-            // 用户词库是显式覆盖：命中后直接按用户分片输出，不再进入
-            // 阳光分写、后附成分合并或 2+2 语节规则。
-            val userMatch = userSegDict.match(words, wi)
-            if (userMatch != null) {
-                var pos = words[wi][1].toInt()
-                for (part in userMatch.pieces) {
-                    val next = pos + part.length
-                    merged.add(arrayOf(part, pos.toString(), next.toString()))
-                    pos = next
-                }
-                wi = userMatch.endIndex
-                continue
-            }
-            // 规范连写词表与成语表都按「相邻 token 拼接后最长命中」匹配。
-            // 两张表必须一起比长度：`青出于蓝` 在连写词表、`青出于蓝而胜于蓝`
-            // 在成语表，先查连写会把 9 字成语截成 4+4。
-            val connectMatch = matchConnectRule(words, wi)
-            val idiomMatch = matchIdiomRule(words, wi)
-            val wholeMatch = maxOf(connectMatch, idiomMatch)
-            if (wholeMatch > 1) {
-                mergeTokens(merged, words, wi, wholeMatch)
-                wi += wholeMatch
-                continue
-            }
-            // 阳光强制分写词库命中：jieba 可能把规则词切成多个 token，
-            // 因此按相邻 token 拼接后再匹配，避免规则因前期切分不同而失效。
-            val splitMatch = matchSplitRule(words, wi)
-            if (splitMatch != null) {
-                val (parts, consumed) = splitMatch
-                var pos = words[wi][1].toInt()
-                for (part in parts) {
-                    val next = pos + part.length
-                    merged.add(arrayOf(part, pos.toString(), next.toString()))
-                    pos = next
-                    splitCuts.add(next)
-                }
-                wi += consumed
-                continue
-            }
-            val w = words[wi]
-            wi++
-            val word = w[0]
-            val ws = w[1].toInt()
-            val we = w[2].toInt()
-            // jieba 把「很 好」切成两个词，而 CONNECT 又不应强行把「很好」
-            // 并在「很 好看」里（否则会得到「很好 看」）。只在「很」+「好」
-            // 真正相邻时合并，保留「很好」连写，同时不误伤「很好看」。
-            if (word == "好" && merged.isNotEmpty()) {
-                val prev = merged[merged.size - 1]
-                if (prev[0] == "很" && prev[2].toInt() == ws) {
-                    merged[merged.size - 1] =
-                        arrayOf("很好", prev[1], we.toString())
-                    continue
-                }
-            }
-            // 后附成分合并（孩子们 <- 孩子 + 们）
-            // GF 0019 12.2.5 列的后附成分是 子 儿 头 性 者 员 家 手 化 们，
-            // 但 性/者/员/家/手/化/师/式 直接动态合并会粘出「待学」「会学」
-            // 「近家」这类跨词边界。故只在「合并后确实是词典词」时才合并，
-            // 高产的 们/子/儿/头 维持无条件合并（原行为不变）。
-            if (word.length == 1 && SUFFIX.contains(word) && merged.isNotEmpty()
-                && !isPunct(merged[merged.size - 1][0])
-                && !NON_STEM.contains(merged[merged.size - 1][0])
-                && (SUFFIX_ALWAYS.contains(word)
-                    || (dict.isWord(merged[merged.size - 1][0] + word)
-                        && !splitDict.containsKey(merged[merged.size - 1][0] + word)))
-                && !splitCuts.contains(merged[merged.size - 1][2].toInt())) {
-                val prev = merged[merged.size - 1]
-                merged[merged.size - 1] =
-                    arrayOf(prev[0] + word, prev[1], we.toString())
-                continue
-            }
-            // 四字词 2+2 语节分写（不在黑白名单/专名，且前2后2各自成词）
-            if (word.length == 4 && !keepsWholeWord(word)) {
-                val a = word.substring(0, 2)
-                val b = word.substring(2, 4)
-                // 跨拆分点双字（如「二氧化碳」的「氧化」、「氢氧化钠」的「氧化」）：
-                // 若它是比两侧半词都高频的真词，说明 2+2 会把一个固定搭配从中间劈开
-                // （化学名等），此时保持连写。对照：「风声鹤唳」的「声鹤」非词，照常分写。
-                val mid = word.substring(1, 3)
-                val midFreq = dict.freq(mid)
-                val cutsRealWord = midFreq > dict.freq(a) && midFreq > dict.freq(b)
-                if (dict.isWord(a) && dict.isWord(b) && !cutsRealWord) {
-                    merged.add(arrayOf(a, ws.toString(), (ws + 2).toString()))
-                    merged.add(arrayOf(b, (ws + 2).toString(), we.toString()))
-                    continue
-                }
-            }
-            merged.add(w)
+            wi = consumeWord(merged, words, wi, splitCuts)
         }
-        // 前附成分连写（GF 0019 12.2.5：副 总 非 反 超 老 阿 可 无 半）。
-        // 只在「合并后确实是词典词」时合并，避免把「老 来」（他老来）这类
-        // 副词/谓词边界粘成「老来」。
-        if (merged.size > 1) {
-            val pre = ArrayList<Array<String>>(merged.size)
-            var mi = 0
-            while (mi < merged.size) {
-                val cur = merged[mi]
-                if (cur[0].length == 1 && PREFIX.contains(cur[0]) && mi + 1 < merged.size) {
-                    val nxt = merged[mi + 1]
-                    if (nxt[1].toInt() == cur[2].toInt()
-                        && !splitCuts.contains(cur[2].toInt())
-                        && dict.isWord(cur[0] + nxt[0])
-                        && !splitDict.containsKey(cur[0] + nxt[0])) {
-                        pre.add(arrayOf(cur[0] + nxt[0], cur[1], nxt[2]))
-                        mi += 2
-                        continue
-                    }
-                }
-                pre.add(cur)
-                mi++
-            }
-            merged.clear()
-            merged.addAll(pre)
-        }
+        mergePrefixStems(merged, splitCuts)
         for (w in merged) {
             val ws = from + w[1].toInt()
             val we = from + w[2].toInt()
             toks.add(Tok(ws, we, isPunct(w[0])))
         }
+    }
+
+    /**
+     * 处理第 [start] 个 token，返回下一个要处理的下标。
+     *
+     * 优先级：用户词库（显式覆盖）→ 连写词/成语 → 阳光强制分写 → 单 token 规则。
+     */
+    private fun consumeWord(
+        merged: MutableList<Array<String>>,
+        words: List<Array<String>>,
+        start: Int,
+        splitCuts: HashSet<Int>,
+    ): Int {
+        // 用户词库是显式覆盖：命中后直接按用户分片输出，不再进入
+        // 阳光分写、后附成分合并或 2+2 语节规则。
+        val userMatch = userSegDict.match(words, start)
+        if (userMatch != null) {
+            appendPieces(merged, words[start][1].toInt(), userMatch.pieces)
+            return userMatch.endIndex
+        }
+        // 规范连写词表与成语表都按「相邻 token 拼接后最长命中」匹配。
+        // 两张表必须一起比长度：`青出于蓝` 在连写词表、`青出于蓝而胜于蓝`
+        // 在成语表，先查连写会把 9 字成语截成 4+4。
+        val wholeMatch = maxOf(matchConnectRule(words, start), matchIdiomRule(words, start))
+        if (wholeMatch > 1) {
+            mergeTokens(merged, words, start, wholeMatch)
+            return start + wholeMatch
+        }
+        // 阳光强制分写词库命中：jieba 可能把规则词切成多个 token，
+        // 因此按相邻 token 拼接后再匹配，避免规则因前期切分不同而失效。
+        val splitMatch = matchSplitRule(words, start)
+        if (splitMatch != null) {
+            val (parts, consumed) = splitMatch
+            appendPieces(merged, words[start][1].toInt(), parts.asList(), splitCuts)
+            return start + consumed
+        }
+        appendPlainWord(merged, words[start], splitCuts)
+        return start + 1
+    }
+
+    /** 按给定分片输出，起点是 [startPos]（相对本段）。 */
+    private fun appendPieces(
+        merged: MutableList<Array<String>>,
+        startPos: Int,
+        parts: List<String>,
+        splitCuts: HashSet<Int>? = null,
+    ) {
+        var pos = startPos
+        for (part in parts) {
+            val next = pos + part.length
+            merged.add(arrayOf(part, pos.toString(), next.toString()))
+            pos = next
+            splitCuts?.add(next)
+        }
+    }
+
+    /** 单 token 的本地规则：很好连写、后附成分、四字 2+2；都不命中就原样收下。 */
+    private fun appendPlainWord(
+        merged: MutableList<Array<String>>,
+        w: Array<String>,
+        splitCuts: HashSet<Int>,
+    ) {
+        val word = w[0]
+        val ws = w[1].toInt()
+        val we = w[2].toInt()
+        val prev = merged.lastOrNull()
+        if (mergeVeryGood(prev, word, ws, we)) {
+            merged[merged.size - 1] = arrayOf("很好", prev!![1], we.toString())
+            return
+        }
+        if (prev != null && canMergeSuffix(word, prev, splitCuts)) {
+            merged[merged.size - 1] = arrayOf(prev[0] + word, prev[1], we.toString())
+            return
+        }
+        if (appendQuartered(merged, word, ws, we)) {
+            return
+        }
+        merged.add(w)
+    }
+
+    /**
+     * jieba 把「很 好」切成两个词，而 CONNECT 又不应强行把「很好」
+     * 并在「很 好看」里（否则会得到「很好 看」）。只在「很」+「好」
+     * 真正相邻时合并，保留「很好」连写，同时不误伤「很好看」。
+     */
+    private fun mergeVeryGood(prev: Array<String>?, word: String, ws: Int, we: Int): Boolean =
+        prev != null && word == "好" && prev[0] == "很" && prev[2].toInt() == ws && we > ws
+
+    /**
+     * 后附成分合并（孩子们 <- 孩子 + 们）。
+     *
+     * GF 0019 12.2.5 列的后附成分是 子 儿 头 性 者 员 家 手 化 们，
+     * 但 性/者/员/家/手/化/师/式 直接动态合并会粘出「待学」「会学」
+     * 「近家」这类跨词边界。故只在「合并后确实是词典词」时才合并，
+     * 高产的 们/子/儿/头 维持无条件合并（原行为不变）。
+     */
+    private fun canMergeSuffix(word: String, prev: Array<String>, splitCuts: HashSet<Int>): Boolean {
+        if (word.length != 1 || !SUFFIX.contains(word)) return false
+        if (isPunct(prev[0]) || NON_STEM.contains(prev[0])) return false
+        if (splitCuts.contains(prev[2].toInt())) return false
+        if (SUFFIX_ALWAYS.contains(word)) return true
+        val combined = prev[0] + word
+        return dict.isWord(combined) && !splitDict.containsKey(combined)
+    }
+
+    /**
+     * 四字词 2+2 语节分写（不在黑白名单/专名，且前2后2各自成词）。
+     *
+     * 跨拆分点双字（如「二氧化碳」的「氧化」、「氢氧化钠」的「氧化」）：
+     * 若它是比两侧半词都高频的真词，说明 2+2 会把一个固定搭配从中间劈开
+     * （化学名等），此时保持连写。对照：「风声鹤唳」的「声鹤」非词，照常分写。
+     */
+    private fun appendQuartered(
+        merged: MutableList<Array<String>>,
+        word: String,
+        ws: Int,
+        we: Int,
+    ): Boolean {
+        if (word.length != 4 || keepsWholeWord(word)) return false
+        val a = word.substring(0, 2)
+        val b = word.substring(2, 4)
+        if (!dict.isWord(a) || !dict.isWord(b)) return false
+        val mid = word.substring(1, 3)
+        val midFreq = dict.freq(mid)
+        if (midFreq > dict.freq(a) && midFreq > dict.freq(b)) return false
+        merged.add(arrayOf(a, ws.toString(), (ws + 2).toString()))
+        merged.add(arrayOf(b, (ws + 2).toString(), we.toString()))
+        return true
+    }
+
+    /**
+     * 前附成分连写（GF 0019 12.2.5：副 总 非 反 超 老 阿 可 无 半）。
+     * 只在「合并后确实是词典词」时合并，避免把「老 来」（他老来）这类
+     * 副词/谓词边界粘成「老来」。
+     */
+    private fun mergePrefixStems(merged: MutableList<Array<String>>, splitCuts: HashSet<Int>) {
+        if (merged.size <= 1) return
+        val pre = ArrayList<Array<String>>(merged.size)
+        var mi = 0
+        while (mi < merged.size) {
+            val cur = merged[mi]
+            if (cur[0].length == 1 && PREFIX.contains(cur[0]) && mi + 1 < merged.size) {
+                val nxt = merged[mi + 1]
+                if (nxt[1].toInt() == cur[2].toInt() &&
+                    !splitCuts.contains(cur[2].toInt()) &&
+                    dict.isWord(cur[0] + nxt[0]) &&
+                    !splitDict.containsKey(cur[0] + nxt[0])
+                ) {
+                    pre.add(arrayOf(cur[0] + nxt[0], cur[1], nxt[2]))
+                    mi += 2
+                    continue
+                }
+            }
+            pre.add(cur)
+            mi++
+        }
+        merged.clear()
+        merged.addAll(pre)
     }
 
     /**
@@ -930,7 +976,7 @@ class BrailleSegmenter(private val dict: JiebaDict) {
 
     /** 把 words[from ..< from+count] 拼成一个片段追加进 merged（保留原文区间）。 */
     private fun mergeTokens(
-        merged: ArrayList<Array<String>>, words: List<Array<String>>, from: Int, count: Int
+        merged: MutableList<Array<String>>, words: List<Array<String>>, from: Int, count: Int
     ) {
         val surface = StringBuilder()
         for (k in 0 until count) {

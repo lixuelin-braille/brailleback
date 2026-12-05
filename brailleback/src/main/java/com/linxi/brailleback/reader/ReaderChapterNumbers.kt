@@ -145,15 +145,11 @@ object ReaderChapterNumbers {
         var total = 0
         for (token in tokens) {
             val value: Int? = EN_ONES[token] ?: EN_TEENS[token] ?: EN_TENS[token]
-            if (value != null) {
-                total += value
-                continue
+            when {
+                value != null -> total += value
+                token == "hundred" -> total = (if (total == 0) 1 else total) * 100
+                else -> return null
             }
-            if (token == "hundred") {
-                total = (if (total == 0) 1 else total) * 100
-                continue
-            }
-            return null
         }
         return total
     }

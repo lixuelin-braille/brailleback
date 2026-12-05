@@ -36,6 +36,15 @@ import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.compose.BrailleReaderScreen
+import com.linxi.brailleback.compose.ReaderActionBundle
+import com.linxi.brailleback.compose.ReaderBookmarkActions
+import com.linxi.brailleback.compose.ReaderDialogActions
+import com.linxi.brailleback.compose.ReaderFindActions
+import com.linxi.brailleback.compose.ReaderLineSeek
+import com.linxi.brailleback.compose.ReaderMenuActions
+import com.linxi.brailleback.compose.ReaderPageSeek
+import com.linxi.brailleback.compose.ReaderScrollActions
+import com.linxi.brailleback.compose.ReaderTocActions
 import com.linxi.brailleback.compose.ExportFormatCatalog
 import com.linxi.brailleback.compose.ExportGeometryCatalog
 import com.linxi.brailleback.compose.GeometryChoice
@@ -413,46 +422,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     tocJump = getString(R.string.braille_reader_toc_jump),
                 ),
                 dialog = readerDialog,
-                onPrev = { advance(-1) },
-                onPrevLine = { moveLine(-1) },
-                onNext = { advance(1) },
-                onNextLine = { moveLine(1) },
-                onToc = ::showToc,
-                onBookmark = ::showBookmarks,
-                onGoto = ::showGotoDialog,
-                onExport = ::showExportMenu,
-                onTranslate = ::showTranslateMenu,
-                onTranslatePick = ::onTranslatePick,
-                onMore = ::showMoreMenu,
-                onMorePick = ::onMorePick,
-                onFindConfirm = ::onFindConfirmed,
-                onFindPick = ::onFindHitPicked,
-                onFindStep = ::onFindStep,
-                onFont = ::showFontSizeDialog,
-                onFontSizePick = ::onFontSizePicked,
-                onTocPick = ::onTocPicked,
-                onTocJump = ::showTocJumpDialog,
-                onTocJumpConfirm = ::onTocJumpConfirmed,
-                onTocJumpCancel = ::onTocJumpCancel,
-                onBookmarkPick = ::onBookmarkPicked,
-                onBookmarkDelete = ::onBookmarkDeleteRequested,
-                onBookmarkClear = ::onBookmarkClearRequested,
-                onDeletePick = ::onDeletePicked,
-                onGotoConfirm = ::onGotoConfirmed,
-                onExportPick = ::onExportPicked,
-                onGeometryPick = ::onGeometryPicked,
-                onCustomGeometryConfirm = ::onCustomGeometryConfirmed,
-                onDismissDialog = { readerDialog = null },
-                onPageSeek = ::gotoUnit,
-                onPageEdit = ::showGotoDialog,
-                onLineSeek = ::moveToPageLine,
-                onLineEdit = ::showPageLineDialog,
-                onLineOverflow = ::onLineOverflow,
-                // 滚屏即分页：首可见段落在哪一页，页号就跟到哪一页。
-                onTopSegment = ::onTopSegment,
-                onNeedMoreSegments = ::onNeedMoreSegments,
-                onLineConfirm = ::onPageLineConfirmed,
-                onTextMetrics = ::onScreenTextMetrics,
+                scroll = readerScrollActions(),
+                actions = readerActionBundle(),
             )
         }
 
@@ -979,4 +950,55 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             "jpg", "jpeg", "png", "gif", "bmp", "webp"
         )
     }
+
+    /** 正文与滑块的滚动动作；集中一处，onCreate 里只留一行。 */
+    private fun readerScrollActions(): ReaderScrollActions = ReaderScrollActions(
+        page = ReaderPageSeek(onSeek = ::gotoUnit, onEdit = ::showGotoDialog),
+        line = ReaderLineSeek(
+            onSeek = ::moveToPageLine,
+            onEdit = ::showPageLineDialog,
+            onOverflow = ::onLineOverflow,
+            onConfirm = ::onPageLineConfirmed,
+        ),
+        // 滚屏即分页：首可见段落在哪一页，页号就跟到哪一页。
+        onTopSegment = ::onTopSegment,
+        onNeedMoreSegments = ::onNeedMoreSegments,
+        onTextMetrics = ::onScreenTextMetrics,
+    )
+
+    /** 菜单与弹窗动作总包。 */
+    private fun readerActionBundle(): ReaderActionBundle = ReaderActionBundle(
+        menu = ReaderMenuActions(
+            onToc = ::showToc,
+            onBookmark = ::showBookmarks,
+            onMore = ::showMoreMenu,
+        ),
+        toc = ReaderTocActions(
+            onTocPick = ::onTocPicked,
+            onTocJump = ::showTocJumpDialog,
+            onTocJumpConfirm = ::onTocJumpConfirmed,
+            onTocJumpCancel = ::onTocJumpCancel,
+        ),
+        dialogs = ReaderDialogActions(
+            bookmarks = ReaderBookmarkActions(
+                onPick = ::onBookmarkPicked,
+                onDelete = ::onBookmarkDeleteRequested,
+                onClear = ::onBookmarkClearRequested,
+            ),
+            onDeletePick = ::onDeletePicked,
+            onGotoConfirm = ::onGotoConfirmed,
+            onExportPick = ::onExportPicked,
+            onGeometryPick = ::onGeometryPicked,
+            onCustomGeometryConfirm = ::onCustomGeometryConfirmed,
+            onDismissDialog = { readerDialog = null },
+        ),
+        find = ReaderFindActions(
+            onFindConfirm = ::onFindConfirmed,
+            onFindPick = ::onFindHitPicked,
+            onFindStep = ::onFindStep,
+            onFontSizePick = ::onFontSizePicked,
+            onTranslatePick = ::onTranslatePick,
+            onMorePick = ::onMorePick,
+        ),
+    )
 }

@@ -140,47 +140,59 @@ object ReaderChapters {
      */
     fun detect(text: String): List<Chapter> {
         if (text.isEmpty()) return emptyList()
-        val candidates = ArrayList<Candidate>()
         val lines = text.split('\n')
+        val candidates = collectCandidates(lines)
+        val out = buildChapters(dropTocPageEntries(candidates, lines))
+        return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
+    }
+
+    /** 逐行扫描，挑出可能是标题的行；最多收 [MAX_RAW_CANDIDATES] 条。 */
+    private fun collectCandidates(lines: List<String>): List<Candidate> {
+        val candidates = ArrayList<Candidate>()
         var offset = 0
         var lineIndex = 0
         for (line in lines) {
             val start = offset
             offset += line.length + 1
             val currentLine = lineIndex++
-            val rawTitle = line.trim().trim('\r')
-            if (rawTitle.isEmpty()) continue
-            val markdownHashes = MARKDOWN_HEADING.find(rawTitle)
-                ?.groupValues?.get(1)?.length
-            val title = if (markdownHashes != null) {
-                MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(2)?.trim().orEmpty()
-            } else {
-                rawTitle
-            }
-            if (title.isEmpty() || title.length > MAX_TITLE_CHARS) continue
-            val conventional = headingLevel(title)
-            val level = if (conventional != null) {
-                conventional
-            } else if (markdownHashes != null &&
-                !looksLikeNumbered(title) &&
-                !isNonHeading(title)
-            ) {
-                // Markdown 的 # 当卷、## 及更深当章；例如 `# 书名`、`## 初遇`。
-                if (markdownHashes == 1) LEVEL_VOLUME else LEVEL_CHAPTER
-            } else {
-                continue
-            }
-            candidates.add(Candidate(title, normalizeForCompare(title), start, level, currentLine))
+            val heading = candidateAt(line, start, currentLine) ?: continue
+            candidates.add(heading)
             if (candidates.size >= MAX_RAW_CANDIDATES) break
         }
+        return candidates
+    }
+
+    /** 解析一行；不是标题返回 null。 */
+    private fun candidateAt(line: String, start: Int, lineIndex: Int): Candidate? {
+        val rawTitle = line.trim().trim('\r')
+        if (rawTitle.isEmpty()) return null
+        val markdownHashes = MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(1)?.length
+        val title = if (markdownHashes != null) {
+            MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(2)?.trim().orEmpty()
+        } else {
+            rawTitle
+        }
+        if (title.isEmpty() || title.length > MAX_TITLE_CHARS) return null
+        val level = headingLevel(title) ?: markdownLevel(title, markdownHashes) ?: return null
+        return Candidate(title, normalizeForCompare(title), start, level, lineIndex)
+    }
+
+    /** Markdown 的 # 当卷、## 及更深当章；例如 `# 书名`、`## 初遇`。 */
+    private fun markdownLevel(title: String, markdownHashes: Int?): Int? {
+        if (markdownHashes == null || looksLikeNumbered(title) || isNonHeading(title)) return null
+        return if (markdownHashes == 1) LEVEL_VOLUME else LEVEL_CHAPTER
+    }
+
+    /** 去重成最终章节：相邻同名只留第一条，起点相同也只留一条。 */
+    private fun buildChapters(candidates: List<Candidate>): List<Chapter> {
         val out = ArrayList<Chapter>()
-        dropTocPageEntries(candidates, lines).forEach { c ->
+        candidates.forEach { c ->
             // 同一标题连着出现（正文里重复印标题）只留第一条。
             if (out.isNotEmpty() && out.last().title == c.title) return@forEach
             if (out.isNotEmpty() && out.last().startChar == c.startChar) return@forEach
             out.add(Chapter(c.title, c.startChar, c.level))
         }
-        return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
+        return out
     }
 
     /**
@@ -286,42 +298,42 @@ object ReaderChapters {
      * 「第一卷」和「第一章」命中同一条编号正则，层级要靠最后那个单位字来分——
      * 所以取 [Regex.find] 命中的那一段（正则只吃到单位字为止），用它的末字判。
      */
-    private fun headingLevel(title: String): Int? {
-        if (isNonHeading(title)) return null
-        val m = NUMBERED.find(title)
-        if (m != null) {
-            // 「第三章的内容如下」这种正文也会命中编号正则：标题一般不以句号结尾，
-            // 编号后直接跟「的 / 是 / 在 …」也按正文处理。
-            if (title.endsWith("。") || title.endsWith("，")) return null
-            val next = title.getOrNull(m.range.last + 1)
-            if (next != null && next in BODY_AFTER_UNIT) return null
-            val unit = m.groupValues.getOrNull(1).orEmpty()
-            return if (unit in VOLUME_UNITS) LEVEL_VOLUME else LEVEL_CHAPTER
+    private fun headingLevel(title: String): Int? =
+        when {
+            isNonHeading(title) -> null
+            NUMBERED.containsMatchIn(title) -> numberedLevel(title)
+            VOLUME_PREFIX.containsMatchIn(title) -> LEVEL_VOLUME
+            ENGLISH_NUMBERED.containsMatchIn(title) -> englishLevel(title)
+            matchesAnyName(title, VOLUME_NAMED, '：') -> LEVEL_VOLUME
+            matchesAnyName(title, NAMED, '：') -> LEVEL_CHAPTER
+            matchesAnyName(title.lowercase(), ENGLISH_NAMED, ':') -> LEVEL_CHAPTER
+            else -> null
         }
-        if (VOLUME_PREFIX.containsMatchIn(title)) return LEVEL_VOLUME
-        val english = ENGLISH_NUMBERED.find(title)
-        if (english != null) {
-            if (title.endsWith(".") || title.endsWith(",")) return null
-            val unit = english.groupValues[1].lowercase()
-            val number = ReaderChapterNumbers.parseInput(english.groupValues[2])
-            if (number == null) return null
-            return if (unit == "part" || unit == "book") LEVEL_VOLUME else LEVEL_CHAPTER
-        }
-        if (VOLUME_NAMED.any { title == it || title.startsWith("$it ") || title.startsWith("$it：") }) {
-            return LEVEL_VOLUME
-        }
-        if (NAMED.any { title == it || title.startsWith("$it ") || title.startsWith("$it：") }) {
-            return LEVEL_CHAPTER
-        }
-        val lower = title.lowercase()
-        if (ENGLISH_NAMED.any {
-                lower == it || lower.startsWith("$it ") || lower.startsWith("$it:")
-            }
-        ) {
-            return LEVEL_CHAPTER
-        }
-        return null
+
+    /** 「第三章」「第二卷」这类中文编号；被判定为正文时返回 null。 */
+    private fun numberedLevel(title: String): Int? {
+        val m = NUMBERED.find(title) ?: return null
+        // 「第三章的内容如下」这种正文也会命中编号正则：标题一般不以句号结尾，
+        // 编号后直接跟「的 / 是 / 在 …」也按正文处理。
+        if (title.endsWith("。") || title.endsWith("，")) return null
+        val next = title.getOrNull(m.range.last + 1)
+        if (next != null && next in BODY_AFTER_UNIT) return null
+        val unit = m.groupValues.getOrNull(1).orEmpty()
+        return if (unit in VOLUME_UNITS) LEVEL_VOLUME else LEVEL_CHAPTER
     }
+
+    /** "Chapter 3" / "Part II" 这类英文编号；unit 是 part/book 时按卷。 */
+    private fun englishLevel(title: String): Int? {
+        val english = ENGLISH_NUMBERED.find(title) ?: return null
+        if (title.endsWith(".") || title.endsWith(",")) return null
+        val unit = english.groupValues[1].lowercase()
+        if (ReaderChapterNumbers.parseInput(english.groupValues[2]) == null) return null
+        return if (unit == "part" || unit == "book") LEVEL_VOLUME else LEVEL_CHAPTER
+    }
+
+    /** 命名标题：「序言」「尾声」、`序言`后带空格或冒号的都算。 */
+    private fun matchesAnyName(title: String, names: Collection<String>, colon: Char): Boolean =
+        names.any { title == it || title.startsWith("$it ") || title.startsWith("$it$colon") }
 
     private fun looksLikeNumbered(title: String): Boolean =
         NUMBERED.containsMatchIn(title) || VOLUME_PREFIX.containsMatchIn(title) ||

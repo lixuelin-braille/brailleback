@@ -240,60 +240,8 @@ internal fun BrailleReaderScreen(
     scrollState: ReaderScrollState,
     labels: ReaderLabels,
     dialog: ReaderDialog?,
-    onPrev: () -> Unit,
-    onPrevLine: () -> Unit,
-    onNext: () -> Unit,
-    onNextLine: () -> Unit,
-    onToc: () -> Unit,
-    onBookmark: () -> Unit,
-    onGoto: () -> Unit,
-    onExport: () -> Unit,
-    onTranslate: () -> Unit = {},
-    onTranslatePick: (Int) -> Unit = {},
-    onMore: () -> Unit = {},
-    onMorePick: (Int) -> Unit = {},
-    /** 查找输入确认（传回用户输入的词）。 */
-    onFindConfirm: (String) -> Unit = {},
-    /** 点结果列表里的某一处。 */
-    onFindPick: (Int) -> Unit = {},
-    /** 上一处 / 下一处（-1 / +1）。 */
-    onFindStep: (Int) -> Unit = {},
-    onFont: () -> Unit,
-    onFontSizePick: (Int) -> Unit,
-    onTocPick: (Int) -> Unit,
-    /** 目录底部「跳到第几章」：打开章节号输入框。 */
-    onTocJump: () -> Unit = {},
-    /** 章节号输入确认（原样字符串，中文/阿拉伯/罗马数字都交给 ReaderChapterNumbers 解析）。 */
-    onTocJumpConfirm: (String) -> Unit = {},
-    /** 章节号输入取消：恢复原来的目录，而不是直接关掉。 */
-    onTocJumpCancel: () -> Unit = {},
-    onBookmarkPick: (Int) -> Unit,
-    onBookmarkDelete: () -> Unit,
-    onBookmarkClear: () -> Unit,
-    onDeletePick: (Int) -> Unit,
-    onGotoConfirm: (Int) -> Unit,
-    onExportPick: (Int) -> Unit,
-    onGeometryPick: (Int) -> Unit,
-    onCustomGeometryConfirm: (Int, Int) -> Unit,
-    onDismissDialog: () -> Unit,
-    /** 拖动页码滑块：按页号（0 基）定位。 */
-    onPageSeek: (Int) -> Unit = {},
-    /** 点页码文字：弹数字输入「跳到第几页」。 */
-    onPageEdit: () -> Unit = {},
-    /** 拖动行滑块：按本页行号（0 基）定位。 */
-    onLineSeek: (Int) -> Unit = {},
-    /** 点行文字：弹数字输入「跳到本页第 N 行」。 */
-    onLineEdit: () -> Unit = {},
-    /** 行滑块到头还继续往前：+1 下一页、-1 上一页（滚屏不在页末卡住）。 */
-    onLineOverflow: (Int) -> Unit = {},
-    /** 正文列表滚到某一项成为「首可见项」：Activity 据此更新页号（滚屏时的分页）。 */
-    onTopSegment: (Int) -> Unit = {},
-    /** 正文列表快滚到已加载的末尾了：请求再补一页的段落，焦点才不会断。 */
-    onNeedMoreSegments: () -> Unit = {},
-    /** 数字输入确认（行号从 1 开始）。 */
-    onLineConfirm: (Int) -> Unit = {},
-    /** 实测正文区一行能排几个等宽字符、能排几行（换字号/横竖屏都要重报）。 */
-    onTextMetrics: (Int, Int) -> Unit = { _, _ -> },
+    scroll: ReaderScrollActions = ReaderScrollActions(),
+    actions: ReaderActionBundle = ReaderActionBundle(),
 ) {
     Column(
         modifier = Modifier
@@ -307,155 +255,175 @@ internal fun BrailleReaderScreen(
             modifier = Modifier.weight(1f),
             uiState = uiState,
             scrollState = scrollState,
-            onTextMetrics = onTextMetrics,
-            onTopSegment = onTopSegment,
-            onNeedMoreSegments = onNeedMoreSegments,
+            onTextMetrics = scroll.onTextMetrics,
+            onTopSegment = scroll.onTopSegment,
+            onNeedMoreSegments = scroll.onNeedMoreSegments,
         )
 
-        // 两个滑块：上面管页（整本书跨页），下面管本页的行（页内逐行切换）。
-        //
-        // 每一块都是自绘的部件、各占一个无障碍节点。为什么不用 M3 Slider：
-        // 它自带 RangeInfo 语义，与外面声明的描述会各自变成一个节点，读屏念两遍。
-        // 所以自己画滑轨，语义各声明一次，子节点为零。
-        // 段号小字已去掉：正文区已经够高，底部不再摆只给眼睛看的提示。
         if (uiState.hasContent) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ScrubberBar(
-                    description = labels.pageScrubber(scrollState.pageIndex + 1, scrollState.pageCount),
-                    index = scrollState.pageIndex,
-                    count = scrollState.pageCount,
-                    actionLabel = labels.pageScrubberAction,
-                    fontSizeSp = uiState.fontSizeSp,
-                    onSeek = onPageSeek,
-                    onEdit = onPageEdit,
-                )
-                ScrubberBar(
-                    description = labels.pageLine(scrollState.lineIndex + 1, scrollState.lineCount),
-                    index = scrollState.lineIndex,
-                    count = scrollState.lineCount,
-                    actionLabel = labels.pageLineAction,
-                    fontSizeSp = uiState.fontSizeSp,
-                    onSeek = onLineSeek,
-                    onEdit = onLineEdit,
-                    overflowEnabled = true,
-                    onOverflow = onLineOverflow,
-                )
-            }
-        }
-
-        // 第一行：目录 / 书签。
-        // 翻页与逐行都改成滑块了，「上一页 / 下一页」按钮不再需要；
-        // 「跳页」按钮也去掉了：页码滑块双击就是「跳到第几页」。
-        if (uiState.hasContent) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onToc,
-                    enabled = uiState.tocEnabled,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(labels.toc)
-                }
-                OutlinedButton(
-                    onClick = onBookmark,
-                    enabled = uiState.bookmarkEnabled,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(labels.bookmark)
-                }
-                // 翻译、字号、导出都收进「更多」：正文上方只留三个入口，
-                // 免得一排按钮把正文挤没，读屏滑过按钮区也要多走好几步。
-                OutlinedButton(
-                    onClick = onMore,
-                    enabled = uiState.moreEnabled,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(labels.more)
-                }
-            }
+            ReaderScrubbers(uiState, scrollState, labels, scroll)
+            ReaderMenuRow(uiState, labels, actions.menu)
         }
 
         // 翻页与逐行的手势已经在滑块和硬件键上，底部不再摆一行说明文字，
         // 把纵向空间留给正文。
     }
 
-    dialog?.let { current ->
-        when (current) {
-            is ReaderDialog.Toc -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog,
-                focusIndex = current.focusIndex,
-                confirmLabel = labels.tocJump, onConfirm = onTocJump)
-            is ReaderDialog.TocVolumes -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog,
-                focusIndex = current.focusIndex,
-                confirmLabel = labels.tocJump, onConfirm = onTocJump)
-            is ReaderDialog.TocBlocks -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog,
-                focusIndex = current.focusIndex,
-                confirmLabel = labels.tocJump, onConfirm = onTocJump)
-            is ReaderDialog.TocChapters -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onTocPick, onDismiss = onDismissDialog,
-                focusIndex = current.focusIndex,
-                confirmLabel = labels.tocJump, onConfirm = onTocJump)
-            is ReaderDialog.TocJump -> TextInputDialog(
-                title = current.title,
-                hint = current.hint,
-                okLabel = labels.ok,
-                cancelLabel = labels.cancel,
-                onConfirm = onTocJumpConfirm,
-                onDismiss = onTocJumpCancel)
-            is ReaderDialog.Bookmarks -> BookmarksDialog(
-                current, labels, onBookmarkPick, onBookmarkDelete, onBookmarkClear, onDismissDialog)
-            is ReaderDialog.DeleteBookmark -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onDeletePick, onDismiss = onDismissDialog)
-            is ReaderDialog.Goto -> GotoDialog(
-                current, labels, onGotoConfirm, onDismissDialog)
-            is ReaderDialog.PageLine -> NumberInputDialog(
-                title = current.title,
-                hint = current.hint,
-                okLabel = labels.ok,
-                cancelLabel = labels.cancel,
-                onConfirm = onLineConfirm,
-                onDismiss = onDismissDialog)
-            is ReaderDialog.ExportFormat -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onExportPick, onDismiss = onDismissDialog,
-                descriptions = current.descriptions, hint = current.hint)
-            is ReaderDialog.ExportGeometry -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onGeometryPick, onDismiss = onDismissDialog,
-                hint = current.hint)
-            is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
-                current, labels, onCustomGeometryConfirm, onDismissDialog)
-            is ReaderDialog.FontSize -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onFontSizePick, onDismiss = onDismissDialog)
-            is ReaderDialog.Translate -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onTranslatePick, onDismiss = onDismissDialog,
-                descriptions = current.descriptions)
-            is ReaderDialog.More -> ListDialog(
-                current.title, current.labels, labels.cancel,
-                onPick = onMorePick, onDismiss = onDismissDialog,
-                descriptions = current.descriptions)
-            // 体检清单只读：行不可点，免得读屏把每行念成按了没反应的按钮。
-            is ReaderDialog.AuditReport -> ListDialog(
-                current.title, current.labels, current.closeLabel,
-                onPick = {}, onDismiss = onDismissDialog, rowSelectable = false)
-            is ReaderDialog.FindInput -> FindInputDialog(
-                current, labels, onFindConfirm, onDismissDialog)
-            is ReaderDialog.FindHits -> FindHitsDialog(
-                current, labels, onFindPick, onFindStep, onDismissDialog)
+    ReaderDialogHost(dialog, labels, actions, scroll)
+}
+
+/**
+ * 两个滑块：上面管页（整本书跨页），下面管本页的行（页内逐行切换）。
+ *
+ * 每一块都是自绘的部件、各占一个无障碍节点。为什么不用 M3 Slider：
+ * 它自带 RangeInfo 语义，与外面声明的描述会各自变成一个节点，读屏念两遍。
+ * 所以自己画滑轨，语义各声明一次，子节点为零。
+ * 段号小字已去掉：正文区已经够高，底部不再摆只给眼睛看的提示。
+ */
+@Composable
+private fun ReaderScrubbers(
+    uiState: ReaderUiState,
+    scrollState: ReaderScrollState,
+    labels: ReaderLabels,
+    scroll: ReaderScrollActions,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ScrubberBar(
+            description = labels.pageScrubber(scrollState.pageIndex + 1, scrollState.pageCount),
+            index = scrollState.pageIndex,
+            count = scrollState.pageCount,
+            actionLabel = labels.pageScrubberAction,
+            fontSizeSp = uiState.fontSizeSp,
+            onSeek = scroll.page.onSeek,
+            onEdit = scroll.page.onEdit,
+        )
+        ScrubberBar(
+            description = labels.pageLine(scrollState.lineIndex + 1, scrollState.lineCount),
+            index = scrollState.lineIndex,
+            count = scrollState.lineCount,
+            actionLabel = labels.pageLineAction,
+            fontSizeSp = uiState.fontSizeSp,
+            onSeek = scroll.line.onSeek,
+            onEdit = scroll.line.onEdit,
+            overflowEnabled = true,
+            onOverflow = scroll.line.onOverflow,
+        )
+    }
+}
+
+/**
+ * 第一行：目录 / 书签 / 更多。
+ *
+ * 翻页与逐行都改成滑块了，「上一页 / 下一页」按钮不再需要；
+ * 「跳页」按钮也去掉了：页码滑块双击就是「跳到第几页」。
+ * 翻译、字号、导出都收进「更多」：正文上方只留三个入口，
+ * 免得一排按钮把正文挤没，读屏滑过按钮区也要多走好几步。
+ */
+@Composable
+private fun ReaderMenuRow(uiState: ReaderUiState, labels: ReaderLabels, menu: ReaderMenuActions) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = menu.onToc,
+            enabled = uiState.tocEnabled,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(labels.toc)
         }
+        OutlinedButton(
+            onClick = menu.onBookmark,
+            enabled = uiState.bookmarkEnabled,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(labels.bookmark)
+        }
+        OutlinedButton(
+            onClick = menu.onMore,
+            enabled = uiState.moreEnabled,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(labels.more)
+        }
+    }
+}
+
+/** 弹窗总入口：按当前弹窗类型挂对应的对话框，本身不持有任何状态。 */
+@Composable
+private fun ReaderDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+    scroll: ReaderScrollActions,
+) {
+    val d = actions.dialogs
+    val t = actions.toc
+    val f = actions.find
+    when (val current = dialog) {
+        null -> Unit
+        is ReaderDialog.Toc -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
+            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
+        is ReaderDialog.TocVolumes -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
+            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
+        is ReaderDialog.TocBlocks -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
+            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
+        is ReaderDialog.TocChapters -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
+            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
+        is ReaderDialog.TocJump -> TextInputDialog(
+            title = current.title, hint = current.hint, okLabel = labels.ok,
+            cancelLabel = labels.cancel, onConfirm = t.onTocJumpConfirm,
+            onDismiss = t.onTocJumpCancel)
+        is ReaderDialog.Bookmarks -> BookmarksDialog(
+            current, labels, d.bookmarks.onPick, d.bookmarks.onDelete, d.bookmarks.onClear,
+            d.onDismissDialog)
+        is ReaderDialog.DeleteBookmark -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel),
+            onPick = d.onDeletePick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.Goto -> GotoDialog(current, labels, d.onGotoConfirm, d.onDismissDialog)
+        is ReaderDialog.PageLine -> NumberInputDialog(
+            title = current.title, hint = current.hint, okLabel = labels.ok,
+            cancelLabel = labels.cancel, onConfirm = scroll.line.onConfirm,
+            onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportFormat -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                descriptions = current.descriptions, hint = current.hint),
+            onPick = d.onExportPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportGeometry -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel, hint = current.hint),
+            onPick = d.onGeometryPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
+            current, labels, d.onCustomGeometryConfirm, d.onDismissDialog)
+        is ReaderDialog.FontSize -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel),
+            onPick = f.onFontSizePick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.Translate -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                descriptions = current.descriptions),
+            onPick = f.onTranslatePick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.More -> ListDialog(
+            ListDialogSpec(current.title, current.labels, labels.cancel,
+                descriptions = current.descriptions),
+            onPick = f.onMorePick, onDismiss = d.onDismissDialog)
+        // 体检清单只读：行不可点，免得读屏把每行念成按了没反应的按钮。
+        is ReaderDialog.AuditReport -> ListDialog(
+            ListDialogSpec(current.title, current.labels, current.closeLabel,
+                rowSelectable = false),
+            onPick = {}, onDismiss = d.onDismissDialog)
+        is ReaderDialog.FindInput -> FindInputDialog(
+            current, labels, f.onFindConfirm, d.onDismissDialog)
+        is ReaderDialog.FindHits -> FindHitsDialog(
+            current, labels, f.onFindPick, f.onFindStep, d.onDismissDialog)
     }
 }

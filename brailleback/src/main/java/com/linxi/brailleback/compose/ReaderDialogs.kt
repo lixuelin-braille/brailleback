@@ -41,23 +41,42 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+/**
+ * 列表弹窗的静态内容。
+ *
+ * 十一个调用点原先各自摊开 8~11 个参数，改一处口径要改十一遍；
+ * 收进这个值对象后，列表内容只在这里拼，点击动作仍由调用点单独传。
+ */
+internal data class ListDialogSpec(
+    val title: String,
+    val labels: List<String>,
+    val cancelLabel: String,
+    val descriptions: List<String> = emptyList(),
+    val hint: String = "",
+    /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */
+    val rowSelectable: Boolean = true,
+    /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */
+    val focusIndex: Int = -1,
+    /** 目录里的附加按钮（例如「跳到第几章」）；为空则不摆按钮。 */
+    val confirmLabel: String = "",
+)
+
 @Composable
 internal fun ListDialog(
-    title: String,
-    labels: List<String>,
-    cancelLabel: String,
+    spec: ListDialogSpec,
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
-    descriptions: List<String> = emptyList(),
-    hint: String = "",
-    /** 只读清单（如体检结果）传 false：行不再可点，避免读屏念出按了没反应的按钮。 */
-    rowSelectable: Boolean = true,
-    /** 打开时把焦点落到第几条：两级目录返回上级时用，-1 表示不指定。 */
-    focusIndex: Int = -1,
-    /** 目录里的附加按钮（例如「跳到第几章」）；为空则不摆按钮。 */
-    confirmLabel: String = "",
     onConfirm: (() -> Unit)? = null,
 ) {
+    val title = spec.title
+    val labels = spec.labels
+    val cancelLabel = spec.cancelLabel
+    val descriptions = spec.descriptions
+    val hint = spec.hint
+    val rowSelectable = spec.rowSelectable
+    val focusIndex = spec.focusIndex
+    val confirmLabel = spec.confirmLabel
+
     // 两级目录返回上一级时要把焦点放回刚才那一卷：读屏用户逐条滑着听，
     // 列表重开却落回第一条，就等于每返回一次都要从头再听一遍。
     val requesters = remember(labels) { labels.map { FocusRequester() } }

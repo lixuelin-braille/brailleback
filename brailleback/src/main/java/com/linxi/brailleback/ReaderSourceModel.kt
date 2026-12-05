@@ -158,49 +158,76 @@ object ReaderSourceModel {
             if (stream != null) {
                 if (streamPos >= stream.length) break
                 if (stream[streamPos] == '\n') {
-                    if (sb.isNotEmpty() && !sb.endsWith('\n')) {
-                        // 表语言不匹配或表内无定义时，翻译器可能把整行标题的
-                        // 所有格都指回该行首字；只靠逐格取字会只剩“出/上/第/参”。
-                        // 段末按原文补齐本行剩余字符：正常逐字映射时 lastPos 已在
-                        // 行尾，下一字就是换行，不会多补；只有映射塌缩时才生效。
-                        if (lastPos >= 0) appendRestOfSourceLine(sb, sourceText, lastPos + 1)
-                        sb.append('\n')
-                    }
+                    appendLineBreak(sb, sourceText, lastPos)
                     lastPos = -1
                     streamPos++
                     continue
                 }
             }
-            val charPos = table.charPosAt(index)
-            if (charPos >= 0 && charPos < sourceText.length) {
-                when {
-                    lastPos < 0 -> sb.append(sourceText[charPos])
-                    charPos == lastPos -> Unit // 同一源字的多格，只出一次
-                    charPos > lastPos -> {
-                        val gapFrom = lastPos + 1
-                        val gapTo = charPos
-                        val gap = gapTo - gapFrom + 1
-                        if (gap <= MAX_GAP_CHARS) {
-                            sb.append(sourceText, gapFrom, gapTo + 1)
-                        } else {
-                            sb.append(sourceText[charPos])
-                        }
-                    }
-                    else -> Unit // 位置回退（极少见）按同一字处理
-                }
-                lastPos = charPos
-            }
+            lastPos = appendCellChar(sb, sourceText, lastPos, table.charPosAt(index))
             remaining--
             index++
             if (stream != null) streamPos++
         }
         // 末段没有收尾换行：流已到末尾且该行映射塌缩时，同样按原文补齐。
-        if (stream != null && streamPos >= stream.length &&
-            lastPos >= 0 && sb.isNotEmpty() && !sb.endsWith('\n')
-        ) {
+        if (collapsedAtLineEnd(stream, streamPos, lastPos, sb)) {
             appendRestOfSourceLine(sb, sourceText, lastPos + 1)
         }
         return sb.toString().ifEmpty { null }
+    }
+
+    /**
+     * 换行格的收尾：先把映射塌缩时本行没取到的原字补齐，再换行。
+     * 正常逐字映射时 [lastPos] 已在行尾，[appendRestOfSourceLine] 什么也不做。
+     */
+    private fun appendLineBreak(sb: StringBuilder, sourceText: CharSequence, lastPos: Int) {
+        if (sb.isEmpty() || sb.endsWith('\n')) return
+        // 表语言不匹配或表内无定义时，翻译器可能把整行标题的所有格都指回该行首字；
+        // 只靠逐格取字会只剩“出/上/第/参”，所以段末按原文补齐。
+        if (lastPos >= 0) appendRestOfSourceLine(sb, sourceText, lastPos + 1)
+        sb.append('\n')
+    }
+
+    /**
+     * 追加一格对应的源字，返回新的 [lastPos]。
+     *
+     * 位置前进超过 1 时把中间被跳过的原字补齐（最多 [MAX_GAP_CHARS]）；
+     * 位置不动或回退视为同一源字的多格，只出一次。
+     */
+    private fun appendCellChar(
+        sb: StringBuilder,
+        sourceText: CharSequence,
+        lastPos: Int,
+        charPos: Int,
+    ): Int {
+        if (charPos < 0 || charPos >= sourceText.length) return lastPos
+        when {
+            lastPos < 0 -> sb.append(sourceText[charPos])
+            charPos == lastPos -> Unit
+            charPos > lastPos -> appendGap(sb, sourceText, lastPos, charPos)
+            else -> Unit
+        }
+        return charPos
+    }
+
+    /** 把 [lastPos] 与 [charPos] 之间被跳过的原字补齐；跨度过大视为跳转，只取当前字。 */
+    private fun appendGap(sb: StringBuilder, sourceText: CharSequence, lastPos: Int, charPos: Int) {
+        if (charPos - lastPos <= MAX_GAP_CHARS) {
+            sb.append(sourceText, lastPos + 1, charPos + 1)
+        } else {
+            sb.append(sourceText[charPos])
+        }
+    }
+
+    /** 全流读完、最后一行没有收尾换行且映射塌缩时，需要补一行原文。 */
+    private fun collapsedAtLineEnd(
+        stream: CharSequence?,
+        streamPos: Int,
+        lastPos: Int,
+        sb: StringBuilder,
+    ): Boolean {
+        if (stream == null || streamPos < stream.length || lastPos < 0) return false
+        return sb.isNotEmpty() && !sb.endsWith('\n')
     }
 
     /**
@@ -209,7 +236,7 @@ object ReaderSourceModel {
      * 只用于逐格映射塌缩的情况；正常映射时 [from] 已指向行尾换行，函数什么也不做。
      * 这样既不重复正常行，也不会让“出版说明”只剩“出”。
      */
-    private fun appendRestOfSourceLine(sb: StringBuilder, source: String, from: Int) {
+    private fun appendRestOfSourceLine(sb: StringBuilder, source: CharSequence, from: Int) {
         var i = from.coerceAtLeast(0)
         while (i < source.length && source[i] != '\n' && source[i] != '\r') {
             sb.append(source[i])
