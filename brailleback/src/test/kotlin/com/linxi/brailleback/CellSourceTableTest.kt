@@ -103,6 +103,20 @@ class CellSourceTableTest {
     }
 
     @Test
+    fun appendSourceKeepsGrownTextAddressable() {
+        // 扫描件续读：原文先往后长一段，再追加这一段的位置，新格必须落在新尾巴上。
+        val table = CellSourceTable("第一段", intArrayOf(0, 1, 2))
+        table.appendSource("\n第 7 页\n续读")
+        table.appendAll(intArrayOf(3, 4, 5))
+
+        assertEquals("第一段\n第 7 页\n续读", table.sourceText)
+        assertEquals(6, table.size)
+        assertEquals(3, table.charPosAt(3))
+        assertEquals("\n", table[3].sourceText)
+        assertEquals("第", table[4].sourceText)
+    }
+
+    @Test
     fun tableWithoutStreamUsesCellIndexOffset() {
         val text = "你好世界"
         val table = CellSourceTable(text, intArrayOf(0, 1, 2, 3))

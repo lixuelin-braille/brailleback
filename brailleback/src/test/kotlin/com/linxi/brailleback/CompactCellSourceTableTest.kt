@@ -115,6 +115,21 @@ class CompactCellSourceTableTest {
     }
 
     @Test
+    fun `append source keeps grown text addressable`() {
+        // 紧凑表同样：位置按增量编码，原文必须与位置同步长，否则屏显取不到新字的字。
+        val table = CompactCellSourceTable("第 6 页")
+        table.appendAll(intArrayOf(0, 1, 2, 3, 4))
+        table.appendSource("\n第 7 页")
+        table.appendAll(intArrayOf(5, 6, 7, 8, 9, 10))
+
+        assertEquals("第 6 页\n第 7 页", table.sourceText)
+        assertEquals(11, table.size)
+        assertEquals(5, table.charPosAt(5))
+        assertEquals("\n", table[5].sourceText)
+        assertEquals("7", table[8].sourceText)
+    }
+
+    @Test
     fun `empty table is safe`() {
         val table = CompactCellSourceTable("")
         assertEquals(0, table.size)

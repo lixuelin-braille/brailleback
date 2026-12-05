@@ -292,6 +292,8 @@ internal fun BrailleReaderActivity.onNeedMoreSegments() {
         if (mStream.isEmpty()) return
         val next = mWindowEndUnit + 1
         if (next >= totalUnits()) {
+            // 扫描件还有没认的页：这次「到头」的滑动改成去认下一批，别报文末。
+            if (continuePdfFeed()) return
             // 已到文末：贴着末尾再往前滑给一次到头播报；翻译未结束不报，同一文末不重复刷。
             if (canAnnounceBookEnd(mTranslating, mAnnouncedEnd)) {
                 mAnnouncedEnd = true

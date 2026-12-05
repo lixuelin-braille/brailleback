@@ -76,6 +76,26 @@ internal fun BrailleReaderActivity.appendBrailleStream(deltaText: String, deltaC
     }
 
     /**
+     * 正文往后长（扫描件续读到文末又认了新页）：原文与逐格源表同量追加。
+     *
+     * 必须在 [appendBrailleStream] 之前调用：那张表拿 `sourceText == mSourceText`
+     * 判断「还是同一本书」，不同步追加就会退化成「只用增量重建一张表」，屏上取字全错位。
+     */
+internal fun BrailleReaderActivity.appendSourceText(delta: String) {
+        if (delta.isEmpty()) return
+        val table = mCellSpans as? CellPositionSource
+        val grown = mSourceText + delta
+        mSourceText = grown
+        when (table) {
+            is CellSourceTable ->
+                if (table.sourceText.length + delta.length == grown.length) table.appendSource(delta)
+            is CompactCellSourceTable ->
+                if (table.sourceText.length + delta.length == grown.length) table.appendSource(delta)
+            else -> Unit
+        }
+    }
+
+    /**
      * 上次读到的位置可能还没翻到：记住目标偏移，等流长够了再一次性回去，
      * 免得刚开书就停在「还没翻完的部分末尾」。
      */

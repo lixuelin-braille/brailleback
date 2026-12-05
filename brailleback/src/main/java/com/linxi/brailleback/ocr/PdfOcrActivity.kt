@@ -80,6 +80,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
     private var engine: OcrEngine? = null
     private var job: Job? = null
 
+    /** 当前这本 PDF 的 uri：转交阅读器时一并带上，供它读到文末再续认。 */
+    private var pdfUri: Uri? = null
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -232,6 +235,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
         intent?.data ?: intent?.getStringExtra(EXTRA_URI)?.let(Uri::parse)
 
     private fun openDocument(uri: Uri) {
+        pdfUri = uri
         status = getString(R.string.pdf_ocr_opening)
         val auto = intent?.getBooleanExtra(PDF_OCR_EXTRA_AUTO, false) == true
         lifecycleScope.launch {
@@ -333,16 +337,12 @@ internal class PdfOcrActivity : AppCompatActivity() {
             pageText = joined
             if (auto) {
                 // 自动识别跑完（或跑到本批上限）：不停在这一页让用户再点一次，直接送进阅读器正文。
+                // 没认完就把断点一起带过去，阅读器读到文末会接着认，不需要再加一句「回书架再打开」。
                 autoPlay = false
                 val cached = withContext(Dispatchers.IO) {
                     runCatching { ex.cachedPages() }.getOrDefault(emptyList())
                 }
-                val tip = if (cached.size < totalPages) {
-                    getString(R.string.pdf_ocr_partial_tip, cached.size, totalPages) + "\n\n"
-                } else {
-                    ""
-                }
-                openInReader(tip + PdfOcrPages.join(cached))
+                openInReader(PdfOcrPages.join(cached), feedNext = if (index >= totalPages) -1 else index)
                 finish()
             }
         }
@@ -368,7 +368,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
     // 结果
     // ------------------------------------------------------------------
 
-    private fun openInReader(text: String) {
+    /**
+     * 转交阅读器。[feedNext] >= 0 时把「这本 PDF 是谁、下一批从第几页起」一并带过去：
+     * 阅读器读到文末会接着认后面的页，而不是报「已到文末」。
+     */
+    private fun openInReader(text: String, feedNext: Int = -1) {
         try {
             val dir = File(cacheDir, "ocr").apply { mkdirs() }
             val file = File(dir, "pdf-ocr-${System.currentTimeMillis()}.txt")
@@ -377,6 +381,12 @@ internal class PdfOcrActivity : AppCompatActivity() {
             val intent = Intent(this, BrailleReaderActivity::class.java).apply {
                 putExtra(BrailleReaderActivity.EXTRA_URI, uri.toString())
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val source = pdfUri
+                if (feedNext >= 0 && source != null) {
+                    putExtra(PDF_OCR_EXTRA_PDF_URI, source.toString())
+                    putExtra(PDF_OCR_EXTRA_NEXT_PAGE, feedNext)
+                    putExtra(PDF_OCR_EXTRA_TOTAL_PAGES, totalPages)
+                }
             }
             startActivity(intent)
         } catch (e: java.io.IOException) {
@@ -453,3 +463,12 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
 /** 「进来就整本识别、跑完直接进阅读器」的 extra；阅读器/书架分流扫描件时带进来。 */
 internal const val PDF_OCR_EXTRA_AUTO = "com.linxi.brailleback.extra.PDF_AUTO"
+
+/** 转交阅读器时告诉它「这本 PDF 是谁」：读到文末要接着认后面的页。 */
+internal const val PDF_OCR_EXTRA_PDF_URI = "com.linxi.brailleback.extra.PDF_SOURCE"
+
+/** 下一批从第几页（0 起）开始认。 */
+internal const val PDF_OCR_EXTRA_NEXT_PAGE = "com.linxi.brailleback.extra.PDF_NEXT_PAGE"
+
+/** 这本一共多少页。 */
+internal const val PDF_OCR_EXTRA_TOTAL_PAGES = "com.linxi.brailleback.extra.PDF_TOTAL_PAGES"

@@ -19,7 +19,7 @@ package com.linxi.brailleback
  * @param sourceText 中文/明眼原文：`get()` 要靠它把源下标还原成字；可为空。
  */
 class CompactCellSourceTable(
-    override val sourceText: String,
+    override var sourceText: String,
 ) : AbstractList<CellSource>(), CellPositionSource {
 
     /** 2 位一码，四格一字节。码值 3 表示「真值在 [overflow] 里」。 */
@@ -114,6 +114,12 @@ class CompactCellSourceTable(
             cells++
         }
         // 追加不改动已有格的取值，memo 保持有效。
+    }
+
+    /** 原文同步往后长，与 [appendAll] 用同一个增量（扫描件续读）。 */
+    fun appendSource(delta: String) {
+        if (delta.isEmpty()) return
+        sourceText += delta
     }
 
     override fun get(index: Int): CellSource {

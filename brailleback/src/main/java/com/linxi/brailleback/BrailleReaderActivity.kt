@@ -171,6 +171,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 文末到头播报是否已给过；离开末页后复位，避免贴着末尾反复刷同一句。 */
     internal var mAnnouncedEnd = false
 
+    /** 扫描件续读断点：读到文末再往下就接着认下一批（见 ReaderPdfFeed.kt）。 */
+    internal var mPdfFeed: PdfFeed? = null
+
+    /** 正在认下一批：这期间别再触发，否则并发开两个 PdfRenderer 抢同一个 fd。 */
+    internal var mPdfFeedBusy = false
+
     /** 翻译服务未就绪时挂起的翻译请求。 */
     internal var mPendingTranslation: PendingTranslation? = null
 
@@ -447,6 +453,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 // 读过 B 书再回 A 书，A 的进度就被覆盖没了。
                 val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 val savedOffset = prefs.getInt(perBookOffsetKey(uriStr), 0)
+                // 扫描件分批转场进来：记住续认断点，读到文末再接下一批。
+                attachPdfFeedFromIntent()
                 takeReadGrant(uri)
                 loadFile(uri, savedOffset)
             } catch (e: Exception) {

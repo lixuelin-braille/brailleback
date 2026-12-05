@@ -37,7 +37,10 @@
     <string name="pdf_ocr_no_pages">这个 PDF 没有页面</string>
     <string name="pdf_ocr_open_failed">打不开这个 PDF：%1$s</string>
     <string name="pdf_ocr_empty_page">本页没有识别到文字</string>
-    <string name="pdf_ocr_partial_tip">本次已识别 %1$d 页，共 %2$d 页；返回书架再打开这本，会接着往后识别。</string>
+    <string name="pdf_feed_working">正在识别后面的页，请稍候</string>
+    <string name="pdf_feed_empty">后面的页没有识别到文字</string>
+    <string name="pdf_feed_translator_pending">翻译还没就绪，请稍后再往后翻</string>
+    <string name="pdf_feed_appended">已接上第 %1$d / %2$d 页</string>
     <string name="pdf_ocr_hint">这是扫描件，没有文字层。可以逐页识别，或整本识别后再进阅读器读。</string>
     <string name="pdf_ocr_confirm_title">识别全书？</string>
     <string name="pdf_ocr_confirm_message">全书 %1$d 页，每页大约一到两秒。可以中途取消，已识别的页会保留，下次接着来。</string>

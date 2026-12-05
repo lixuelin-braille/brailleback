@@ -46,7 +46,7 @@ interface CellPositionSource {
 }
 
 class CellSourceTable(
-    override val sourceText: String,
+    override var sourceText: String,
     charPositions: IntArray,
 ) : AbstractList<CellSource>(), CellPositionSource {
 
@@ -68,6 +68,15 @@ class CellSourceTable(
         old.copyInto(grown)
         more.copyInto(grown, old.size)
         positions = grown
+    }
+
+    /**
+     * 原文也往后长：扫描件续读时正文是边认边追加的，位置表记的下标要能落到
+     * 新尾巴上，所以原文与位置必须同步追加，两边同一个增量。
+     */
+    fun appendSource(delta: String) {
+        if (delta.isEmpty()) return
+        sourceText += delta
     }
 
     override fun get(index: Int): CellSource {
