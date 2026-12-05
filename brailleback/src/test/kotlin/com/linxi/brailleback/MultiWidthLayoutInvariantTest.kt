@@ -192,6 +192,41 @@ class MultiWidthLayoutInvariantTest {
         assertEquals("缩进 2 方必须原样加上", 8, applied.cells.size)
     }
 
+    /**
+     * 列表项悬垂缩进的多宽度不变量：8~40 方每一档都要满足三条。
+     *
+     * - 每行不超过屏宽；
+     * - 列表项的每一行（首行与回行）都从两方空方起头；
+     * - 折行不增删正文格（缩进是版式加的，不算正文）。
+     */
+    @Test
+    fun `列表项在 8~40 方各档都保持两方悬垂缩进且不超宽`() {
+        // 每个词「2 实方 + 1 空方」，20 个词足够在 40 方屏上也折行。
+        val unit = "$cell$cell$blank"
+        val stream = unit.repeat(20).dropLast(1)
+        val totalCells = stream.length
+        for (w in widths) {
+            val result = BrailleExporter.export(
+                stream = stream,
+                format = BrailleExportFormat.BRF,
+                geometry = PageGeometry(w, 25),
+                listCells = setOf(0),
+            )
+            val lines = result.content.split("\r\n")
+            assertTrue("$w 方：折行结果不能为空", lines.isNotEmpty())
+            var body = 0
+            for (line in lines) {
+                assertTrue("$w 方：行宽 ${line.length} 超过屏宽", line.length <= w)
+                assertTrue(
+                    "$w 方：「$line」没有从两方缩进起头（悬垂缩进断了）",
+                    line.startsWith("  ") && line.length > 2,
+                )
+                body += line.length - 2
+            }
+            assertEquals("$w 方：缩进之外不得增删正文格", totalCells, body)
+        }
+    }
+
     private fun translation(cells: ByteArray) = TranslationResult(
         cells,
         IntArray(cells.size) { it },
