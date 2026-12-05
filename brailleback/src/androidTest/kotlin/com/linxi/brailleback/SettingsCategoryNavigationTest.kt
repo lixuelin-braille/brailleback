@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.linxi.brailleback.compose.DeviceConnectionComposeActivity
@@ -32,15 +33,20 @@ class SettingsCategoryNavigationTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
 
-    /** 当前 RESUMED 的 Activity。必须在主线程读，测试线程读会拿到正在变的状态。 */
-    private fun resumedActivity(): Activity? {
-        var activity: Activity? = null
+    /**
+     * 当前 RESUMED 的 Activity 列表。必须在主线程读，测试线程读会拿到正在变的状态。
+     *
+     * 返回列表而不是单个：启动子屏的过渡瞬间，主屏可能还挂着 RESUMED，
+     * 只取 firstOrNull 会读到「还没切走」的那个，表现为假失败。
+     */
+    private fun resumedActivities(): List<Activity> {
+        var activities: List<Activity> = emptyList()
         instrumentation.runOnMainSync {
-            activity = ActivityLifecycleMonitorRegistry.getInstance()
+            activities = ActivityLifecycleMonitorRegistry.getInstance()
                 .getActivitiesInStage(Stage.RESUMED)
-                .firstOrNull()
+                .toList()
         }
-        return activity
+        return activities
     }
 
     private fun clickCategoryAndAssertOpens(
@@ -59,44 +65,40 @@ class SettingsCategoryNavigationTest {
             val device = UiDevice.getInstance(instrumentation)
             val title = context.getString(titleRes)
             val row = findRow(device, title)
-            requireNotNull(row) { "设置页上找不到分类「$title」（已向上滚动三次）" }.click()
+            requireNotNull(row) { "设置页上找不到分类「$title」（列表里向下滚了三次）" }.click()
 
-            // 点击后是异步启动：等前台 Activity 变成目标子屏，最多 8 秒。
+            // 点击后是异步启动：等目标子屏进入 RESUMED，最多 8 秒。
             val deadline = System.currentTimeMillis() + 8000
-            var current: Activity? = null
+            var current: List<Activity> = emptyList()
             while (System.currentTimeMillis() < deadline) {
                 instrumentation.waitForIdleSync()
-                current = resumedActivity()
-                if (current != null && current.javaClass == expected) break
+                current = resumedActivities()
+                if (current.any { it.javaClass == expected }) break
                 Thread.sleep(100)
             }
 
             assertTrue(
-                "点「$title」后前台应为 ${expected.simpleName}，实际是 ${current?.javaClass?.simpleName ?: "无 Activity"}",
-                current != null && current.javaClass == expected,
+                "点「$title」后前台没有 ${expected.simpleName}，实际 RESUMED："
+                    + current.joinToString { it.javaClass.simpleName },
+                current.any { it.javaClass == expected },
             )
         }
     }
 
     /**
      * 分类不一定在首屏可见：屏幕小的设备上「稳定性与省电」要滚动才露出来，
-     * uiautomator 的 By.text 只命中可见节点，所以找不到就往上滚一次再试。
+     * uiautomator 的 By.text 只命中可见节点，所以找不到就在列表容器里往下滚。
+     *
+     * 不用「从屏幕坐标滑一把」：那在 Compose 列表上会被识别成点击，测试反而
+     * 打开了别的分类（2026-12-05 实测过），滚动必须发给 scrollable 容器本身。
      */
     private fun findRow(device: UiDevice, title: String): UiObject2? {
-        repeat(4) { attempt ->
+        device.findObject(By.text(title))?.let { return it }
+        val list = device.findObject(By.scrollable(true)) ?: return null
+        repeat(3) {
+            list.scroll(Direction.DOWN, 0.8f)
+            device.waitForIdle()
             device.findObject(By.text(title))?.let { return it }
-            if (attempt < 3) {
-                val width = device.displayWidth
-                val height = device.displayHeight
-                device.swipe(
-                    width / 2,
-                    (height * 0.75f).toInt(),
-                    width / 2,
-                    (height * 0.35f).toInt(),
-                    40,
-                )
-                device.waitForIdle()
-            }
         }
         return null
     }

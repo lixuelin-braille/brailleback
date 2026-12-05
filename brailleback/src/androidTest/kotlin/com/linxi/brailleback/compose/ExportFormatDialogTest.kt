@@ -82,12 +82,11 @@ class ExportFormatDialogTest {
                 descriptions = descriptions,
                 hint = hint,
             ),
-            onPrev = {}, onPrevLine = {}, onNext = {}, onNextLine = {},
-            onToc = {}, onBookmark = {}, onGoto = {}, onExport = {}, onFont = {},
-            onFontSizePick = {}, onTocPick = {}, onBookmarkPick = {},
-            onBookmarkDelete = {}, onBookmarkClear = {}, onDeletePick = {},
-            onGotoConfirm = {}, onExportPick = { picked += it },
-            onGeometryPick = {}, onCustomGeometryConfirm = { _, _ -> }, onDismissDialog = {},
+            // Screen 的动作已收进 ReaderActionBundle（见 ReaderActions.kt），
+            // 这里只需要「点格式行能报出下标」这一条，其余留默认空实现。
+            actions = ReaderActionBundle(
+                dialogs = ReaderDialogActions(onExportPick = { picked += it }),
+            ),
         )
     }
 

@@ -59,13 +59,10 @@ class ExportGeometryDialogTest {
                 labels = listOf(followLabel, fixedLabel, customLabel, wrapLabel),
                 hint = hint,
             ),
-            onPrev = {}, onPrevLine = {}, onNext = {}, onNextLine = {},
-            onToc = {}, onBookmark = {}, onGoto = {}, onExport = {}, onFont = {},
-            onFontSizePick = {}, onTocPick = {}, onBookmarkPick = {},
-            onBookmarkDelete = {}, onBookmarkClear = {}, onDeletePick = {},
-            onGotoConfirm = {}, onExportPick = {},
-            onGeometryPick = { picked += it },
-            onCustomGeometryConfirm = { _, _ -> }, onDismissDialog = {},
+            // 动作已收进 ReaderActionBundle（见 ReaderActions.kt），只留「选版面能报出下标」。
+            actions = ReaderActionBundle(
+                dialogs = ReaderDialogActions(onGeometryPick = { picked += it }),
+            ),
         )
     }
 
