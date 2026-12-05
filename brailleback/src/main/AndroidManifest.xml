@@ -410,6 +410,14 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- 盲汉翻译：由主屏工具 Tab 进入；汉字 ↔ 盲文双向互转，翻译走 service 进程，
+             本页不自建表、不对外导出（无 intent-filter）。 -->
+        <activity
+            android:name=".translate.TranslateActivity"
+            android:label="@string/translate_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <activity
              android:name=".IMESetupWizardActivity"
              android:label="@string/ime_setup_wizard_name"

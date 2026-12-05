@@ -6,17 +6,22 @@ import android.os.HandlerThread
 import android.util.Log
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 import com.googlecode.eyesfree.braille.translate.TranslatorClient
+import com.linxi.brailleback.BackTranslation
+import com.linxi.brailleback.BrailleBackTranslation
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * 中文文案 → Unicode 盲文字符串 的 Android 桥。
+ * 中文文案 ↔ Unicode 盲文 的双向 Android 桥。
  *
  * 翻译链路复用项目内既有引擎，不在本包里实现盲文表：[TranslatorClient] 绑定服务进程里的
  * TranslatorService；服务内部先用 BrailleSegmenter 做中文分词连写，再交 LibLouisWrapper
- * （liblouis 原生表）翻译。就绪后用同步 AIDL 入口 translate 取点位字节，再映射成
- * U+2800 起的盲文图案字符。
+ * （liblouis 原生表）翻译。就绪后用同步 AIDL 入口 translate / backTranslate 取结果，
+ * 正向再映射成 U+2800 起的盲文图案字符。
+ *
+ * 2026-12-05 起除 [toBraille] 外还提供 [toHanzi]（盲汉翻译工具页用）：反译按词交给
+ * [BrailleBackTranslation]，不确定处一律落问号，不静默编字。
  *
  * 线程模型（2026-11-24 两处修正，对应 docs 75 / 76 的 P2-2）：
  *
@@ -75,17 +80,49 @@ class TactileStripCaptionBridge(context: Context) {
      * @throws IllegalStateException 翻译服务初始化超时 / 失败、翻译线程不在、或本次翻译
      *   返回空结果；消息里带原因，界面兜底文案之外还能在日志里定位。
      */
-    fun toBraille(text: String): String {
+    /**
+     * 把一段中文翻译成盲文图案字符串（一方一个 U+2800..U+28FF 字符）。
+     *
+     * [timeoutMillis] 默认 [TASK_TIMEOUT_MILLIS]，只兜单条字幕；盲汉翻译页要整段正文，
+     * 由调用方传更长的预算。错误消息只带字数，不把正文拼进异常（整段正文会撑爆日志）。
+     *
+     * @throws IllegalStateException 翻译服务初始化超时 / 失败、翻译线程不在、或本次翻译
+     *   返回空结果；消息里带原因，界面兜底文案之外还能在日志里定位。
+     */
+    fun toBraille(text: String, timeoutMillis: Long = TASK_TIMEOUT_MILLIS): String {
         awaitInit()
-        return runOnBridge("翻译「$text」") {
+        return runOnBridge("翻译 ${text.length} 字", timeoutMillis) {
             ensureTranslator()
             val result = translator?.translate(text, -1, false)
-                ?: throw IllegalStateException("盲文翻译失败：$text")
+                ?: error("盲文翻译失败：${text.length} 字")
             buildString {
                 for (b in result.cells) {
                     append((0x2800 + (b.toInt() and 0xFF)).toChar())
                 }
             }
+        }
+    }
+
+    /**
+     * 把一段盲文图案字符串（U+2800 系列）反译成汉字。
+     *
+     * 逐词反译的规矩沿用 [BrailleBackTranslation]：空方是词间空格、表里没有的整词落
+     * 「?」并计数，绝不凭上下文猜字。输入若还是 BRF 的 ASCII 盲文，预处理由调用方先做
+     * （见 `BrailleTextTranslate.prepareBrailleInput`）。
+     *
+     * 返回 [BackTranslation]（internal 类型，只给同模块的盲汉翻译页用），故本函数也是
+     * internal；反译没有「整段为空就报错」的口径——全是问号也是一份诚实的结果，
+     * 所以这里只在服务/表不可用时抛异常，译文好坏交给界面按不确定数播报。
+     */
+    internal fun toHanzi(
+        stream: String,
+        timeoutMillis: Long = TEXT_TIMEOUT_MILLIS,
+    ): BackTranslation {
+        awaitInit()
+        return runOnBridge("反译 ${stream.length} 方", timeoutMillis) {
+            ensureTranslator()
+            val local = checkNotNull(translator) { "盲文翻译器未就绪" }
+            BrailleBackTranslation.toHanzi(stream) { cells -> local.backTranslate(cells) }
         }
     }
 
@@ -139,8 +176,13 @@ class TactileStripCaptionBridge(context: Context) {
      * 把 [block] 投递到桥线程执行并同步取回结果；异常原样抛回调用线程，
      * 调用线程被中断时恢复中断标记后按超时处理。
      */
-    private fun <T> runOnBridge(what: String, allowClosed: Boolean = false, block: () -> T): T {
-        if (closed && !allowClosed) throw IllegalStateException("翻译桥已关闭，$what")
+    private fun <T> runOnBridge(
+        what: String,
+        timeoutMillis: Long = TASK_TIMEOUT_MILLIS,
+        allowClosed: Boolean = false,
+        block: () -> T,
+    ): T {
+        if (closed && !allowClosed) error("翻译桥已关闭，$what")
         val done = CountDownLatch(1)
         var value: T? = null
         var failure: Throwable? = null
@@ -153,10 +195,10 @@ class TactileStripCaptionBridge(context: Context) {
                 done.countDown()
             }
         }
-        if (!posted) throw IllegalStateException("翻译桥线程已退出，$what")
+        if (!posted) error("翻译桥线程已退出，$what")
         try {
-            if (!done.await(TASK_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                throw IllegalStateException("$what 超时（${TASK_TIMEOUT_MILLIS} ms）")
+            if (!done.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                error("$what 超时（${timeoutMillis} ms）")
             }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -176,5 +218,7 @@ class TactileStripCaptionBridge(context: Context) {
         private const val INIT_TIMEOUT_MILLIS = 20_000L
         // 单次翻译上限；初始化已在调用线程完成，这里只兜住单条文案。
         private const val TASK_TIMEOUT_MILLIS = 5_000L
+        // 文本互译（盲汉翻译页）：整段正文可能上千字、上万方，单条字幕的 5 s 不够。
+        private const val TEXT_TIMEOUT_MILLIS = 20_000L
     }
 }

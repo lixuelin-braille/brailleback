@@ -57,6 +57,7 @@ import com.linxi.brailleback.ocr.OcrCaptureActivity
 import com.linxi.brailleback.onboarding.SelfCheckActivity
 import com.linxi.brailleback.tactile.TactileExportActivity
 import com.linxi.brailleback.tactile.TactileStripActivity
+import com.linxi.brailleback.translate.TranslateActivity
 import com.linxi.brailleback.utils.LogFileWriter
 import com.googlecode.eyesfree.utils.LogUtils
 
@@ -409,7 +410,7 @@ class HomeContainerActivity : AppCompatActivity(),
     /**
      * 工具 Tab 里选中一个工具：直接进它自己的页面。
      *
-     * 四个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
+     * 五个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
      * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
      *
      * 实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，从未接进入口），
@@ -418,6 +419,7 @@ class HomeContainerActivity : AppCompatActivity(),
     private fun openTool(tool: ToolboxTool) {
         val target = when (tool) {
             ToolboxTool.OCR -> OcrCaptureActivity::class.java
+            ToolboxTool.TRANSLATE -> TranslateActivity::class.java
             ToolboxTool.STRIP -> TactileStripActivity::class.java
             ToolboxTool.MATH -> MathBrailleActivity::class.java
             ToolboxTool.EXPORT -> TactileExportActivity::class.java

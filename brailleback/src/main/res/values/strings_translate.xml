@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  盲汉翻译工具页文案（工具箱第 5 项）。
+  独立于 strings.xml，键前缀 translate_ / toolbox_translate_，避免与别的页面并行改动互相覆盖。
+-->
+<resources>
+    <string name="translate_title">Hanzi and braille</string>
+    <string name="toolbox_translate_summary">Turn Hanzi into braille cells, or read braille back as Hanzi</string>
+
+    <string name="translate_input_hint">Hanzi or braille</string>
+    <string name="translate_input_example">Paste Hanzi, Unicode braille, or BRF ASCII braille</string>
+
+    <string name="translate_to_braille">Hanzi to braille</string>
+    <string name="translate_to_hanzi">Braille to Hanzi</string>
+    <string name="translate_clear">Clear</string>
+
+    <string name="translate_need_input">Please enter some text first</string>
+    <string name="translate_working">Translating…</string>
+    <string name="translate_braille_done">Braille ready: %1$d cells. Push it to the display or copy it.</string>
+    <string name="translate_hanzi_done">Hanzi ready: %1$d characters.</string>
+    <string name="translate_hanzi_uncertain">%1$d place(s) could not be read back and are marked with a question mark.</string>
+    <string name="translate_no_cells">This text contains no braille cells, so the result is the input itself.</string>
+    <string name="translate_failed">Translation failed: %1$s</string>
+
+    <string name="translate_result_label">Result</string>
+    <string name="translate_result_braille_label">Braille result, %1$d cells</string>
+
+    <string name="translate_push">Push to display</string>
+    <string name="translate_push_done">Sent. Display is %1$s</string>
+    <string name="translate_push_connected">connected</string>
+    <string name="translate_push_not_connected">not connected</string>
+
+    <string name="translate_copy">Copy</string>
+    <string name="translate_copied">Copied</string>
+</resources>

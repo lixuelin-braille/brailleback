@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  盲汉翻译工具页文案（中文）。键与 values/strings_translate.xml 一一对应。
+-->
+<resources>
+    <string name="translate_title">盲汉翻译</string>
+    <string name="toolbox_translate_summary">汉字转成盲文点位，或把盲文译回汉字</string>
+
+    <string name="translate_input_hint">汉字或盲文</string>
+    <string name="translate_input_example">粘贴汉字、Unicode 盲文，或 BRF 盲文</string>
+
+    <string name="translate_to_braille">译成盲文</string>
+    <string name="translate_to_hanzi">译成汉字</string>
+    <string name="translate_clear">清空</string>
+
+    <string name="translate_need_input">请先输入内容</string>
+    <string name="translate_working">正在翻译…</string>
+    <string name="translate_braille_done">已生成盲文，共 %1$d 方。可下发点显或复制。</string>
+    <string name="translate_hanzi_done">已译成汉字，共 %1$d 字。</string>
+    <string name="translate_hanzi_uncertain">其中 %1$d 处表里没有对应点位，已标成问号，需要人工补。</string>
+    <string name="translate_no_cells">这段里没有盲文点位，结果就是原文。</string>
+    <string name="translate_failed">翻译失败：%1$s</string>
+
+    <string name="translate_result_label">结果</string>
+    <string name="translate_result_braille_label">盲文结果，共 %1$d 方</string>
+
+    <string name="translate_push">下发点显</string>
+    <string name="translate_push_done">已下发，点显器%1$s</string>
+    <string name="translate_push_connected">已连接</string>
+    <string name="translate_push_not_connected">未连接</string>
+
+    <string name="translate_copy">复制</string>
+    <string name="translate_copied">已复制</string>
+</resources>
