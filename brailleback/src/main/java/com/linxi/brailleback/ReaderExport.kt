@@ -273,6 +273,8 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         // 播报要报「按这个版面共多少页」，得先把流铺成文本。
         // 小书本来就是 String，直接算；千万格级的紧凑流在后台展开，别在主线程摊 100MB。
         val streamSnapshot = mStream
+        // 列表项的格序号也在主线程拍快照：页数播报、体检、写盘三处必须认同一份列表。
+        val listCells = ListIndent.startCells(mSourceText, mCellSpans, mCellSpans?.size ?: 0)
         fun proceed(pages: Int) {
             announce(getString(R.string.braille_reader_export_geometry_preview,
                 geometry.columns, geometry.linesPerPage, pages))
@@ -292,12 +294,14 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
             }
         }
         if (streamSnapshot is String) {
-            proceed(BrailleExporter.pageCount(streamSnapshot, geometry, wrapMode, header != null))
+            proceed(BrailleExporter.pageCount(
+                streamSnapshot, geometry, wrapMode, header != null, listCells))
         } else {
             Thread {
                 val text = streamSnapshot.sliceOf(0)
                 val pages = try {
-                    BrailleExporter.pageCount(text, geometry, wrapMode, header != null)
+                    BrailleExporter.pageCount(
+                        text, geometry, wrapMode, header != null, listCells)
                 } catch (e: Exception) {
                     Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
                     0
@@ -422,6 +426,7 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val breakRules = cellSources?.let {
             BrailleBreakRules.fromCellSources(it.size, sourceText, it)
         }
+        val listCells = ListIndent.startCells(sourceText, cellSources, cellSources?.size ?: 0)
         Thread {
             // 紧凑流在这里展开成文本：导出与体检都按 String 走，形状不变。
             // 阳光格式的书（正文是 U+E234～U+E273 私用区点位）在这里统一换成
@@ -430,7 +435,7 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
             val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
             val result = try {
                 BrailleExporter.export(
-                    stream, format, geometry, wrapMode, breakRules, header)
+                    stream, format, geometry, wrapMode, breakRules, header, listCells)
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出编码失败: ${e.message}")
                 null
@@ -462,7 +467,8 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
                         geometry
                     }
                     ExportAuditOutcome(
-                        report = auditReport(stream, cellSources, sourceText, auditGeometry, wrapMode),
+                        report = auditReport(
+                            stream, cellSources, sourceText, auditGeometry, wrapMode, listCells),
                         paginated = format == BrailleExportFormat.BRF,
                         linesPerPage = auditGeometry.linesPerPage,
                     )
@@ -503,6 +509,7 @@ private fun BrailleReaderActivity.auditReport(
         sourceText: String,
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
+        listCells: Set<Int> = emptySet(),
     ): AuditReport? = try {
         BrailleAudit.audit(
             ExportAuditAdapter.build(
@@ -511,6 +518,7 @@ private fun BrailleReaderActivity.auditReport(
                 wrapMode = wrapMode,
                 cellSources = cellSources,
                 sourceText = sourceText,
+                listCells = listCells,
             ),
         )
     } catch (e: Exception) {

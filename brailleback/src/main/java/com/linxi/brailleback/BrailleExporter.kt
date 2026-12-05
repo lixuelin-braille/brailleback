@@ -109,17 +109,22 @@ internal object BrailleLineWrap {
         blank: Char,
         rules: BrailleBreakRules? = null,
         cellOffset: Int = 0,
+        indent: String = "",
     ): List<String> {
         require(columns > 0) { "columns must be > 0" }
+        // 悬垂缩进：列表项的每一行都从同一级缩进起头（首行与回行一致）。
+        // 缩进本身占方，所以每行可放正文的宽度是 columns - indent.length。
+        require(columns > indent.length) { "indent must leave room for content" }
         // 不折行：整段原样一行交出去。段落里本来就没有换行符，所以这里
         // 返回的单行等于「保留阅读流里原有的段落换行」。
-        if (mode == BrailleWrapMode.NONE) return listOf(raw)
+        if (mode == BrailleWrapMode.NONE) return listOf(indent + raw)
+        val width = columns - indent.length
         val out = ArrayList<String>()
         var start = 0
         while (start < raw.length) {
-            val limit = minOf(start + columns, raw.length)
+            val limit = minOf(start + width, raw.length)
             if (limit >= raw.length) {
-                out.add(raw.substring(start))
+                out.add(indent + raw.substring(start))
                 break
             }
             var cut = limit
@@ -148,7 +153,7 @@ internal object BrailleLineWrap {
                 // 真实导出口径，硬切同样不该把闭标点留在行首。
                 cut = retreatForPunctuation(raw, start, cut, blank, rules, cellOffset)
             }
-            out.add(raw.substring(start, cut))
+            out.add(indent + raw.substring(start, cut))
             start = cut
         }
         return out
@@ -239,14 +244,16 @@ object BrailleExporter {
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         rules: BrailleBreakRules? = null,
         pageHeader: ((Int) -> String)? = null,
+        listCells: Set<Int> = emptySet(),
     ): BrailleExportResult {
         // 阳光格式（U+E234～U+E273）先逐字换成 Unicode 盲文再编码：
         // 阅读流按点心点位发到点显器没问题，但写盘侧只认 U+2800 系列，
         // 不转码会把整本书当作「明眼字符」全部丢弃。
         val source = normalizeStream(stream)
         return when (format) {
-            BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules, pageHeader)
-            BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules)
+            BrailleExportFormat.BRF ->
+                exportBrf(source, geometry, wrapMode, rules, pageHeader, listCells)
+            BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules, listCells)
             BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
             // 汉字版要过反译引擎，不是点位重排：走 ReaderExport.startHanziExport。
             BrailleExportFormat.HANZI_TXT ->
@@ -274,6 +281,7 @@ object BrailleExporter {
         wrapMode: BrailleWrapMode,
         rules: BrailleBreakRules? = null,
         pageHeader: ((Int) -> String)? = null,
+        listCells: Set<Int> = emptySet(),
     ): BrailleExportResult {
         val lines = ArrayList<String>()
         // 每段的起始格号（不含段落换行）：避头尾规则表按格下标查，折行时必须
@@ -320,8 +328,11 @@ object BrailleExporter {
         val wrapped = ArrayList<String>()
         for ((idx, raw) in lines.withIndex()) {
             // NABCC 侧空方已经回写成 ASCII 空格，按词断就以空格为断点。
+            val indent = listIndentFor(raw, lineStarts[idx], ' ', listCells, geometry.columns)
+            val body = if (indent.isEmpty()) raw else raw.substring(raw.indexOfFirst { it != ' ' })
+            val bodyStart = lineStarts[idx] + (raw.length - body.length)
             wrapped += BrailleLineWrap.wrap(
-                raw, geometry.columns, wrapMode, ' ', rules, lineStarts[idx])
+                body, geometry.columns, wrapMode, ' ', rules, bodyStart, indent)
         }
 
         val sb = StringBuilder()
@@ -354,6 +365,26 @@ object BrailleExporter {
     }
 
     /**
+     * 列表项行的悬垂缩进前缀：行首实方落在 [listCells] 里就返回两方空方，否则空串。
+     *
+     * 版面窄到放不下缩进（方数不超过两方）时不缩：宁可少一层缩进，也不能让
+     * 正文一格都排不下。
+     */
+    private fun listIndentFor(
+        raw: String,
+        firstCell: Int,
+        blank: Char,
+        listCells: Set<Int>,
+        columns: Int,
+    ): String {
+        if (listCells.isEmpty() || columns <= ListIndent.CELLS + 1) return ""
+        var i = 0
+        while (i < raw.length && raw[i] == blank) i++
+        if (i >= raw.length || firstCell + i !in listCells) return ""
+        return blank.toString().repeat(ListIndent.CELLS)
+    }
+
+    /**
      * 页眉一行：把 Unicode 盲文（U+2800 系列）按正文同一套 NABCC 映射写成 ASCII 盲文，
      * 并在方数内居中。超宽直接截断——页眉不能把版面撑破。
      */
@@ -378,6 +409,7 @@ object BrailleExporter {
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
         rules: BrailleBreakRules? = null,
+        listCells: Set<Int> = emptySet(),
     ): BrailleExportResult {
         val lines = ArrayList<String>()
         val lineStarts = ArrayList<Int>()
@@ -409,8 +441,11 @@ object BrailleExporter {
         val wrapped = ArrayList<String>()
         for ((idx, raw) in lines.withIndex()) {
             // BRL 保留原字符，空方仍是 U+2800，按词断就以它作断点。
+            val indent = listIndentFor(raw, lineStarts[idx], BLANK, listCells, geometry.columns)
+            val body = if (indent.isEmpty()) raw else raw.substring(raw.indexOfFirst { it != BLANK })
+            val bodyStart = lineStarts[idx] + (raw.length - body.length)
             wrapped += BrailleLineWrap.wrap(
-                raw, geometry.columns, wrapMode, BLANK, rules, lineStarts[idx])
+                body, geometry.columns, wrapMode, BLANK, rules, bodyStart, indent)
         }
         return BrailleExportResult(wrapped.joinToString(CRLF), 0, dropped, eightDot)
     }
@@ -445,21 +480,52 @@ object BrailleExporter {
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         pageNumbers: Boolean = false,
+        listCells: Set<Int> = emptySet(),
     ): Int {
         val contentLines = if (pageNumbers) (geometry.linesPerPage - 1).coerceAtLeast(1)
         else geometry.linesPerPage
         var lines = 0
+        var cell = 0
         for (raw in stream.split('\n')) {
-            val len = raw.trimEnd('\r').length
-            lines += when {
-                len == 0 -> 1
-                // 不折行时一段只占一行，多长的段都只算一行。
-                wrapMode == BrailleWrapMode.NONE -> 1
-                else -> (len + geometry.columns - 1) / geometry.columns
-            }
+            val text = raw.trimEnd('\r')
+            lines += estimatedLines(text, cell, geometry.columns, wrapMode, listCells)
+            cell += text.length
         }
         if (lines == 0) lines = 1
         return (lines + contentLines - 1) / contentLines
+    }
+
+    /**
+     * 一段折成几行：列表项按悬垂缩进后的可用宽度算，否则按满宽算。
+     *
+     * 必须和写盘用同一个宽度，否则播报的页数会和文件里的页数对不上。
+     */
+    private fun estimatedLines(
+        text: String,
+        firstCell: Int,
+        columns: Int,
+        wrapMode: BrailleWrapMode,
+        listCells: Set<Int>,
+    ): Int {
+        if (text.isEmpty()) return 1
+        // 不折行时一段只占一行，多长的段都只算一行。
+        if (wrapMode == BrailleWrapMode.NONE) return 1
+        val leading = leadingBlanks(text)
+        if (listCells.isNotEmpty() && columns > ListIndent.CELLS + 1 &&
+            firstCell + leading in listCells
+        ) {
+            val body = text.length - leading
+            val width = columns - ListIndent.CELLS
+            return (body + width - 1) / width
+        }
+        return (text.length + columns - 1) / columns
+    }
+
+    /** 行首空方数：已归一化的 U+2800、阳光格式的空方 U+E273 与明文空格都算。 */
+    private fun leadingBlanks(text: String): Int {
+        var i = 0
+        while (i < text.length && (text[i] == BLANK || text[i] == '\uE273' || text[i] == ' ')) i++
+        return i
     }
 
     /**

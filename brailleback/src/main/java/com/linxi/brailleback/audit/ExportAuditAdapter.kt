@@ -23,6 +23,7 @@ import com.linxi.brailleback.BrailleBreakRules
 import com.linxi.brailleback.BrailleLineWrap
 import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.CellSource
+import com.linxi.brailleback.ListIndent
 import com.linxi.brailleback.PageGeometry
 
 /**
@@ -56,6 +57,7 @@ object ExportAuditAdapter {
         cellSources: List<CellSource>? = null,
         sourceText: String? = null,
         coveredChars: Set<Char> = emptySet(),
+        listCells: Set<Int> = emptySet(),
     ): AuditInput {
         val paragraphs = ArrayList<List<AuditLine>>()
         // 已走过的盲文格数（不含段落换行），用于把行首格号换算成 cellSources 下标。
@@ -71,20 +73,28 @@ object ExportAuditAdapter {
         for (raw in stream.split('\n')) {
             // 导出器逐段编码时把 '\r' 整个丢掉；这里同样丢掉，否则格序号会整体错位。
             val paragraph = raw.replace("\r", "")
+            // 列表项按导出器同一套悬垂缩进重排：每行先占两方缩进，正文可用宽度
+            // 相应少两方；非列表段落 indent 为空，行为与原先完全一致。
+            val indent = listIndentFor(paragraph, cellsBefore, listCells, geometry.columns)
+            val body = if (indent.isEmpty()) paragraph else paragraph.trimStart(BLANK_CELL)
+            val bodyStart = cellsBefore + (paragraph.length - body.length)
             val wrapped = BrailleLineWrap.wrap(
-                paragraph, geometry.columns, wrapMode, BLANK_CELL, breakRules, cellsBefore)
+                body, geometry.columns, wrapMode, BLANK_CELL, breakRules, bodyStart, indent)
+            val prefixCells = indent.length
+            var lineCell = cellsBefore
             val lines = ArrayList<AuditLine>(wrapped.size)
             for (text in wrapped) {
                 lines += AuditLine(
                     page = physicalLine / geometry.linesPerPage + 1,
                     lineInPage = physicalLine % geometry.linesPerPage + 1,
                     text = text,
-                    sourceText = sourceOfLine(text, cellsBefore, cellSources),
+                    sourceText = sourceOfLine(text, lineCell - prefixCells, cellSources),
                 )
-                // 空方也占格：折行不增删字符，逐行长度相加就是本段格数。
-                cellsBefore += text.length
+                // 缩进是导出器加的，不算阅读流里的格；空方本身仍占格。
+                lineCell += text.length - prefixCells
                 physicalLine++
             }
+            cellsBefore = lineCell
             paragraphs += lines
         }
 
@@ -114,7 +124,8 @@ object ExportAuditAdapter {
             if (isBlankCell(text[offset])) continue
             val index = firstCell + offset
             // 源区间表比流短（翻译还没落到这一格）时整行作废，不做部分对齐。
-            val ch = if (index < cellSources.size) cellSources[index].sourceText else null
+            val ch = if (index >= 0 && index < cellSources.size) cellSources[index].sourceText
+            else null
             if (ch == null) return null
             sb.append(ch)
         }
@@ -123,4 +134,18 @@ object ExportAuditAdapter {
 
     private fun isBlankCell(ch: Char): Boolean =
         ch == BLANK_CELL || ch == ' ' || ch == '\t'
+
+    /** 与 BrailleExporter 同口径：行首实方落在列表项格上就返回两方缩进前缀。 */
+    private fun listIndentFor(
+        paragraph: String,
+        firstCell: Int,
+        listCells: Set<Int>,
+        columns: Int,
+    ): String {
+        if (listCells.isEmpty() || columns <= ListIndent.CELLS + 1) return ""
+        var i = 0
+        while (i < paragraph.length && isBlankCell(paragraph[i])) i++
+        if (i >= paragraph.length || firstCell + i !in listCells) return ""
+        return BLANK_CELL.toString().repeat(ListIndent.CELLS)
+    }
 }
