@@ -3,9 +3,9 @@
  *
  * 工具 Tab 的目录契约（纯 JVM，无 Android 依赖）：
  *
- * 1. [ToolboxTool] 恰好六条，顺序固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 →
+ * 1. [ToolboxTool] 恰好七条，顺序固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 → 点位查字 →
  *    图片转点显 → 数学公式转盲文 → 触觉图导出」，这是读屏用户的常用顺序，不许按字母或笔画重排；
- * 2. 六条分别映射到六个功能页，映射写在 [HomeContainerActivity.openTool] 的
+ * 2. 七条分别映射到七个功能页，映射写在 [HomeContainerActivity.openTool] 的
  *    when 分支里——这一层没有任何编译期约束，把 STRIP 与 MATH 对调照样能编译通过，
  *    后果是用户点「图片转点显」进了数学公式页，所以用文本断言把这几对钉死；
  * 3. [HomeTab] 的序号固定为 READING、SETTINGS、TOOLBOX——TOOLBOX 必须追加在末尾。
@@ -39,13 +39,14 @@ class ToolboxCatalogTest {
     private val base = "brailleback/"
 
     @Test
-    fun `工具清单恰好六项且顺序固定`() {
+    fun `工具清单恰好七项且顺序固定`() {
         assertEquals(
             "工具清单只能有这几个入口",
             listOf(
                 ToolboxTool.OCR,
                 ToolboxTool.TRANSLATE,
                 ToolboxTool.CONVERT,
+                ToolboxTool.DOTS,
                 ToolboxTool.STRIP,
                 ToolboxTool.MATH,
                 ToolboxTool.EXPORT,
@@ -83,13 +84,14 @@ class ToolboxCatalogTest {
     // ------------------------------------------------- 枚举 → Activity 映射
 
     @Test
-    fun `六个工具各自映射到对应功能页`() {
+    fun `七个工具各自映射到对应功能页`() {
         // 这层映射写在 when 的主干上（没有查表、没有反射），所以按顺序逐条对文本。
         val activity = text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")
         val expected = listOf(
             "ToolboxTool.OCR -> OcrCaptureActivity::class.java",
             "ToolboxTool.TRANSLATE -> TranslateActivity::class.java",
             "ToolboxTool.CONVERT -> ConvertActivity::class.java",
+            "ToolboxTool.DOTS -> DotQueryActivity::class.java",
             "ToolboxTool.STRIP -> TactileStripActivity::class.java",
             "ToolboxTool.MATH -> MathBrailleActivity::class.java",
             "ToolboxTool.EXPORT -> TactileExportActivity::class.java",
@@ -97,14 +99,15 @@ class ToolboxCatalogTest {
         expected.forEach { branch ->
             assertTrue("工具映射缺失或写错：$branch", activity.contains(branch))
         }
-        // 六条必须是同一个 when 里连续的分支，中间不许插跳转以外的逻辑。
+        // 七条必须是同一个 when 里连续的分支，中间不许插跳转以外的逻辑。
         // 允许缩进与换行符差异（CRLF/LF），但顺序与相邻关系必须原样。
         assertTrue(
-            "六条映射必须是同一段连续 when 分支，顺序与工具清单一致",
+            "七条映射必须是同一段连续 when 分支，顺序与工具清单一致",
             Regex(
                 """ToolboxTool\.OCR -> OcrCaptureActivity::class\.java\s+"""
                     + """ToolboxTool\.TRANSLATE -> TranslateActivity::class\.java\s+"""
                     + """ToolboxTool\.CONVERT -> ConvertActivity::class\.java\s+"""
+                    + """ToolboxTool\.DOTS -> DotQueryActivity::class\.java\s+"""
                     + """ToolboxTool\.STRIP -> TactileStripActivity::class\.java\s+"""
                     + """ToolboxTool\.MATH -> MathBrailleActivity::class\.java\s+"""
                     + """ToolboxTool\.EXPORT -> TactileExportActivity::class\.java"""
@@ -119,11 +122,13 @@ class ToolboxCatalogTest {
         val english = text(base + "src/main/res/values/strings.xml") +
             text(base + "src/main/res/values/strings_ocr.xml") +
             text(base + "src/main/res/values/strings_translate.xml") +
-            text(base + "src/main/res/values/strings_convert.xml")
+            text(base + "src/main/res/values/strings_convert.xml") +
+            text(base + "src/main/res/values/strings_dots.xml")
         val chinese = text(base + "src/main/res/values-zh-rCN/strings.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_ocr.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_translate.xml") +
-            text(base + "src/main/res/values-zh-rCN/strings_convert.xml")
+            text(base + "src/main/res/values-zh-rCN/strings_convert.xml") +
+            text(base + "src/main/res/values-zh-rCN/strings_dots.xml")
         listOf(
             "home_tab_toolbox_title",
             "toolbox_title",
@@ -131,11 +136,13 @@ class ToolboxCatalogTest {
             "toolbox_ocr_summary",
             "toolbox_translate_summary",
             "toolbox_convert_summary",
+            "toolbox_dots_summary",
             "toolbox_strip_summary",
             "toolbox_math_summary",
             "toolbox_export_summary",
             "translate_title",
             "convert_title",
+            "dots_title",
         ).forEach { name ->
             val pattern = """<string name="$name">""".toRegex()
             // 缺中文不会报错，Android 会静默回落英文：读屏用户听到 "Toolbox"，
@@ -163,8 +170,8 @@ class ToolboxCatalogTest {
     fun toolboxSourceHasNoExperimentGateByTextSearch() {
         val screen = text(base + "src/main/java/com/linxi/brailleback/compose/ToolboxScreen.kt")
         assertEquals(
-            "工具清单必须恰好铺出六条，少一条读屏用户不会得到任何解释",
-            6,
+            "工具清单必须恰好铺出七条，少一条读屏用户不会得到任何解释",
+            7,
             ToolboxTool.entries.size,
         )
         assertEquals(
@@ -173,7 +180,7 @@ class ToolboxCatalogTest {
             screen.contains("isEnabled("),
         )
         assertTrue(
-            "六条工具必须整体铺出",
+            "七条工具必须整体铺出",
             screen.contains("ToolboxTool.entries.forEach"),
         )
     }

@@ -426,6 +426,13 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- 点位查字：由主屏工具 Tab 进入；点位解析与读法在本地，反译/正向走 service。 -->
+        <activity
+            android:name=".dots.DotQueryActivity"
+            android:label="@string/dots_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <activity
              android:name=".IMESetupWizardActivity"
              android:label="@string/ime_setup_wizard_name"

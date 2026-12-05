@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  点位查字（工具箱第 4 项）的英文文案。
+  中文见 values-zh-rCN/strings_dots.xml。缺中文不会报错，会静默回落英文，
+  所以 ToolboxCatalogTest 对两个语种都做断言。
+-->
+<resources>
+    <string name="dots_title">Dot lookup</string>
+    <string name="toolbox_dots_summary">Read a cell like 1-4-5 as letters and digits, or turn a word into dots</string>
+
+    <string name="dots_input_hint">Dots or text</string>
+    <string name="dots_input_example">1-4-5, or a word</string>
+    <string name="dots_query">Look up</string>
+    <string name="dots_reverse">Read as text</string>
+    <string name="dots_clear">Clear</string>
+    <string name="dots_push">Send to display</string>
+    <string name="dots_copy">Copy</string>
+
+    <string name="dots_need_input">Type some dots or a word first</string>
+    <string name="dots_working">Asking the translation service</string>
+    <string name="dots_cells_label">Dots</string>
+    <string name="dots_detail_label">What each cell is</string>
+    <string name="dots_hanzi_label">Read as text</string>
+    <string name="dots_hanzi_done">Read as text: %1$d character(s)</string>
+    <string name="dots_cells_count">%1$d cell(s)</string>
+    <string name="dots_from_text">Turned into braille: %1$d cells</string>
+    <string name="dots_ignored">%1$d cell(s) contained 0 or 9 and were skipped</string>
+    <string name="dots_failed">Lookup failed: %1$s</string>
+    <string name="dots_push_done">Sent to display. %1$s</string>
+    <string name="dots_push_connected">Display connected.</string>
+    <string name="dots_push_not_connected">No display connected.</string>
+    <string name="dots_copy_done">Copied</string>
+    <string name="dots_copy_empty">Nothing to copy yet</string>
+    <string name="dots_english_note">Letters, digits and punctuation follow the English braille table. In Chinese braille one cell alone is only a initial or final sound; it has to be joined with others to make a character.</string>
+</resources>
