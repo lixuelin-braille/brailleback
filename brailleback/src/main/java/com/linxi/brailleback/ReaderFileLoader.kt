@@ -12,11 +12,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
-import com.linxi.brailleback.ocr.OcrCaptureActivity
+import com.linxi.brailleback.ocr.OcrEngine
+import com.linxi.brailleback.ocr.OcrReaderText
 import com.linxi.brailleback.ocr.PdfOcrActivity
 import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /**
  * 单次能装下的源文字上限（字符）。
@@ -31,11 +33,14 @@ import java.io.ByteArrayOutputStream
  */
 private const val MAX_SOURCE_CHARS = 24_000_000
 
+/** 图片识别的解码长边：与拍照识字页一致，再大只是烧内存。 */
+private const val IMAGE_MAX_SIDE = 2000
+
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
-        // 书架里存着的图片：位图不送阅读器（会当文本解出一堆乱码），
-        // 直接转「拍照识字」，认完就能存回书架或进阅读器。
+        // 书架里存着的图片：不送文本解码（JPEG 会解出一堆乱码），
+        // 就在这个阅读页里认出文字，认完照常翻译、翻页、存进度。
         if (looksLikeImage(uri)) {
-            openOcrForImage(uri)
+            loadImageOcr(uri)
             return
         }
         takeReadGrant(uri)
@@ -528,14 +533,80 @@ private fun BrailleReaderActivity.looksLikeImage(uri: Uri): Boolean {
 }
 
 /** 图片转「拍照识字」：阅读器读不了位图，留在这里只会解出乱码。 */
-private fun BrailleReaderActivity.openOcrForImage(uri: Uri) {
-    val intent = Intent(this, OcrCaptureActivity::class.java).apply {
-        action = Intent.ACTION_VIEW
-        data = uri
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
+    val name = displayNameOf(uri)
+    val cache = imageTextCache(uri)
+    val cached = if (cache.isFile) runCatching { cache.readText() }.getOrNull() else null
+    if (!cached.isNullOrBlank()) {
+        // 认过一次的图不再重认：一张 2000 px 的图要一两秒，重开一次就等一次不合理。
+        showImageText(uri, name, cached)
+        return
     }
-    startActivity(intent)
-    finish()
+    Toast.makeText(this, R.string.ocr_working, Toast.LENGTH_SHORT).show()
+    // Toast 不一定被读屏念到：图片进来时先明确说一句，用户才知道这一两秒在干什么。
+    announce(getString(R.string.ocr_working))
+    Thread {
+        val text = try {
+            val bitmap = decodeImage(uri)
+            val result = try {
+                val engine = OcrEngine(applicationContext)
+                try {
+                    engine.run(bitmap)
+                } finally {
+                    engine.close()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            OcrReaderText.of(result).also { recognized ->
+                if (recognized.isNotBlank()) {
+                    cache.parentFile?.mkdirs()
+                    runCatching { cache.writeText(recognized) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(BrailleReaderActivity.LOG_TAG, "图片识字失败 uri=$uri", e)
+            null
+        }
+        runOnUiThread {
+            if (!isFinishing) {
+                if (text.isNullOrBlank()) {
+                    Toast.makeText(this, R.string.ocr_empty, Toast.LENGTH_LONG).show()
+                } else {
+                    showImageText(uri, name, text)
+                }
+            }
+        }
+    }.start()
+}
+
+/** 把识别到的文字接到阅读器正常的翻译/翻页链路上，和打开一本 txt 没有区别。 */
+private fun BrailleReaderActivity.showImageText(uri: Uri, name: String?, text: String) {
+    mFileUri = uri
+    mFileName = name
+    readerBookTitle(name).takeIf { it.isNotEmpty() }?.let { setReaderTitle(it) }
+    mSourceText = text
+    mSourceKind = ReaderSourceKind.TEXT
+    startTranslation(text, name, uri, resetPosition = true)
+}
+
+/** 识别结果的缓存：同一张图（同一 uri）只认一次。 */
+private fun BrailleReaderActivity.imageTextCache(uri: Uri): File =
+    File(cacheDir, "ocr/image-${Integer.toHexString(uri.toString().hashCode())}.txt")
+
+/** 解码到最长边 2000：原图 4000 像素级只会白烧内存，识别精度靠的是有效像素密度。 */
+private fun BrailleReaderActivity.decodeImage(uri: Uri): android.graphics.Bitmap {
+    val source = android.graphics.ImageDecoder.createSource(contentResolver, uri)
+    return android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        val width = info.size.width
+        val height = info.size.height
+        val longest = maxOf(width, height)
+        if (longest > IMAGE_MAX_SIDE) {
+            val scale = IMAGE_MAX_SIDE.toFloat() / longest
+            decoder.setTargetSize((width * scale).toInt(), (height * scale).toInt())
+        }
+    }
 }
 
 internal fun BrailleReaderActivity.readAllBytes(uri: Uri): ByteArray {
