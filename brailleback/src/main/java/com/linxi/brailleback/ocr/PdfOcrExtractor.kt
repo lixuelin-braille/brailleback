@@ -78,6 +78,9 @@ internal class PdfOcrExtractor(
         return text
     }
 
+    /** 这一页是否已认过（只查缓存，不渲染不识别）。 */
+    fun isCached(pageIndex: Int): Boolean = cacheFile(pageIndex).isFile
+
     /** 缓存落点：同一个 uri 的同一页共用一份，换设备/清缓存才会重算。 */
     fun cacheFile(pageIndex: Int): File =
         File(cacheRoot(), PdfOcrPages.cacheName(pageIndex))

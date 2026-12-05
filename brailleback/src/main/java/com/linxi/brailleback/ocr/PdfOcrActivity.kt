@@ -296,31 +296,53 @@ internal class PdfOcrActivity : AppCompatActivity() {
         }
     }
 
-    /** 整本识别：按页序跑，已识别的页命中缓存会直接跳过。 */
+    /**
+     * 整本识别：按页序跑，已识别的页命中缓存会直接跳过。
+     *
+     * 自动模式（从书架/阅读器进来）每次只新认 [AUTO_PAGES_PER_RUN] 页就先进正文：
+     * 六百页的扫描书整本跑十几分钟，用户不该对着「识别中」干等；先给前几页能读，
+     * 下次再打开这本，缓存命中跳过已认页，从断点往后接着认。
+     */
     private fun recognizeAll() {
         val ex = extractor ?: return
         working = true
         batchDone = 0
         pageText = null
         errorText = null
+        val auto = autoPlay
         status = getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
         job = lifecycleScope.launch {
             val pages = ArrayList<Pair<Int, String>>(totalPages)
-            for (index in 0 until totalPages) {
+            var fresh = 0
+            var index = 0
+            while (index < totalPages) {
+                val cached = ex.isCached(index)
+                if (auto && !cached && fresh >= AUTO_PAGES_PER_RUN) break
+                if (!cached) fresh++
                 val text = withContext(Dispatchers.IO) {
                     runCatching { ex.pageText(index, engine()) }
                 }.getOrDefault("")
                 pages += index to text
                 batchDone = index + 1
                 status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+                index++
             }
             working = false
             status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
-            pageText = PdfOcrPages.join(pages)
-            if (autoPlay) {
-                // 自动识别跑完：不停在这一页让用户再点一次，直接送进阅读器正文。
+            val joined = PdfOcrPages.join(pages)
+            pageText = joined
+            if (auto) {
+                // 自动识别跑完（或跑到本批上限）：不停在这一页让用户再点一次，直接送进阅读器正文。
                 autoPlay = false
-                openInReader(PdfOcrPages.join(pages))
+                val cached = withContext(Dispatchers.IO) {
+                    runCatching { ex.cachedPages() }.getOrDefault(emptyList())
+                }
+                val tip = if (cached.size < totalPages) {
+                    getString(R.string.pdf_ocr_partial_tip, cached.size, totalPages) + "\n\n"
+                } else {
+                    ""
+                }
+                openInReader(tip + PdfOcrPages.join(cached))
                 finish()
             }
         }
@@ -423,6 +445,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
         /** 阅读器传来的 uri（也接受 data: 形式）。 */
         const val EXTRA_URI = "com.linxi.brailleback.extra.PDF_URI"
+
+        /** 自动模式每批新认的页数：一页约 1–2 秒，六页还在能等住的范围内。 */
+        const val AUTO_PAGES_PER_RUN = 6
     }
 }
 
