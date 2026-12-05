@@ -218,11 +218,17 @@
     <string name="braille_reader_export_fmt_brl_desc">"真正的盲文字符，给认 Unicode 盲文的点显器和编辑器用。保留 7 点、8 点；不插分页符。"</string>
     <string name="braille_reader_export_fmt_utf">"文本（Unicode 盲文）"</string>
     <string name="braille_reader_export_fmt_utf_desc">"Unicode 盲文纯文本，一段一行，不折行。适合在手机、电脑上直接读或改，不适合刻印排版。"</string>
+    <string name="braille_reader_export_fmt_hanzi">"文本（汉字版，反译）"</string>
+    <string name="braille_reader_export_fmt_hanzi_desc">"把盲文逐词反译成普通汉字，交给老师、家长或当作业用。翻译表拿不准的地方标问号，文件开头给出总处数。不排版、不分页。"</string>
     <string name="braille_reader_export_fmt_orig">"原文件（不做转换）"</string>
     <string name="braille_reader_export_fmt_orig_desc">"把打开的那份原文件逐字节复制出去：原书的换行、原书的行宽，一个点都不改、一个字都不丢。只有从真实文件打开的书能用。"</string>
     <string name="braille_reader_export_preparing">"正在导出，请稍候…"</string>
     <string name="braille_reader_export_done">"已导出：%1$s"</string>
     <string name="braille_reader_export_orig_done">"已原样保存原文件：%1$s"</string>
+    <string name="braille_reader_export_hanzi_done">"已导出汉字版：%1$s；有 %2$d 处标了问号，需要核对"</string>
+    <string name="braille_reader_export_hanzi_header">"【反译】共 %1$d 处不确定，已标出"</string>
+    <string name="braille_reader_export_hanzi_header_clean">"【反译】未发现不确定字"</string>
+    <string name="braille_reader_export_hanzi_no_translator">"翻译服务还没就绪，暂时不能反译；稍等一下再试"</string>
     <string name="braille_reader_export_orig_no_source">"这本书没有可复制的原文件：它是从翻译缓存恢复的"</string>
     <string name="braille_reader_export_fail">"导出失败：无法写入所选位置，换一个文件夹再试"</string>
     <string name="braille_reader_export_cancelled">"已取消导出"</string>

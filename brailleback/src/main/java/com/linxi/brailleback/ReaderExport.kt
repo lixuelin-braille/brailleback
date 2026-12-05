@@ -29,6 +29,7 @@ internal fun BrailleReaderActivity.exportFormatLabelRes(format: BrailleExportFor
         BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf
         BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl
         BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf
+        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi
         BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig
     }
 
@@ -36,6 +37,7 @@ internal fun BrailleReaderActivity.exportFormatDescRes(format: BrailleExportForm
         BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf_desc
         BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl_desc
         BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf_desc
+        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi_desc
         BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig_desc
     }
 
@@ -45,6 +47,11 @@ internal fun BrailleReaderActivity.onExportPicked(index: Int) {
         // 原文件另存不看版面：字节原样复制，没有折行也没有分页，直接起 SAF。
         if (format == BrailleExportFormat.ORIGINAL) {
             startOriginalExport()
+            return
+        }
+        // 汉字版也不看版面：反译出来的是普通文字，再按方数折行只会把句子切碎。
+        if (format == BrailleExportFormat.HANZI_TXT) {
+            startHanziExport()
             return
         }
         showGeometryDialog()
@@ -227,8 +234,9 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                 BrailleExportFormat.BRF -> brfExportLauncher.launch(initialName)
                 BrailleExportFormat.BRL,
                 BrailleExportFormat.UNICODE_TXT -> textExportLauncher.launch(initialName)
-                // 已在函数开头分派给 startOriginalExport，走不到这里。
-                BrailleExportFormat.ORIGINAL -> Unit
+                // 已在函数开头分派给 startOriginalExport / startHanziExport，走不到这里。
+                BrailleExportFormat.ORIGINAL,
+                BrailleExportFormat.HANZI_TXT -> Unit
             }
         }
         if (streamSnapshot is String) {
@@ -559,6 +567,93 @@ private fun BrailleReaderActivity.auditRowLabel(
                     auditContinuousLine(page, line, linesPerPage), body)
             else -> getString(R.string.braille_reader_audit_item_noline, index, total, body)
         }
+    }
+
+/**
+ * 汉字版导出：把当前阅读流交给反译引擎，逐词反译后写 UTF-8 文本。
+ *
+ * 与盲文导出刻意分成两条路径：那边是「点位 → 字节」的排版问题（版面、折行、分页），
+ * 这边是「点位 → 汉字」的语义问题，共用同一套版面弹窗只会把两套口径缠在一起。
+ *
+ * 翻译服务是异步绑定的：没就绪时明确说「不能反译」，不能导出一个只有问号的文件。
+ */
+internal fun BrailleReaderActivity.startHanziExport() {
+        if (mExporting || isFinishing) return
+        if (mTranslatorManager.getTranslator() == null) {
+            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
+            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
+                Toast.LENGTH_LONG).show()
+            return
+        }
+        mExporting = true
+        pendingFormat = BrailleExportFormat.HANZI_TXT
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+        hanziExportLauncher.launch(
+            "${BrailleExporter.sanitizeFileName(currentBookName())}$stamp.txt")
+    }
+
+/**
+ * 汉字版写盘：反译在后台线程做（整本书可能上百万格），写盘与播报回主线程。
+ *
+ * 文件第一行是汇总「共 N 处不确定，已标出」——用 N2 的秤做「导出 → 反译 → 比对」时，
+ * 这一行就是第一道零人工筛子：0 处才有可能逐字对上，非 0 直接送人工。
+ */
+internal fun BrailleReaderActivity.onHanziExportUri(uri: Uri?) {
+        if (isFinishing) {
+            mExporting = false
+            return
+        }
+        if (uri == null) {
+            mExporting = false
+            announce(getString(R.string.braille_reader_export_cancelled))
+            Toast.makeText(this, R.string.braille_reader_export_cancelled,
+                Toast.LENGTH_SHORT).show()
+            return
+        }
+        val translator = mTranslatorManager.getTranslator()
+        if (translator == null) {
+            mExporting = false
+            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
+            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
+                Toast.LENGTH_LONG).show()
+            return
+        }
+        // 进线程前拍快照：转换途中换书会改写 mStream，导出的就不是用户看见的那一本了。
+        val streamSnapshot = mStream
+        Thread {
+            val converted = try {
+                BrailleBackTranslation.toHanzi(
+                    BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0)),
+                ) { cells -> translator.backTranslate(cells) }
+            } catch (e: Exception) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "汉字版反译失败: ${e.message}")
+                null
+            }
+            if (converted == null) {
+                runOnUiThread { exportFail() }
+                return@Thread
+            }
+            val header = if (converted.uncertainCount > 0) {
+                getString(R.string.braille_reader_export_hanzi_header, converted.uncertainCount)
+            } else {
+                getString(R.string.braille_reader_export_hanzi_header_clean)
+            }
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write("$header\n${converted.text}\n".toByteArray(StandardCharsets.UTF_8))
+                } ?: throw IOException("openOutputStream returned null")
+                val message = getString(R.string.braille_reader_export_hanzi_done,
+                    uri.lastPathSegment ?: "", converted.uncertainCount)
+                runOnUiThread {
+                    mExporting = false
+                    announce(message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "汉字版写盘失败: ${e.message}")
+                runOnUiThread { exportFail() }
+            }
+        }.start()
     }
 
 internal fun BrailleReaderActivity.exportFail() {

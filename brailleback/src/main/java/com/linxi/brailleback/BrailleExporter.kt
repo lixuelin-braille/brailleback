@@ -59,6 +59,16 @@ enum class BrailleExportFormat(val extension: String, val mime: String) {
     UNICODE_TXT("txt", "text/plain"),
 
     /**
+     * 汉字版：把盲文逐词反译成汉字，写 UTF-8 纯文本。
+     *
+     * 与 [UNICODE_TXT] 的区别是「解不解码」：那个仍是盲文（只是换了个编码），
+     * 这个是给明眼老师、家长和作业用的汉字。不排版、不分页、不折行——
+     * 反译结果是普通文字，按方数折行只会把句子切碎。走独立的写盘路径
+     * （`ReaderExport.startHanziExport`），不经过 [export]。
+     */
+    HANZI_TXT("txt", "text/plain"),
+
+    /**
      * 原文件另存：不解码、不折行、不转码，逐字节复制当前书的源文件。
      *
      * [extension] 留空——原文件的扩展名跟着源文件名走（可能是 .brf、.bdo、.docx），
@@ -237,6 +247,9 @@ object BrailleExporter {
             BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules)
             BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules)
             BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
+            // 汉字版要过反译引擎，不是点位重排：走 ReaderExport.startHanziExport。
+            BrailleExportFormat.HANZI_TXT ->
+                error("汉字版走反译导出，不应调用 BrailleExporter.export")
             // 原文件另存不走编码层：字节原样复制在 ReaderExport.onOriginalExportUri。
             BrailleExportFormat.ORIGINAL ->
                 error("原文件另存不经过编码层，不应调用 BrailleExporter.export")

@@ -21,21 +21,23 @@ class ExportFormatCatalogTest {
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(0))
         assertEquals(BrailleExportFormat.BRL, ExportFormatCatalog.formatAt(1))
         assertEquals(BrailleExportFormat.UNICODE_TXT, ExportFormatCatalog.formatAt(2))
-        assertEquals(BrailleExportFormat.ORIGINAL, ExportFormatCatalog.formatAt(3))
+        // 汉字版排在 Unicode 盲文后面、原文件另存前面：都是文本类，越靠前越常用。
+        assertEquals(BrailleExportFormat.HANZI_TXT, ExportFormatCatalog.formatAt(3))
+        assertEquals(BrailleExportFormat.ORIGINAL, ExportFormatCatalog.formatAt(4))
     }
 
     @Test
     fun outOfRangeIndexFallsBackToBrf() {
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(-1))
-        assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(5))
+        assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(6))
         assertEquals(BrailleExportFormat.BRF, ExportFormatCatalog.formatAt(99))
     }
 
     @Test
     fun everyFormatAppearsExactlyOnce() {
         val labels = ExportFormatCatalog.formats
-        // 三种盲文编码 + 原文件另存
-        assertEquals(4, labels.size)
+        // 三种盲文编码 + 汉字版 + 原文件另存
+        assertEquals(5, labels.size)
         assertEquals(labels.toSet().size, labels.size)
         BrailleExportFormat.entries.forEach { format ->
             val picks = BrailleExportFormat.entries.indices.count {

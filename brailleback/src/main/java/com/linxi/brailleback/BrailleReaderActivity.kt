@@ -303,6 +303,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         onExportUri(uri)
     }
 
+    /** 汉字版导出：反译后写 UTF-8 纯文本，与盲文导出不共用回调。 */
+    internal val hanziExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        onHanziExportUri(uri)
+    }
+
     /** 原文件另存：字节不动，扩展名由源文件名带出，MIME 统一按 octet-stream。 */
     internal val originalExportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
