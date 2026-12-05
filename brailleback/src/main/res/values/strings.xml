@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- Title for the brailleback, preferences activity. -->
@@ -313,7 +313,7 @@
     <string name="pref_braille_table_title">Braille table</string>
     <string name="table_name_eight_dot">%1$s (8-dot)</string>
     <string name="pref_cursor_dots_title">Show cursor dots</string>
-    <string name="pref_cursor_dots_summary_on">On. The cell at the cursor or focused item gets dots 7 and 8, and blinks while editing.</string>
+    <string name="pref_cursor_dots_summary_on">On. On an 8-dot table the cell at the cursor or focused item gets dots 7 and 8; a 6-dot table has no dots 7 and 8, so that cell blinks between the character and a blank instead. Blinks while editing.</string>
     <string name="pref_cursor_dots_summary_off">Off. No extra dots are added to the braille cells, and nothing blinks.</string>
     <!-- Label for the contracted mode preference. Switches between contracted (grade 2) and uncontracted (grade 1) braille. [CHAR_LIMIT=45] -->
     <string name="pref_braille_contracted_mode_title">Contracted braille</string>
@@ -775,7 +775,7 @@
     <string name="compose_code_current_hint">Double-tap to choose the current code</string>
     <string name="compose_code_current_dialog">Choose current code</string>
     <!-- 状态由 stateDescription 播报，这两条摘要刻意不含 On./Off. 前缀 -->
-    <string name="compose_settings_cursor_dots_summary_on">The cell at the cursor or focused item gets dots 7 and 8, and blinks while editing.</string>
+    <string name="compose_settings_cursor_dots_summary_on">On an 8-dot table the cell at the cursor or focused item gets dots 7 and 8; a 6-dot table has no dots 7 and 8, so that cell blinks between the character and a blank instead. Blinks while editing.</string>
     <string name="compose_settings_cursor_dots_summary_off">No extra dots are added to the braille cells, and nothing blinks.</string>
 
     <!-- 第四批：声音与行为子屏 + 音量调节对话框。

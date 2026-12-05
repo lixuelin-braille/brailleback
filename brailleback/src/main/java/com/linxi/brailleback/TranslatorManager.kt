@@ -442,7 +442,7 @@ class TranslatorManager(context: Context) :
     }
 
     /** 当前选中的是不是八点（计算机）表。 */
-    private fun isEightDotBrailleSelected(): Boolean =
+    internal fun isEightDotBrailleSelected(): Boolean =
         selectedTableInfo()?.isEightDot == true
 
     /**

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="service_description" msgid="3837907778560523486">"打开盲文提示后，用户的设备将会连接到已配对的蓝牙盲文显示屏，并以盲文形式呈现屏幕内容。盲文显示屏上的键可以用来导航屏幕、激活内容及输入文字。有关详情，请在连接后按显示屏上的空格键以及点 1、2、3（盲文中的字母 I）。"</string>
@@ -267,7 +267,7 @@
     <string name="pref_braille_table_title">"盲文表"</string>
     <string name="table_name_eight_dot">"%1$s（八点）"</string>
     <string name="pref_cursor_dots_title">"显示光标点"</string>
-    <string name="pref_cursor_dots_summary_on">"已开启。光标和焦点所在的那一格会加上第 7、8 点，编辑时闪烁。"</string>
+    <string name="pref_cursor_dots_summary_on">"已开启。光标和焦点所在的那一格：八点方案加第 7、8 点；六点方案没有这两点，改为该格在原字与空白之间闪灭。编辑时闪烁。"</string>
     <string name="pref_cursor_dots_summary_off">"已关闭。盲文格上不会多出额外点位，也不会闪烁。"</string>
     <string name="pref_braille_contracted_mode_title">缩写模式</string>
     <string name="pref_motion_mode_title">运动模式</string>
@@ -579,7 +579,7 @@
     <string name="compose_code_current_hint">双击选择当前方案</string>
     <string name="compose_code_current_dialog">选择当前方案</string>
     <!-- 状态由 stateDescription 播报，这两条摘要刻意不含「已开启。/已关闭。」前缀 -->
-    <string name="compose_settings_cursor_dots_summary_on">光标和焦点所在的那一格会加上第 7、8 点，编辑时闪烁。</string>
+    <string name="compose_settings_cursor_dots_summary_on">光标和焦点所在的那一格：八点方案加第 7、8 点；六点方案没有这两点，改为该格在原字与空白之间闪灭。编辑时闪烁。</string>
     <string name="compose_settings_cursor_dots_summary_off">盲文格上不会多出额外点位，也不会闪烁。</string>
 
     <!-- 第四批：声音与行为子屏 + 音量调节对话框。

@@ -127,6 +127,12 @@ class DisplayManager(
     private val motionMode: Boolean get() = runtimeState.value.motionMode
     internal val cursorDotsEnabled: Boolean get() = runtimeState.value.cursorDots
     /**
+     * 当前方案是不是八点（计算机）盲文。覆盖层据此决定光标怎么标：
+     * 八点加第 7、8 点，六点没有这两点，只能清空该格靠闪烁提示（见 [CursorOverlay]）。
+     */
+    internal val eightDotBrailleSelected: Boolean
+        get() = translatorManager.isEightDotBrailleSelected()
+    /**
      * Cursor position last passed to the translate method of the translator. We use this because
      * it is more reliable than the position maps inside contracted words. In the common case
      * where there is just one selection/focus on the display at the same time, this gives better

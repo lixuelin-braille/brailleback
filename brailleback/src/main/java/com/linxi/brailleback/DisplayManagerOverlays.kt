@@ -26,11 +26,12 @@ import android.text.Spanned
  * 选区格集合与光标点开关在 [DisplayManager] 里由 private 放宽为 internal。
  */
 
-/** Dot pattern used to overlay characters under a selection. */
-// TODO: Make customizable.
-private const val SELECTION_DOTS = 0xC0
-/** Dot pattern used to overlay characters in a focused element. */
-// TODO: Make customizable.
+/**
+ * Dot pattern used to overlay characters in a focused element.
+ *
+ * 焦点格不变：八点设备加第 7、8 点；六点上这两点是空操作，焦点本来就不需要闪
+ * （见 [BlinkPolicy] 的注释），所以这里保持原样，只有光标/选区走 [CursorOverlay]。
+ */
 private const val FOCUS_DOTS = 0xC0
 
 /**
@@ -61,10 +62,11 @@ internal fun DisplayManager.markSelection(spanned: Spanned): Int {
         }
         if (cursorDotsEnabled) {
             copyOverlaidContent()
+            val eightDot = eightDotBrailleSelected
             var i = start
             while (i < end && i < overlaidBrailleContent.size) {
                 overlaidBrailleContent[i] =
-                    (overlaidBrailleContent[i].toInt() or SELECTION_DOTS).toByte()
+                    CursorOverlay.cell(overlaidBrailleContent[i], eightDot)
                 selectionCells.add(i)
                 ++i
             }
