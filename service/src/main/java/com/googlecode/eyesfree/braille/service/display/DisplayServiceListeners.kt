@@ -56,6 +56,7 @@ fun DisplayService.createUsbListener(): UsbDisplayConnection.Listener =
         }
         ConnectionDiagnosticsState.usbActive = true
         ConnectionDiagnosticsState.lastFailureReason = null
+        armPauseKeysFor(properties)
         mHandler.onDisplayConnected(properties)
     }
 

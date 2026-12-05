@@ -355,6 +355,9 @@ class DriverThread(
             statNativeOk += 1
             consecutiveWriteFailures = 0
             lastSuccessAt = SystemClock.uptimeMillis()
+            // 恢复后必须复位「已报过死链」的闸门，否则一次自愈之后就再也升不了级：
+            // 后续每次卡死都会被 compareAndSet 挡掉，表现就是「重启一次好一阵，之后永久停住」。
+            driverFailureNotified.set(false)
         } else {
             statNativeFail += 1
             consecutiveWriteFailures += 1

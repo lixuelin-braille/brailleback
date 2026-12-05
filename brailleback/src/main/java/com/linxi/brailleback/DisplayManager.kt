@@ -358,14 +358,34 @@ class DisplayManager(
         // sendMappedEvent 还会对带位置参数的命令做坐标换算，晚一步都会走错分支。
         // 这里是 brltty/JNI 主路径的输入事件汇聚点。
         val effectiveEvent = applyCustomKeyMap(event) ?: return
+        val lineKeysPan = panLineKeyGate.shouldPan(display?.displayProperties,
+                // 正文可编辑且输入法展开时，K1/K3 归输入法用于光标与候选词。
+                currentContent.isEditable() && context.imeNavigationMode?.isImeOpen() == true)
         // We're called from within the handler thread, so we forward
         // the call only if we are going to invoke the user's callback.
         when (effectiveEvent.command) {
             BrailleInputEvent.CMD_NAV_PAN_LEFT -> panLeft()
             BrailleInputEvent.CMD_NAV_PAN_RIGHT -> panRight()
+            // K1/K3（本机上报为上一行/下一行，code=1/2）在服务侧就地翻屏，
+            // 不下发给导航模式。做法与用户版 brailleback 一致：
+            //   用户版 DisplayManager.onInputEvent 把这两个命令直接接到 panLeft/panRight。
+            // 不下发的原因：DefaultNavigationMode 里 lineNext 等于「向右平移一屏直到溢出」，
+            // 在长正文里按一下就直接触发 overflow → 跳到下一个可聚焦节点（换到另一条消息），
+            // 用户看到的是「按 K3 焦点跑了」，而不是往下看内容。
+            // 走到本类的 panLeft/panRight 后，一按 = 整行（整屏）上下翻；
+            // 只有翻到头、真的没有更多内容时才回调 overflow，才会换焦点。
+            // 例外：正在盲文输入法里编辑正文时不拦，交回导航模式做光标/候选词移动，
+            // 否则打字时这两个键就没法选候选、挪光标了。
+            BrailleInputEvent.CMD_NAV_LINE_PREVIOUS ->
+                if (lineKeysPan) panLeft() else sendMappedEvent(effectiveEvent)
+            BrailleInputEvent.CMD_NAV_LINE_NEXT ->
+                if (lineKeysPan) panRight() else sendMappedEvent(effectiveEvent)
             else -> sendMappedEvent(effectiveEvent)
         }
     }
+
+    /** 这两个键要不要在服务侧就地翻屏，判定逻辑见 [PanLineKeyGate]。 */
+    private val panLineKeyGate = PanLineKeyGate()
 
     /** 单层查表替换命令码；白名单保证源命令不带位置/点位参数，argument 原样保留。 */
     private fun applyCustomKeyMap(event: BrailleInputEvent): BrailleInputEvent? {
