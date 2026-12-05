@@ -45,7 +45,10 @@ android {
         buildConfigField "int", "DIAG_LOG_LEVEL",
                 (project.findProperty("diagLogLevel") ?: "-1").toString()
         ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
+            // 2026-12-05 用户决定只出 64 位（arm64-v8a）：去掉 32 位那套原生库省约 14 MB。
+            // 代价是 armeabi-v7a 老机（多为 2018 年前的低端机）装不上；
+            // 需要回滚就改回 'armeabi-v7a', 'arm64-v8a' 两行一起加回。
+            abiFilters 'arm64-v8a'
         }
     }
     buildTypes {
