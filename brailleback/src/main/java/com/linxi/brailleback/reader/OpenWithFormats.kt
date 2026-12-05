@@ -50,7 +50,9 @@ internal object OpenWithFormats {
      * 图片后缀：不送阅读器，改送「拍照识字」页识别成文本。
      * 这里必须是「有结论」的格式，否则 provider 报 octet-stream 时会被当纯文本硬解码。
      */
-    val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif")
+    val IMAGE_EXT = setOf(
+        "jpg", "jpeg", "jfif", "png", "gif", "bmp", "webp", "heic", "heif", "avif",
+    )
 
     /**
      * 明确不支持的二进制/排版格式。口径与
@@ -87,6 +89,8 @@ internal object OpenWithFormats {
         "application/x-rar-compressed" to "rar",
         "application/vnd.rar" to "rar",
         "image/jpeg" to "jpg",
+        "image/jfif" to "jfif",
+        "image/avif" to "avif",
         "image/png" to "png",
         "image/gif" to "gif",
         "image/bmp" to "bmp",

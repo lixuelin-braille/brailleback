@@ -32,6 +32,7 @@
     <string name="pdf_ocr_recognize">Recognise this page</string>
     <string name="pdf_ocr_recognize_all">Recognise the whole book (%1$d pages)</string>
     <string name="pdf_ocr_cancel">Cancel</string>
+    <string name="pdf_ocr_cancelled">Stopped at page %1$d of %2$d</string>
     <string name="pdf_ocr_opening">Opening the PDF</string>
     <string name="pdf_ocr_working_page">Recognising page %1$d</string>
     <string name="pdf_ocr_batch_progress">Finished %1$d of %2$d pages</string>

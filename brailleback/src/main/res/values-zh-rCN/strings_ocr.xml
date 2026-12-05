@@ -30,6 +30,7 @@
     <string name="pdf_ocr_recognize">识别本页</string>
     <string name="pdf_ocr_recognize_all">识别全书（%1$d 页）</string>
     <string name="pdf_ocr_cancel">取消</string>
+    <string name="pdf_ocr_cancelled">已停止，识别到第 %1$d / %2$d 页</string>
     <string name="pdf_ocr_opening">正在打开 PDF</string>
     <string name="pdf_ocr_working_page">正在识别第 %1$d 页</string>
     <string name="pdf_ocr_batch_progress">已完成 %1$d / %2$d 页</string>

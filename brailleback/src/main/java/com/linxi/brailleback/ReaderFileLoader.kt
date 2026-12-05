@@ -12,8 +12,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.linxi.brailleback.ocr.EmbeddedImageOcr
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.OcrReaderText
+import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_AUTO
 import com.linxi.brailleback.ocr.PdfOcrActivity
 import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
@@ -174,20 +176,38 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         when (val extracted = SlideTextExtractor.extract(bytes, name)) {
                             is SlideTextExtractor.Result.Success -> extracted.text
                             is SlideTextExtractor.Result.Failure ->
-                                throw IllegalStateException(slideFailureMessage(extracted))
+                                if (extracted == SlideTextExtractor.Result.Failure.NoText) {
+                                    embeddedImageText(bytes, name, uri)
+                                        ?: throw IllegalStateException(
+                                            slideFailureMessage(extracted))
+                                } else {
+                                    throw IllegalStateException(slideFailureMessage(extracted))
+                                }
                         }
                     // 老式办公文档：.doc（POI/HWPF）、.odt/.fodt（zip + XML）、.rtf（控制字剥离）。
                     LegacyTextExtractor.supports(name) ->
                         when (val extracted = LegacyTextExtractor.extract(bytes, name)) {
                             is LegacyTextExtractor.Result.Success -> extracted.text
                             is LegacyTextExtractor.Result.Failure ->
-                                throw IllegalStateException(legacyFailureMessage(extracted))
+                                if (extracted == LegacyTextExtractor.Result.Failure.NoText) {
+                                    embeddedImageText(bytes, name, uri)
+                                        ?: throw IllegalStateException(
+                                            legacyFailureMessage(extracted))
+                                } else {
+                                    throw IllegalStateException(legacyFailureMessage(extracted))
+                                }
                         }
                     EbookTextExtractor.supports(name) ->
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                             is EbookTextExtractor.Result.Success -> extracted.text
                             is EbookTextExtractor.Result.Failure ->
-                                throw IllegalStateException(ebookFailureMessage(extracted))
+                                if (extracted == EbookTextExtractor.Result.Failure.NoText) {
+                                    embeddedImageText(bytes, name, uri)
+                                        ?: throw IllegalStateException(
+                                            ebookFailureMessage(extracted))
+                                } else {
+                                    throw IllegalStateException(ebookFailureMessage(extracted))
+                                }
                         }
                     else ->
                         when (val document =
@@ -215,6 +235,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                     val intent = Intent(this, PdfOcrActivity::class.java).apply {
                         data = e.uri
+                        // 进来就整本识别，识别完直接回阅读器正文——用户不用再点「识别全书」。
+                        putExtra(PDF_OCR_EXTRA_AUTO, true)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(intent)
@@ -593,6 +615,28 @@ private fun BrailleReaderActivity.showImageText(uri: Uri, name: String?, text: S
 /** 识别结果的缓存：同一张图（同一 uri）只认一次。 */
 private fun BrailleReaderActivity.imageTextCache(uri: Uri): File =
     File(cacheDir, "ocr/image-${Integer.toHexString(uri.toString().hashCode())}.txt")
+
+/**
+ * 图片型文档（epub/docx/pptx/odt）提取不到文字时的兜底：逐张识别图里的字。
+ * 结果按 uri 缓存——一本图册认一次要几十秒，重开时不该再等一遍。
+ */
+private fun BrailleReaderActivity.embeddedImageText(
+    bytes: ByteArray,
+    name: String?,
+    uri: Uri,
+): String? {
+    if (!EmbeddedImageOcr.supports(name)) return null
+    val cache = File(cacheDir, "ocr/doc-${Integer.toHexString(uri.toString().hashCode())}.txt")
+    if (cache.isFile) {
+        runCatching { cache.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+    }
+    val text = EmbeddedImageOcr.run(this, bytes) { message ->
+        runOnUiThread { announce(message) }
+    } ?: return null
+    cache.parentFile?.mkdirs()
+    runCatching { cache.writeText(text) }
+    return text
+}
 
 /** 解码到最长边 2000：原图 4000 像素级只会白烧内存，识别精度靠的是有效像素密度。 */
 private fun BrailleReaderActivity.decodeImage(uri: Uri): android.graphics.Bitmap {

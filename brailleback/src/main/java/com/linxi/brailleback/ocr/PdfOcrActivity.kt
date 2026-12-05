@@ -15,6 +15,7 @@
 
 package com.linxi.brailleback.ocr
 
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -71,6 +72,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
     private var batchDone by mutableStateOf(0)
     private var errorText by mutableStateOf<String?>(null)
     private var askConfirmAll by mutableStateOf(false)
+
+    /** 进来就整本识别、跑完直接进阅读器（从阅读器/书架打开扫描件时置 true）。 */
+    private var autoPlay by mutableStateOf(false)
 
     private var extractor: PdfOcrExtractor? = null
     private var engine: OcrEngine? = null
@@ -168,35 +172,47 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
             if (working) {
                 OutlinedButton(
-                    onClick = { job?.cancel(); working = false; status = "" },
+                    onClick = {
+                        // 取消后不再自动进阅读器：用户既然停了，就留在这一页看他认过的内容。
+                        autoPlay = false
+                        job?.cancel()
+                        working = false
+                        status = getString(R.string.pdf_ocr_cancelled, batchDone, totalPages)
+                        showCachedPages()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(getString(R.string.pdf_ocr_cancel)) }
             }
 
-            val shown = pageText
-            if (shown == null) {
-                Text(getString(R.string.pdf_ocr_hint), modifier = Modifier.fillMaxWidth())
-            } else {
-                Text(
-                    text = shown,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = shown },
-                )
-                Button(
-                    onClick = { openInReader(shown) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(getString(R.string.ocr_open_reader)) }
-                Button(
-                    onClick = { saveToShelf() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(getString(R.string.ocr_save_shelf)) }
-                TextButton(
-                    onClick = { copyText(shown) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(getString(R.string.ocr_copy)) }
-            }
+            PageResult(pageText)
         }
+    }
+
+    /** 结果区：没有结果就只说一句提示，有结果才给「打开/存书架/复制」。 */
+    @Composable
+    private fun PageResult(shown: String?) {
+        if (shown == null) {
+            Text(getString(R.string.pdf_ocr_hint), modifier = Modifier.fillMaxWidth())
+            return
+        }
+        Text(
+            text = shown,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = shown },
+        )
+        Button(
+            onClick = { openInReader(shown) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(getString(R.string.ocr_open_reader)) }
+        Button(
+            onClick = { saveToShelf() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(getString(R.string.ocr_save_shelf)) }
+        TextButton(
+            onClick = { copyText(shown) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(getString(R.string.ocr_copy)) }
     }
 
     override fun onDestroy() {
@@ -217,13 +233,23 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
     private fun openDocument(uri: Uri) {
         status = getString(R.string.pdf_ocr_opening)
+        val auto = intent?.getBooleanExtra(PDF_OCR_EXTRA_AUTO, false) == true
         lifecycleScope.launch {
             val opened = withContext(Dispatchers.IO) {
                 runCatching { PdfOcrExtractor(applicationContext, uri) }
             }
             opened.fold(
                 onSuccess = { extractor = it; totalPages = it.pageCount
-                    if (totalPages > 0) status = "" else status = getString(R.string.pdf_ocr_no_pages) },
+                    if (totalPages <= 0) {
+                        status = getString(R.string.pdf_ocr_no_pages)
+                    } else if (auto) {
+                        // 从阅读器/书架进来：不用点按钮，进来就整本识别，识别完直接进正文。
+                        autoPlay = true
+                        status = ""
+                        recognizeAll()
+                    } else {
+                        status = ""
+                    } },
                 onFailure = { e -> errorText = getString(R.string.pdf_ocr_open_failed, e.message ?: "")
                     status = "" },
             )
@@ -291,12 +317,29 @@ internal class PdfOcrActivity : AppCompatActivity() {
             working = false
             status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
             pageText = PdfOcrPages.join(pages)
+            if (autoPlay) {
+                // 自动识别跑完：不停在这一页让用户再点一次，直接送进阅读器正文。
+                autoPlay = false
+                openInReader(PdfOcrPages.join(pages))
+                finish()
+            }
         }
     }
 
     private fun engine(): OcrEngine {
         engine?.let { return it }
         return OcrEngine(applicationContext).also { engine = it }
+    }
+
+    /** 把已经落在缓存里的页拼出来显示：整本跑到一半取消时，不能让用户看着一片空白。 */
+    private fun showCachedPages() {
+        val ex = extractor ?: return
+        lifecycleScope.launch {
+            val pages = withContext(Dispatchers.IO) {
+                runCatching { ex.cachedPages() }.getOrDefault(emptyList())
+            }
+            if (pages.isNotEmpty()) pageText = PdfOcrPages.join(pages)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -382,3 +425,6 @@ internal class PdfOcrActivity : AppCompatActivity() {
         const val EXTRA_URI = "com.linxi.brailleback.extra.PDF_URI"
     }
 }
+
+/** 「进来就整本识别、跑完直接进阅读器」的 extra；阅读器/书架分流扫描件时带进来。 */
+internal const val PDF_OCR_EXTRA_AUTO = "com.linxi.brailleback.extra.PDF_AUTO"
