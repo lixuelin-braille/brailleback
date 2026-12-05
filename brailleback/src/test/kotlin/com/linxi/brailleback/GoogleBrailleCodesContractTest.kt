@@ -177,7 +177,14 @@ class GoogleBrailleCodesContractTest {
     @Test
     fun uncoveredLegacyTablesAreListedAfterTheGoogleGroups() {
         val rows = rows()
-        val legacy = rows.filterNot { it.id.startsWith(GoogleBrailleCodes.ID_PREFIX) }
+        // zhcn-cbs-ext 是 2026-12-04 新增的独立扩展表，不属于老用户 braille_table 引用的旧表；
+        // 单列检查它进没进清单，再从「旧表去向」的统计里排除，否则 81 条这杆秤会被新表带偏。
+        assertEquals(
+            "新增扩展表要在清单里",
+            1,
+            rows.count { it.id == "zhcn-cbs-ext" },
+        )
+        val legacy = rows.filterNot { it.id.startsWith(GoogleBrailleCodes.ID_PREFIX) || it.id == "zhcn-cbs-ext" }
         assertEquals("旧表条目 81 条", 81, legacy.size)
         val covered = legacy.filter { GoogleBrailleCodes.legacyEquivalent(it.id) != null }
         val extras = legacy.filter { GoogleBrailleCodes.legacyEquivalent(it.id) == null }

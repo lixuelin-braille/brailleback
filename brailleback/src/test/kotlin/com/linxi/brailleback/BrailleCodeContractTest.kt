@@ -266,12 +266,19 @@ class BrailleCodeContractTest {
             googleChinese.mapNotNull { attr(it, "id") }.toSet(),
         )
         assertEquals("谷歌中文方案全是六点", 5, googleChinese.count { attr(it, "dots") == "6" })
+        // 2026-12-04 新增的 zhcn-cbs-ext 是全新扩展表，不是老用户 braille_table 会引用的旧表，
+        // 单列断言；再从「旧表」里扣掉，否则下面那杆秤的数字会被新表带偏。
+        assertEquals(
+            "新增的通用盲文扩展表必须能在清单里选到",
+            1,
+            chinese.count { attr(it, "id") == "zhcn-cbs-ext" },
+        )
         assertEquals(
             "旧中文表必须留在清单里，否则老用户的 braille_table 解析不出来。" +
-                "字节级相同的 4 张（cbs/current/g1/g2）已删，只剩 3 张谷歌没有的：" +
-                "zh-comp8、zh-TW-comp8、zh-CN-sun-word",
+                "字节级相同的 4 张（cbs/current/g1/g2）已删，只剩 3 张谷歌没有的旧表：" +
+                "zh-comp8、zh-TW-comp8、zh-CN-sun-word（zhcn-cbs-ext 是新增表，不计入这 3 张）",
             3,
-            chinese.size - googleChinese.size,
+            chinese.size - googleChinese.size - chinese.count { attr(it, "id") == "zhcn-cbs-ext" },
         )
     }
 
