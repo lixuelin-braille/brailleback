@@ -20,10 +20,11 @@ class ExportGeometryCatalogTest {
     fun noDisplayMeansNoFollowItem() {
         val choices = ExportGeometryCatalog.choices(null, columns, lines, 25)
         assertEquals(GeometryChoice.Fixed(20, 20), choices.first())
-        assertEquals(GeometryChoice.Custom, choices[choices.lastIndex - 1])
-        // 4 档方数 × 3 档行数 + 自定义 + 折行开关
-        assertEquals(14, choices.size)
-        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), choices.last())
+        assertEquals(GeometryChoice.Custom, choices[choices.lastIndex - 2])
+        // 4 档方数 × 3 档行数 + 自定义 + 折行开关 + 页码开关
+        assertEquals(15, choices.size)
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), choices[choices.lastIndex - 1])
+        assertEquals(GeometryChoice.PageNumberToggle(false), choices.last())
     }
 
     @Test
@@ -31,18 +32,26 @@ class ExportGeometryCatalogTest {
         val choices = ExportGeometryCatalog.choices(32, columns, lines, 25)
         assertEquals(GeometryChoice.FollowDisplay(32, 25), choices[0])
         assertEquals(GeometryChoice.Fixed(20, 20), choices[1])
-        assertEquals(15, choices.size)
-        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), choices.last())
+        assertEquals(16, choices.size)
+        assertEquals(GeometryChoice.PageNumberToggle(false), choices.last())
+    }
+
+    @Test
+    fun pageNumberToggleReflectsCurrentSetting() {
+        val off = ExportGeometryCatalog.choices(null, columns, lines, 25, pageNumbers = false)
+        assertEquals(GeometryChoice.PageNumberToggle(false), off.last())
+        val on = ExportGeometryCatalog.choices(null, columns, lines, 25, pageNumbers = true)
+        assertEquals(GeometryChoice.PageNumberToggle(true), on.last())
     }
 
     @Test
     fun wrapToggleReflectsCurrentMode() {
         val word = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.WORD)
-        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), word.last())
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.WORD), word[word.lastIndex - 1])
         val cell = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.CELL)
-        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.CELL), cell.last())
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.CELL), cell[cell.lastIndex - 1])
         val none = ExportGeometryCatalog.choices(null, columns, lines, 25, BrailleWrapMode.NONE)
-        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.NONE), none.last())
+        assertEquals(GeometryChoice.WrapToggle(BrailleWrapMode.NONE), none[none.lastIndex - 1])
     }
 
     @Test

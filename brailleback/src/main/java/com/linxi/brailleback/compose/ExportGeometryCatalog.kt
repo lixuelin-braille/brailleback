@@ -29,6 +29,13 @@ internal sealed interface GeometryChoice {
 
     /** 折行方式开关：点一下换到下一档，不立即导出。 */
     data class WrapToggle(val mode: BrailleWrapMode) : GeometryChoice
+
+    /**
+     * 页码开关：BRF 每页页眉加一行「第 X 页」。
+     *
+     * 只对 BRF 生效（只有它分页）；BRL / 文本连续行，没有页可言。
+     */
+    data class PageNumberToggle(val enabled: Boolean) : GeometryChoice
 }
 
 internal object ExportGeometryCatalog {
@@ -59,6 +66,7 @@ internal object ExportGeometryCatalog {
         fixedLines: List<Int>,
         linesForFollow: Int,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
+        pageNumbers: Boolean = false,
     ): List<GeometryChoice> {
         val cells = followCells(reportedCells)
         return buildList {
@@ -70,6 +78,7 @@ internal object ExportGeometryCatalog {
             }
             add(GeometryChoice.Custom)
             add(GeometryChoice.WrapToggle(wrapMode))
+            add(GeometryChoice.PageNumberToggle(pageNumbers))
         }
     }
 

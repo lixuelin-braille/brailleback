@@ -254,6 +254,11 @@
     <string name="braille_reader_export_wrap_word_announce">"已改成按词断：行尾停在词与词之间的空方，词不会被劈开"</string>
     <string name="braille_reader_export_wrap_cell_announce">"已改成按方数硬切：每行填满，行尾可能劈开词或音节"</string>
     <string name="braille_reader_export_wrap_none_announce">"已改成不折行：一段一行，行宽跟原书当前排版走"</string>
+    <string name="braille_reader_export_page_number_on">"页码：开（点按关闭）"</string>
+    <string name="braille_reader_export_page_number_off">"页码：关（点按打开）"</string>
+    <string name="braille_reader_export_page_number_on_announce">"已打开页码：每页第一行印「第几页」"</string>
+    <string name="braille_reader_export_page_number_off_announce">"已关闭页码：每页恢复满行"</string>
+    <string name="braille_reader_export_page_label">"第%1$d页"</string>
     <string name="braille_reader_export_geometry_item">"%1$d 方 × %2$d 行"</string>
     <string name="braille_reader_export_geometry_custom">"自定义…"</string>
     <string name="braille_reader_export_geometry_preview">"每行 %1$d 方、每页 %2$d 行、共 %3$d 页"</string>

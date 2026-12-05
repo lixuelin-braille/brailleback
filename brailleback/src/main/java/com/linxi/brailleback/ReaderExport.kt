@@ -64,6 +64,7 @@ internal fun BrailleReaderActivity.geometryChoices(): List<GeometryChoice> = Exp
         fixedLines = PageGeometry.PRESET_LINES,
         linesForFollow = loadGeometry().linesPerPage,
         wrapMode = exportWrapMode(),
+        pageNumbers = pageNumbersEnabled(),
     )
 
 internal fun BrailleReaderActivity.showGeometryDialog() {
@@ -84,6 +85,9 @@ internal fun BrailleReaderActivity.showGeometryDialog() {
                         BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell
                         BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none
                     })
+                is GeometryChoice.PageNumberToggle -> getString(
+                    if (choice.enabled) R.string.braille_reader_export_page_number_on
+                    else R.string.braille_reader_export_page_number_off)
             }
         }
         val reported = ExportGeometryCatalog.followCells(mReportedCells)
@@ -125,6 +129,15 @@ internal fun BrailleReaderActivity.onGeometryPicked(which: Int) {
                         BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell_announce
                         BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none_announce
                     }))
+                showGeometryDialog()
+            }
+            is GeometryChoice.PageNumberToggle -> {
+                // 页码同理：先改状态、播报，再重建弹窗；不在这里导出。
+                val next = !choice.enabled
+                savePageNumbers(next)
+                announce(getString(
+                    if (next) R.string.braille_reader_export_page_number_on_announce
+                    else R.string.braille_reader_export_page_number_off_announce))
                 showGeometryDialog()
             }
         }
@@ -200,6 +213,42 @@ internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = ExportGeom
         reportedCells = mReportedCells,
     )
 
+/** 导出页码：BRF 每页页眉印「第 X 页」；默认开，关掉后版面容量恢复满行。 */
+internal fun BrailleReaderActivity.pageNumbersEnabled(): Boolean =
+        SettingsStore.get(this).getBoolean(BrailleReaderActivity.KEY_EXPORT_PAGE_NUMBERS, true)
+
+internal fun BrailleReaderActivity.savePageNumbers(enabled: Boolean) {
+        SettingsStore.get(this).edit()
+            .putBoolean(BrailleReaderActivity.KEY_EXPORT_PAGE_NUMBERS, enabled)
+            .apply()
+    }
+
+/**
+ * 页眉生成器：把「第 N 页」正向译成盲文点位，交给编码层按 NABCC 回写。
+ *
+ * 为什么不用资源里写死的点阵：中文盲文「第」「页」和数符都随翻译表走，
+ * 写死一份点阵等于绕开用户当前的表，换表后就对不上了。
+ *
+ * 只在 BRF 导出时使用（只有 BRF 分页）；翻译服务没就绪就返回 null，
+ * 由调用方退回「无页码」的版面——总比导出一份页眉全是问号的文件强。
+ */
+internal fun BrailleReaderActivity.pageHeaderProvider(): ((Int) -> String)? {
+        if (!pageNumbersEnabled()) return null
+        val translator = mTranslatorManager.getTranslator() ?: return null
+        val template = getString(R.string.braille_reader_export_page_label)
+        val cache = HashMap<Int, String>()
+        return { page ->
+            cache.getOrPut(page) {
+                val cells = translator.translate(template.format(page), 0)?.cells
+                buildString {
+                    cells?.forEach { byte ->
+                        append((0x2800 + (byte.toInt() and 0x3F)).toChar())
+                    }
+                }
+            }
+        }
+    }
+
 internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         // 原文件另存不排版、不分页，版面弹窗与页数播报对它都没有意义。
         if (format == BrailleExportFormat.ORIGINAL) {
@@ -213,6 +262,9 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         // 折行方式同样在进线程前定死：页数播报和实际写盘必须按同一档折行，
         // 「不折行」时一段只算一行，页数和折行档对不上就会播报一个假页数。
         val wrapMode = exportWrapMode()
+        // 页码也是进线程前定死：页眉占一行，页数、体检、写盘三处要用同一个容量。
+        // 只有 BRF 分页，其余格式没有页可言，不做页眉。
+        val header = if (format == BrailleExportFormat.BRF) pageHeaderProvider() else null
         val base = BrailleExporter.sanitizeFileName(currentBookName())
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
             .format(Date())
@@ -240,12 +292,12 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
             }
         }
         if (streamSnapshot is String) {
-            proceed(BrailleExporter.pageCount(streamSnapshot, geometry, wrapMode))
+            proceed(BrailleExporter.pageCount(streamSnapshot, geometry, wrapMode, header != null))
         } else {
             Thread {
                 val text = streamSnapshot.sliceOf(0)
                 val pages = try {
-                    BrailleExporter.pageCount(text, geometry, wrapMode)
+                    BrailleExporter.pageCount(text, geometry, wrapMode, header != null)
                 } catch (e: Exception) {
                     Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
                     0
@@ -363,6 +415,8 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val streamSnapshot = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
+        // 页眉函数也在这里拍快照：页数播报、体检、写盘必须按同一份页码口径。
+        val header = if (format == BrailleExportFormat.BRF) pageHeaderProvider() else null
         // 避头尾规则表也在这里拍快照：它和 cellSources 必须对应同一份阅读流，
         // 进线程后再取会被换书改写，导出结果与体检就会判定不一致。
         val breakRules = cellSources?.let {
@@ -375,7 +429,8 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
             // 两边必须看同一份编码，否则格数与行列对不上。
             val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
             val result = try {
-                BrailleExporter.export(stream, format, geometry, wrapMode, breakRules)
+                BrailleExporter.export(
+                    stream, format, geometry, wrapMode, breakRules, header)
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出编码失败: ${e.message}")
                 null
@@ -399,10 +454,17 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
                 val audit = if (format == BrailleExportFormat.UNICODE_TXT) {
                     null
                 } else {
+                    // 页眉占了每页第一行：体检的「页内行号」必须按正文容量算，
+                    // 否则每条问题都会差一行，用户按提示翻页永远对不上。
+                    val auditGeometry = if (header != null && format == BrailleExportFormat.BRF) {
+                        geometry.copy(linesPerPage = (geometry.linesPerPage - 1).coerceAtLeast(1))
+                    } else {
+                        geometry
+                    }
                     ExportAuditOutcome(
-                        report = auditReport(stream, cellSources, sourceText, geometry, wrapMode),
+                        report = auditReport(stream, cellSources, sourceText, auditGeometry, wrapMode),
                         paginated = format == BrailleExportFormat.BRF,
-                        linesPerPage = geometry.linesPerPage,
+                        linesPerPage = auditGeometry.linesPerPage,
                     )
                 }
                 runOnUiThread { exportSuccess(uri, result, audit) }

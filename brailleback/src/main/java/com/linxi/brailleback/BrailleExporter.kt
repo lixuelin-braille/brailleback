@@ -238,13 +238,14 @@ object BrailleExporter {
         geometry: PageGeometry = PageGeometry.Default,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         rules: BrailleBreakRules? = null,
+        pageHeader: ((Int) -> String)? = null,
     ): BrailleExportResult {
         // 阳光格式（U+E234～U+E273）先逐字换成 Unicode 盲文再编码：
         // 阅读流按点心点位发到点显器没问题，但写盘侧只认 U+2800 系列，
         // 不转码会把整本书当作「明眼字符」全部丢弃。
         val source = normalizeStream(stream)
         return when (format) {
-            BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules)
+            BrailleExportFormat.BRF -> exportBrf(source, geometry, wrapMode, rules, pageHeader)
             BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules)
             BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
             // 汉字版要过反译引擎，不是点位重排：走 ReaderExport.startHanziExport。
@@ -272,6 +273,7 @@ object BrailleExporter {
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode,
         rules: BrailleBreakRules? = null,
+        pageHeader: ((Int) -> String)? = null,
     ): BrailleExportResult {
         val lines = ArrayList<String>()
         // 每段的起始格号（不含段落换行）：避头尾规则表按格下标查，折行时必须
@@ -323,15 +325,51 @@ object BrailleExporter {
         }
 
         val sb = StringBuilder()
-        wrapped.forEachIndexed { idx, l ->
-            if (idx > 0) sb.append(CRLF)
-            sb.append(l)
-            // 末页不挂尾 FF；满 linesPerPage 行且后面还有内容才插换页符。
-            if ((idx + 1) % geometry.linesPerPage == 0 && idx != wrapped.lastIndex) {
-                sb.append(FORM_FEED)
+        if (pageHeader == null) {
+            wrapped.forEachIndexed { idx, l ->
+                if (idx > 0) sb.append(CRLF)
+                sb.append(l)
+                // 末页不挂尾 FF；满 linesPerPage 行且后面还有内容才插换页符。
+                if ((idx + 1) % geometry.linesPerPage == 0 && idx != wrapped.lastIndex) {
+                    sb.append(FORM_FEED)
+                }
+            }
+        } else {
+            // 页眉占每页第一行，正文容量相应少一行；只在导出路径生效，显示路径不动。
+            // 页数极少（1~2 行一页）时保底留一行正文，否则整页只剩页码。
+            val contentLines = (geometry.linesPerPage - 1).coerceAtLeast(1)
+            wrapped.forEachIndexed { idx, l ->
+                val lineInPage = idx % contentLines
+                if (lineInPage == 0) {
+                    if (idx > 0) sb.append(FORM_FEED).append(CRLF)
+                    sb.append(brfPageHeader(pageHeader(idx / contentLines + 1), geometry.columns))
+                    sb.append(CRLF)
+                } else {
+                    sb.append(CRLF)
+                }
+                sb.append(l)
             }
         }
         return BrailleExportResult(sb.toString(), unmappable, dropped, eightDot)
+    }
+
+    /**
+     * 页眉一行：把 Unicode 盲文（U+2800 系列）按正文同一套 NABCC 映射写成 ASCII 盲文，
+     * 并在方数内居中。超宽直接截断——页眉不能把版面撑破。
+     */
+    private fun brfPageHeader(cells: String, columns: Int): String {
+        val sb = StringBuilder(cells.length)
+        for (c in cells) {
+            when {
+                c.code in 0x2801..0x28FF ->
+                    sb.append(BrailleFileDecoder.dotsToAscii(c.code - 0x2800) ?: '?')
+                c == ' ' -> sb.append(' ')
+                else -> Unit
+            }
+        }
+        if (sb.length > columns) return sb.substring(0, columns)
+        val pad = (columns - sb.length) / 2
+        return " ".repeat(pad) + sb
     }
 
     /** BRL：保留 Unicode 盲文不退化 ASCII，按几何折行、CRLF，不插 FF。 */
@@ -398,12 +436,18 @@ object BrailleExporter {
     /**
      * 预估导出版面总页数：按几何折行后统计物理行数，再按 [PageGeometry.linesPerPage]
      * 切页。供导出前预览播报「每行 N 方、每页 M 行、共 K 页」，不写盘、不改流。
+     *
+     * [pageNumbers] 为真时每页页眉占一行，正文容量是 `linesPerPage - 1`，
+     * 页数必须按同一个容量算，否则播报的页数和文件里的页数对不上。
      */
     fun pageCount(
         stream: String,
         geometry: PageGeometry,
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
+        pageNumbers: Boolean = false,
     ): Int {
+        val contentLines = if (pageNumbers) (geometry.linesPerPage - 1).coerceAtLeast(1)
+        else geometry.linesPerPage
         var lines = 0
         for (raw in stream.split('\n')) {
             val len = raw.trimEnd('\r').length
@@ -415,7 +459,7 @@ object BrailleExporter {
             }
         }
         if (lines == 0) lines = 1
-        return (lines + geometry.linesPerPage - 1) / geometry.linesPerPage
+        return (lines + contentLines - 1) / contentLines
     }
 
     /**

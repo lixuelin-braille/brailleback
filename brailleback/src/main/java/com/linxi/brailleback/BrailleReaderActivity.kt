@@ -917,6 +917,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
         /** 三档折行方式存这里（WORD / CELL / NONE）；旧版本只有上面那个布尔开关。 */
         internal const val KEY_EXPORT_WRAP_MODE = "export_wrap_mode"
+
+        /** BRF 每页页眉是否印「第 X 页」；默认开启，页眉占正文第一行。 */
+        internal const val KEY_EXPORT_PAGE_NUMBERS = "export_page_numbers"
         internal const val EXPORT_MIN_COLUMNS = 20
         /** 导出自定义方数上限，与规范上限同源（每行不超过 40 方）。 */
         internal const val EXPORT_MAX_COLUMNS = PageGeometry.MAX_COLUMNS
