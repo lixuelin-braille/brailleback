@@ -17,4 +17,23 @@
     <string name="ocr_open_reader_failed">没能把文字交给阅读器</string>
     <string name="ocr_copy">复制文字</string>
     <string name="ocr_copied">已复制</string>
+
+    <!-- 扫描版 PDF（没有文字层） -->
+    <string name="pdf_ocr_title">扫描件识别</string>
+    <string name="pdf_ocr_page_status">第 %1$d 页，共 %2$d 页</string>
+    <string name="pdf_ocr_prev">上一页</string>
+    <string name="pdf_ocr_next">下一页</string>
+    <string name="pdf_ocr_recognize">识别本页</string>
+    <string name="pdf_ocr_recognize_all">识别全书（%1$d 页）</string>
+    <string name="pdf_ocr_cancel">取消</string>
+    <string name="pdf_ocr_opening">正在打开 PDF</string>
+    <string name="pdf_ocr_working_page">正在识别第 %1$d 页</string>
+    <string name="pdf_ocr_batch_progress">已完成 %1$d / %2$d 页</string>
+    <string name="pdf_ocr_no_pages">这个 PDF 没有页面</string>
+    <string name="pdf_ocr_open_failed">打不开这个 PDF：%1$s</string>
+    <string name="pdf_ocr_empty_page">本页没有识别到文字</string>
+    <string name="pdf_ocr_hint">这是扫描件，没有文字层。可以逐页识别，或整本识别后再进阅读器读。</string>
+    <string name="pdf_ocr_confirm_title">识别全书？</string>
+    <string name="pdf_ocr_confirm_message">全书 %1$d 页，每页大约一到两秒。可以中途取消，已识别的页会保留，下次接着来。</string>
+    <string name="pdf_ocr_confirm_ok">开始</string>
 </resources>

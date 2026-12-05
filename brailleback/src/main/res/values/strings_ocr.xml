@@ -19,4 +19,23 @@
     <string name="ocr_open_reader_failed">Could not hand the text to the reader</string>
     <string name="ocr_copy">Copy text</string>
     <string name="ocr_copied">Text copied</string>
+
+    <!-- Scanned PDF (no text layer) -->
+    <string name="pdf_ocr_title">Scanned PDF to text</string>
+    <string name="pdf_ocr_page_status">Page %1$d of %2$d</string>
+    <string name="pdf_ocr_prev">Previous page</string>
+    <string name="pdf_ocr_next">Next page</string>
+    <string name="pdf_ocr_recognize">Recognise this page</string>
+    <string name="pdf_ocr_recognize_all">Recognise the whole book (%1$d pages)</string>
+    <string name="pdf_ocr_cancel">Cancel</string>
+    <string name="pdf_ocr_opening">Opening the PDF</string>
+    <string name="pdf_ocr_working_page">Recognising page %1$d</string>
+    <string name="pdf_ocr_batch_progress">Finished %1$d of %2$d pages</string>
+    <string name="pdf_ocr_no_pages">This PDF has no pages</string>
+    <string name="pdf_ocr_open_failed">Cannot open this PDF: %1$s</string>
+    <string name="pdf_ocr_empty_page">No text found on this page</string>
+    <string name="pdf_ocr_hint">This is a scanned PDF without a text layer. Recognise one page, or the whole book, then read it in the reader.</string>
+    <string name="pdf_ocr_confirm_title">Recognise the whole book?</string>
+    <string name="pdf_ocr_confirm_message">%1$d pages. Each page takes about one to two seconds; you can cancel any time and finished pages are kept.</string>
+    <string name="pdf_ocr_confirm_ok">Start</string>
 </resources>

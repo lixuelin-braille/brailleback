@@ -1,0 +1,353 @@
+/*
+ * Copyright (C) 2026 盲文服务 (Braille Service)
+ *
+ * 扫描版 PDF 的逐页识别页：没有文字层的 PDF 从阅读器被送到这里。
+ *
+ * 为什么不做成「打开就自动整本识别」：
+ * 600 页 × 1–2 秒是十几分钟，用户看不到任何进度会以为卡死。这里给两条路——
+ * 先认当前页（一秒级反馈），或确认后整本跑（有进度播报、可随时取消，
+ * 已识别的页落缓存，下次接着来）。
+ *
+ * 无障碍：
+ * - 页码与进度都是 liveRegion，翻页/识别开始/完成都会被读屏播报；
+ * - 结果文本可聚焦、可逐行读；按钮全是大按钮，不画图标。
+ */
+
+package com.linxi.brailleback.ocr
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.linxi.brailleback.BrailleReaderActivity
+import com.linxi.brailleback.R
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal class PdfOcrActivity : AppCompatActivity() {
+
+    private var totalPages by mutableStateOf(0)
+    private var currentPage by mutableStateOf(1)
+    private var pageText by mutableStateOf<String?>(null)
+    private var status by mutableStateOf("")
+    private var working by mutableStateOf(false)
+    private var batchDone by mutableStateOf(0)
+    private var errorText by mutableStateOf<String?>(null)
+    private var askConfirmAll by mutableStateOf(false)
+
+    private var extractor: PdfOcrExtractor? = null
+    private var engine: OcrEngine? = null
+    private var job: Job? = null
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val uri = intentUri()
+        if (uri == null) {
+            Toast.makeText(this, R.string.ocr_open_reader_failed, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        setContent {
+            if (askConfirmAll) confirmBatch()
+            Scaffold(topBar = { TopAppBar(title = { Text(getString(R.string.pdf_ocr_title)) }) }) { padding ->
+                PdfOcrBody(padding)
+            }
+        }
+        openDocument(uri)
+    }
+
+    /** 页面主体：状态、翻页、识别按钮与结果。抽出来只为让 onCreate 不超长。 */
+    @Composable
+    private fun PdfOcrBody(padding: PaddingValues) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (totalPages > 0) {
+                Text(
+                    text = getString(R.string.pdf_ocr_page_status, currentPage, totalPages),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = getString(
+                                R.string.pdf_ocr_page_status, currentPage, totalPages)
+                        },
+                )
+            }
+            if (status.isNotEmpty()) {
+                Text(
+                    text = status,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = status
+                        },
+                )
+            }
+            errorText?.let {
+                Text(
+                    text = it,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = it },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = { goto(currentPage - 1) },
+                    enabled = !working && currentPage > 1,
+                    modifier = Modifier.weight(1f),
+                ) { Text(getString(R.string.pdf_ocr_prev)) }
+                Button(
+                    onClick = { goto(currentPage + 1) },
+                    enabled = !working && currentPage < totalPages,
+                    modifier = Modifier.weight(1f),
+                ) { Text(getString(R.string.pdf_ocr_next)) }
+            }
+
+            Button(
+                onClick = { recognizePage() },
+                enabled = !working && totalPages > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(getString(R.string.pdf_ocr_recognize)) }
+
+            val allLabel = getString(R.string.pdf_ocr_recognize_all, maxOf(totalPages, 0))
+            Button(
+                onClick = { askConfirmAll = true },
+                enabled = !working && totalPages > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(allLabel) }
+
+            if (working) {
+                OutlinedButton(
+                    onClick = { job?.cancel(); working = false; status = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(getString(R.string.pdf_ocr_cancel)) }
+            }
+
+            val shown = pageText
+            if (shown == null) {
+                Text(getString(R.string.pdf_ocr_hint), modifier = Modifier.fillMaxWidth())
+            } else {
+                Text(
+                    text = shown,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = shown },
+                )
+                Button(
+                    onClick = { openInReader(shown) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(getString(R.string.ocr_open_reader)) }
+                TextButton(
+                    onClick = { copyText(shown) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(getString(R.string.ocr_copy)) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        job?.cancel()
+        extractor?.close()
+        extractor = null
+        engine?.close()
+        engine = null
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------
+    // 打开
+    // ------------------------------------------------------------------
+
+    private fun intentUri(): Uri? =
+        intent?.data ?: intent?.getStringExtra(EXTRA_URI)?.let(Uri::parse)
+
+    private fun openDocument(uri: Uri) {
+        status = getString(R.string.pdf_ocr_opening)
+        lifecycleScope.launch {
+            val opened = withContext(Dispatchers.IO) {
+                runCatching { PdfOcrExtractor(applicationContext, uri) }
+            }
+            opened.fold(
+                onSuccess = { extractor = it; totalPages = it.pageCount
+                    if (totalPages > 0) status = "" else status = getString(R.string.pdf_ocr_no_pages) },
+                onFailure = { e -> errorText = getString(R.string.pdf_ocr_open_failed, e.message ?: "")
+                    status = "" },
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 识别
+    // ------------------------------------------------------------------
+
+    private fun goto(page: Int) {
+        if (page !in 1..maxOf(totalPages, 1)) return
+        currentPage = page
+        pageText = null
+        errorText = null
+    }
+
+    private fun recognizePage() {
+        val ex = extractor ?: return
+        working = true
+        pageText = null
+        errorText = null
+        val index = currentPage - 1
+        status = getString(R.string.pdf_ocr_working_page, currentPage)
+        job = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ex.pageText(index, engine()) }
+            }
+            working = false
+            status = ""
+            result.fold(
+                onSuccess = { text ->
+                    if (text.isBlank()) {
+                        errorText = getString(R.string.pdf_ocr_empty_page)
+                    } else {
+                        pageText = text
+                    }
+                },
+                onFailure = { e ->
+                    Log.w(TAG, "识别第 ${currentPage} 页失败", e)
+                    errorText = getString(R.string.ocr_failed, e.message ?: "")
+                },
+            )
+        }
+    }
+
+    /** 整本识别：按页序跑，已识别的页命中缓存会直接跳过。 */
+    private fun recognizeAll() {
+        val ex = extractor ?: return
+        working = true
+        batchDone = 0
+        pageText = null
+        errorText = null
+        status = getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
+        job = lifecycleScope.launch {
+            val pages = ArrayList<Pair<Int, String>>(totalPages)
+            for (index in 0 until totalPages) {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching { ex.pageText(index, engine()) }
+                }.getOrDefault("")
+                pages += index to text
+                batchDone = index + 1
+                status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+            }
+            working = false
+            status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+            pageText = PdfOcrPages.join(pages)
+        }
+    }
+
+    private fun engine(): OcrEngine {
+        engine?.let { return it }
+        return OcrEngine(applicationContext).also { engine = it }
+    }
+
+    // ------------------------------------------------------------------
+    // 结果
+    // ------------------------------------------------------------------
+
+    private fun openInReader(text: String) {
+        try {
+            val dir = File(cacheDir, "ocr").apply { mkdirs() }
+            val file = File(dir, "pdf-ocr-${System.currentTimeMillis()}.txt")
+            file.writeText(text, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(this, BrailleReaderActivity::class.java).apply {
+                putExtra(BrailleReaderActivity.EXTRA_URI, uri.toString())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "转交阅读器失败：${e.message}")
+            Toast.makeText(this, R.string.ocr_open_reader_failed, Toast.LENGTH_LONG).show()
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "转交阅读器失败：${e.message}")
+            Toast.makeText(this, R.string.ocr_open_reader_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun copyText(text: String) {
+        val clipboard = getSystemService(Activity.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(
+            android.content.ClipData.newPlainText(getString(R.string.pdf_ocr_title), text))
+        Toast.makeText(this, R.string.ocr_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    @Composable
+    private fun confirmBatch() {
+        AlertDialog(
+            onDismissRequest = { askConfirmAll = false },
+            title = { Text(getString(R.string.pdf_ocr_confirm_title)) },
+            text = { Text(getString(R.string.pdf_ocr_confirm_message, totalPages)) },
+            confirmButton = {
+                TextButton(onClick = { askConfirmAll = false; recognizeAll() }) {
+                    Text(getString(R.string.pdf_ocr_confirm_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askConfirmAll = false }) {
+                    Text(getString(R.string.pdf_ocr_cancel))
+                }
+            },
+        )
+    }
+
+    private companion object {
+        const val TAG = "PdfOcr"
+
+        /** 阅读器传来的 uri（也接受 data: 形式）。 */
+        const val EXTRA_URI = "com.linxi.brailleback.extra.PDF_URI"
+    }
+}

@@ -396,6 +396,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 扫描版 PDF 逐页识别：只由阅读器在「PDF 没有文字层」时内部调起，不对外导出。 -->
+        <activity
+            android:name=".ocr.PdfOcrActivity"
+            android:label="@string/pdf_ocr_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <!-- 数学公式转盲文：由主屏工具 Tab 进入；只接 MathML / 受控线性文本，不做公式 OCR。 -->
         <activity
             android:name=".math.MathBrailleActivity"

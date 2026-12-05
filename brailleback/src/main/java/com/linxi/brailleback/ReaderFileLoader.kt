@@ -12,6 +12,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.linxi.brailleback.ocr.PdfOcrActivity
+import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
 import java.io.ByteArrayOutputStream
 
@@ -142,11 +144,17 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         }
                     // PDF 先走文字层：它自己也带 zip 结构（有些 PDF 是），
                     // 不能落到下面的容器分派里。
+                    // 没有文字层（扫描件）不在这里硬失败：抛 ScannedPdfException，
+                    // 由外层把用户带到逐页识别页 PdfOcrActivity。
                     PdfTextExtractor.supports(name) ->
                         when (val extracted = PdfTextExtractor.extract(bytes, this)) {
                             is PdfTextExtractor.Result.Success -> extracted.text
                             is PdfTextExtractor.Result.Failure ->
-                                throw IllegalStateException(pdfFailureMessage(extracted))
+                                if (extracted == PdfTextExtractor.Result.Failure.NoTextLayer) {
+                                    throw ScannedPdfException(uri, pdfFailureMessage(extracted))
+                                } else {
+                                    throw IllegalStateException(pdfFailureMessage(extracted))
+                                }
                         }
                     // 幻灯片：.ppt/.pps 走 POI HSLF，.pptx/.ppsx 走 zip+XML。
                     // 取每页文字与备注，页码单独成行，便于按页定位。
@@ -186,6 +194,23 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                             text.length / 10000))
                 }
                 text to name
+            } catch (e: ScannedPdfException) {
+                // 扫描件：不是「坏了」，是缺文字层。直接带到逐页识别页，
+                // 用户在那里认完一页或整本再回阅读器。
+                Log.w(BrailleReaderActivity.LOG_TAG, "scanned pdf: ${e.message}")
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+                    val intent = Intent(this, PdfOcrActivity::class.java).apply {
+                        data = e.uri
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(intent)
+                    // 阅读器此时还没有任何正文，留着只会是一张空白页；关掉它，
+                    // 用户从识别页返回直接回到书架/主屏。
+                    finish()
+                }
+                null
             } catch (e: Exception) {
                 // 打开失败只弹 Toast 的话，事后查日志什么都看不到；把栈留在日志里。
                 Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
