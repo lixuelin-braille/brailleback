@@ -13,7 +13,7 @@
  *   视觉与语义：整行合并成一个焦点（mergeDescendants），点击角色是按钮，
  *   读屏一次朗读「标题 + 摘要」，不靠图标或颜色传达任何信息；
  * - 行内不画图标（本项目面向盲人用户，图标按钮一律不加）；
- * - 只有三条，一次性铺满，没有分页、没有搜索。
+ * - 只有四条，一次性铺满，没有分页、没有搜索。
  */
 
 package com.linxi.brailleback.compose
@@ -25,11 +25,11 @@ import com.linxi.brailleback.R
 /**
  * 工具清单。
  *
- * 枚举顺序 = 列表顺序，固定为「图片转点显 → 数学公式转盲文 → 触觉图导出」：
- * 这是读屏用户最常用的顺序（先把手头的图摸一遍，再处理公式，最后才导出打印），
+ * 枚举顺序 = 列表顺序，固定为「拍照识字 → 图片转点显 → 数学公式转盲文 → 触觉图导出」：
+ * 这是读屏用户最常用的顺序（先读手头的字，再摸图，处理公式，最后导出打印），
  * 不要按字母或笔画重排。标题复用既有功能页的标题文案，不另起一套叫法。
  *
- * 三条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
+ * 四条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
  * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
  * 读屏用户看不到界面上的 beta 标记，所以这件事只能靠文案说清。
  */
@@ -37,6 +37,9 @@ internal enum class ToolboxTool(
     val titleRes: Int,
     val summaryRes: Int,
 ) {
+    /** 拍照识字：图片进、文字出。 */
+    OCR(R.string.ocr_title, R.string.toolbox_ocr_summary),
+
     /** 图片转点显。 */
     STRIP(R.string.tactile_strip_title, R.string.toolbox_strip_summary),
 

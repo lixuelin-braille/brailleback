@@ -82,6 +82,27 @@ internal object OpenWithIntake {
      * 不支持的格式在这里就用中文提示挡住，不进阅读器，避免用户听一串加载失败。
      */
     fun open(activity: Activity, file: OpenWithFile) {
+        // 图片：不送阅读器（读不了二进制），转给拍照识字页识别成文本。
+        if (OpenWithFormats.isImage(file.ext)) {
+            Log.d(TAG, "图片转 OCR ext=${file.ext} uri=${file.uri}")
+            val intent = Intent(activity, com.linxi.brailleback.ocr.OcrCaptureActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = file.uri
+                type = file.mimeType ?: "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                activity.startActivity(intent)
+            } catch (e: Exception) {
+                LogUtils.logWithTag(Log.ERROR, TAG, "转交拍照识字失败：%s", e.toString())
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.open_with_failed, e.message ?: ""),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            return
+        }
         if (OpenWithFormats.isUnsupported(file.ext)) {
             Log.w(TAG, "不支持的外部文件 ext=${file.ext} uri=${file.uri}")
             Toast.makeText(

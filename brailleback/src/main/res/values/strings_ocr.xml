@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  拍照识字（OCR）界面文案。单独成文件，避免往 80 KB 的 strings.xml 里插行。
+-->
+<resources>
+    <string name="ocr_title">Photo to text</string>
+    <string name="toolbox_ocr_summary">Take a photo or pick an image, read the text on the braille display</string>
+
+    <string name="ocr_action_camera">Take a photo</string>
+    <string name="ocr_action_gallery">Choose an image</string>
+    <string name="ocr_hint">Take a photo of a page, or pick an image, then the text is recognised on this device.</string>
+    <string name="ocr_working">Recognising, please wait</string>
+    <string name="ocr_stats">Recognised %1$d lines in %2$.1f seconds</string>
+    <string name="ocr_low_confidence">%1$d lines have low confidence and may contain errors</string>
+    <string name="ocr_empty">No text found. Try holding the camera steadier, or move closer.</string>
+    <string name="ocr_failed">Recognition failed: %1$s</string>
+    <string name="ocr_camera_failed">Cannot open the camera</string>
+    <string name="ocr_open_reader">Open in reader</string>
+    <string name="ocr_open_reader_failed">Could not hand the text to the reader</string>
+    <string name="ocr_copy">Copy text</string>
+    <string name="ocr_copied">Text copied</string>
+</resources>

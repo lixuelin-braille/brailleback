@@ -47,15 +47,22 @@ internal object OpenWithFormats {
     )
 
     /**
+     * 图片后缀：不送阅读器，改送「拍照识字」页识别成文本。
+     * 这里必须是「有结论」的格式，否则 provider 报 octet-stream 时会被当纯文本硬解码。
+     */
+    val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif")
+
+    /**
      * 明确不支持的二进制/排版格式。口径与
      * [com.linxi.brailleback.BrailleReaderActivity.UNSUPPORTED_EXT] 相同：
      * 那份是阅读器解码前的最后一道闸，这份用于「外部打开」提前给提示，避免
      * 用户点开 MOBI 后先进阅读器再被弹回来。两处各自持有，改动时请一起改。
+     *
+     * 图片不在其中：图片走 [IMAGE_EXT] 转 OCR，不是「打不开」。
      */
     val UNSUPPORTED_EXT = setOf(
         "wps",
         "rar", "zip", "7z",
-        "jpg", "jpeg", "png", "gif", "bmp", "webp",
     )
 
     /** MIME → 扩展名。只登记常见的；未登记的 text 系 MIME 一律按纯文本。 */
@@ -130,11 +137,15 @@ internal object OpenWithFormats {
         return ""
     }
 
-    /** 扩展名是不是「有明确结论」的格式（支持或明确不支持都算）。 */
-    fun isKnown(ext: String): Boolean = ext in SUPPORTED_EXT || ext in UNSUPPORTED_EXT
+    /** 扩展名是不是「有明确结论」的格式（支持、明确不支持、图片转 OCR 都算）。 */
+    fun isKnown(ext: String): Boolean =
+        ext in SUPPORTED_EXT || ext in UNSUPPORTED_EXT || ext in IMAGE_EXT
 
     /** 明确不支持：应当在进阅读器之前就提示用户。 */
     fun isUnsupported(ext: String): Boolean = ext in UNSUPPORTED_EXT
+
+    /** 图片：转给拍照识字页处理，不进阅读器。 */
+    fun isImage(ext: String): Boolean = ext in IMAGE_EXT
 
     /**
      * 归一出一个扩展名，顺序：显示名扩展名 → MIME → URI 末段扩展名。

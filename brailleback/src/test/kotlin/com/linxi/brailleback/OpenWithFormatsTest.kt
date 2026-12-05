@@ -144,6 +144,35 @@ class OpenWithFormatsTest {
         assertTrue(OpenWithFormats.isKnown(ext))
     }
 
+    // ------------------------------------------------------------ 图片转 OCR
+
+    @Test
+    fun `image extensions route to ocr instead of being rejected`() {
+        // 微信常把 .jpg 报成 octet-stream：靠显示名认出来，转给拍照识字，不是「不支持」。
+        val jpg = OpenWithFormats.resolveExt(
+            "作业.jpg", "application/octet-stream", "content://x/1234")
+        assertEquals("jpg", jpg)
+        assertTrue(OpenWithFormats.isImage(jpg))
+        assertFalse(OpenWithFormats.isUnsupported(jpg))
+
+        val pngByMime = OpenWithFormats.resolveExt(null, "image/png", "content://x/1234")
+        assertEquals("png", pngByMime)
+        assertTrue(OpenWithFormats.isImage(pngByMime))
+
+        OpenWithFormats.IMAGE_EXT.forEach { ext ->
+            assertTrue("$ext 应该是已知格式", OpenWithFormats.isKnown(ext))
+            assertTrue("$ext 应该走 OCR", OpenWithFormats.isImage(ext))
+            assertFalse("$ext 不该被判不支持", OpenWithFormats.isUnsupported(ext))
+        }
+    }
+
+    @Test
+    fun `archive formats stay unsupported`() {
+        listOf("zip", "rar", "7z", "wps").forEach { ext ->
+            assertTrue("$ext 仍应判不支持", OpenWithFormats.isUnsupported(ext))
+        }
+    }
+
     // ------------------------------------------------------------ URI 末段与兜底
 
     @Test

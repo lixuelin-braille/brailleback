@@ -373,6 +373,29 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- 拍照识字：工具 Tab 进入；也接别的应用「用其他应用打开 / 分享」进来的图片。
+             只声明 image/*，不用 */* 通吃，避免抢走别的应用的打开项。
+             图片不落盘持久保存，识别文本落在 cacheDir/ocr/ 下再交给阅读器。 -->
+        <activity
+            android:name=".ocr.OcrCaptureActivity"
+            android:label="@string/ocr_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:launchMode="singleTop"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- 数学公式转盲文：由主屏工具 Tab 进入；只接 MathML / 受控线性文本，不做公式 OCR。 -->
         <activity
             android:name=".math.MathBrailleActivity"

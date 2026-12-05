@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 拍照识字（OCR）界面文案（中文）。 -->
+<resources>
+    <string name="ocr_title">拍照识字</string>
+    <string name="toolbox_ocr_summary">拍一张照或选一张图，把上面的字读出来</string>
+
+    <string name="ocr_action_camera">拍照</string>
+    <string name="ocr_action_gallery">从相册选图</string>
+    <string name="ocr_hint">对着书页或纸面拍一张，或从相册选一张图，本机直接识别，不上传。</string>
+    <string name="ocr_working">正在识别，请稍等</string>
+    <string name="ocr_stats">识别 %1$d 行，用时 %2$.1f 秒</string>
+    <string name="ocr_low_confidence">有 %1$d 行置信度偏低，可能有错字</string>
+    <string name="ocr_empty">没有识别到文字。把手机端稳、离页面近一点再试。</string>
+    <string name="ocr_failed">识别失败：%1$s</string>
+    <string name="ocr_camera_failed">打不开相机</string>
+    <string name="ocr_open_reader">用阅读器打开</string>
+    <string name="ocr_open_reader_failed">没能把文字交给阅读器</string>
+    <string name="ocr_copy">复制文字</string>
+    <string name="ocr_copied">已复制</string>
+</resources>
