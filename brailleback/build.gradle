@@ -97,8 +97,8 @@ dependencies {
     implementation libs.poi.core
     implementation libs.poi.scratchpad
     implementation libs.androidx.appcompat
-    // 拍照识字：PP-OCRv6 端侧推理（现用 small 档，可换 tiny），模型不入库，
-    // 用 tools/fetch-ocr-models.ps1 拉到 assets/ocr/ 下，见 docs/183 §9。
+    // 拍照识字：PP-OCRv6 端侧推理（固定 small 档，只保留这一档），模型不入库，
+    // 用 tools/fetch-ocr-models.ps1 拉到 assets/ocr/ 下，见 docs/183 §9、docs/195。
     implementation libs.onnxruntime.android
     // Jetpack Compose：不引 BOM，逐个写死（见 libs.versions.toml）。
     implementation libs.androidx.activity.compose
@@ -145,7 +145,7 @@ tasks.register('checkOcrAssets') {
         if (!missing.isEmpty()) {
             throw new GradleException(
                     "缺少 OCR 模型资产：${missing.join('、')}。" +
-                    "先跑 tools/fetch-ocr-models.ps1（默认 small，可 -Tier tiny）。")
+                    "先跑 tools/fetch-ocr-models.ps1。")
         }
     }
 }

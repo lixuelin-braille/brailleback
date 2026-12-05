@@ -11,7 +11,7 @@
 走 **PP-OCRv6 + ONNX Runtime for Android**，不走 Paddle-Lite，也不走 ML Kit。
 
 > 2026-12-05 更新：用户拍板换**中间档 small**（检测 9.88 MB、识别 21.16 MB、字典 18708 条），
-> APK 实测 145.57 MB（2026-12-05 加界面层后 150.39 MB，见 185）。下方 §0–§8 保留 tiny 档的原始实测数据作为对照与回退依据，换档记录见 §9。
+> APK 实测 145.57 MB（2026-12-05 加界面层后 150.39 MB，见 185）。下方 §0–§8 保留 tiny 档的原始实测数据作为历史对照（回退通道已于 2026-12-05 取消，见 195），换档记录见 §9。
 
 | 项 | 实测值 |
 |:---|:---|
@@ -216,8 +216,7 @@ Kotlin 侧只要与这三行结果一致，就说明预处理、后处理、解�
 **模型不入库**：单个 onnx 9–21 MB，超过 `tools/hooks` 的 8 MiB 阈值（规则见 docs/179）。改成按需拉取：
 
 ```
-powershell -ExecutionPolicy Bypass -File tools\fetch-ocr-models.ps1            # 默认 small
-powershell -ExecutionPolicy Bypass -File tools\fetch-ocr-models.ps1 -Tier tiny  # 回退 tiny
+powershell -ExecutionPolicy Bypass -File tools\fetch-ocr-models.ps1   # 固定 small（唯一档位，2026-12-05 起）
 ```
 
 `.gitignore` 已忽略 `brailleback/src/main/assets/ocr/`；`preBuild` 挂了 `checkOcrAssets`，资产缺失时直接报错并给出上面这条命令，不会拖到运行时才崩。
@@ -261,4 +260,4 @@ small 的字符表第 **1749 项**是一个全角空格（U+3000），写法是 
 - **真机未跑**：`adb devices` 为空。small 的耗时比 tiny 长（参数量约 5 倍），单页端到端预计从数百毫秒升到 1–2 秒，必须在真机上量。
 - **入口 Activity**：2026-12-05 已补，见 [185-拍照识字图片入口](./185-拍照识字图片入口-2026-12-05.md)（工具箱第四项 + 拍照/相册 + 外部分享图片）。
 - **R8 keep 仍未加**。
-- **回退方式**：跑 `tools\fetch-ocr-models.ps1 -Tier tiny` 换回最低档，代码不用动；本机 `%TEMP%\ocrv6small\tiny-backup` 另有一份旧文件可直接覆盖。
+- **回退方式**：已取消。2026-12-05 拍板只保留 small 一档，脚本的 `-Tier` 参数与 tiny 分支一并删掉（见 [195](./195-只保留-small-一档-2026-12-05.md)）；真跑不动只能改 `OcrModels` 参数或调批次，不再有降档路径。

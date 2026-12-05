@@ -3,9 +3,9 @@ package com.linxi.brailleback.ocr
 /**
  * 拍照识字的固定参数，集中在一处便于标定。
  *
- * 模型是百度 PP-OCRv6 small（Apache-2.0，中间档；检测 9.88 MB、识别 21.16 MB），
- * 放在 assets/ocr 下。同一套代码在 tiny 档（1.70 / 4.26 MB）也跑通，换档只换这三个
- * 文件即可。下面的尺寸与阈值全部取自官方 Android Demo 的默认值，并经本机实测确认
+ * 模型是百度 PP-OCRv6 small（Apache-2.0；检测 9.88 MB、识别 21.16 MB），
+ * 放在 assets/ocr 下。2026-12-05 拍板只保留这一档，不再提供 tiny 回退（见 docs/195）；
+ * 换模型只换这三个文件。下面的尺寸与阈值全部取自官方 Android Demo 的默认值，并经本机实测确认
  * （见 docs/183 §2、§9）。阈值调高会漏行，调低会把版面噪点当文字，改前先在样张上回归。
  */
 internal object OcrModels {

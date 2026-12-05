@@ -4,12 +4,13 @@
 口径与 App 一致：det 长边 960、32 对齐、归一化 0.5/0.5；rec 高 48、宽上限 320。
 """
 
+import os
 import time
 import numpy as np
 import onnxruntime as ort
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = r"C:\Users\UserName\AppData\Local\Temp\ocrv6small"
+ROOT = os.environ.get("OCR_BENCH_DIR", r"C:\Users\UserName\AppData\Local\Temp\ocrv6small")
 FONT = r"C:\Windows\Fonts\msyh.ttc"
 
 
@@ -81,20 +82,15 @@ def main():
     # 版面已知：把 40 行按行距切出来（模拟 det 之后的行框）
     crops = [page.crop((80, 60 + i * 53, 1520, 60 + i * 53 + 46)) for i in range(40)]
 
-    small = bench("small",
-                  ROOT + r"\PP-OCRv6_small_det_onnx_infer\inference.onnx",
-                  ROOT + r"\PP-OCRv6_small_rec_onnx_infer\inference.onnx",
-                  page, crops)
-    tiny = bench("tiny",
-                 ROOT + r"\tiny-backup\det\inference.onnx",
-                 ROOT + r"\tiny-backup\rec\inference.onnx",
+    # 只测 small：2026-12-05 拍板固定这一档，tiny 通道已取消。
+    d, r = bench("small",
+                 ROOT + r"\PP-OCRv6_small_det_onnx_infer\inference.onnx",
+                 ROOT + r"\PP-OCRv6_small_rec_onnx_infer\inference.onnx",
                  page, crops)
 
     print()
-    for tag, (d, r) in (("small", small), ("tiny", tiny)):
-        print("%-5s A4 单页 %.1f s；一批 6 页 %.1f s；600 页整本 %.0f 分钟（纯 CPU 本机）"
-              % (tag, (d + r * 40) / 1000, (d + r * 40) * 6 / 1000,
-                 (d + r * 40) * 600 / 1000 / 60))
+    print("small A4 单页 %.1f s；一批 6 页 %.1f s；600 页整本 %.0f 分钟（纯 CPU 本机）"
+          % ((d + r * 40) / 1000, (d + r * 40) * 6 / 1000, (d + r * 40) * 600 / 1000 / 60))
 
 
 if __name__ == "__main__":

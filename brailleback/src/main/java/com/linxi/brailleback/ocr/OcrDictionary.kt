@@ -4,7 +4,7 @@ package com.linxi.brailleback.ocr
  * 识别模型用的字符表。
  *
  * 表藏在 assets 里那份 inference.yml 的 `PostProcess.character_dict:` 段，条目数由
- * 文件决定（tiny 档 6904 条、small 档 18708 条）。模型输出比表多两类：0 是 CTC 的
+ * 文件决定（现在固定的 small 档是 18708 条）。模型输出比表多两类：0 是 CTC 的
  * blank，最后多出的一类是空格（Paddle 的 use_space_char 补在表尾，但没写进 yml 的
  * 列表里）。
  *
