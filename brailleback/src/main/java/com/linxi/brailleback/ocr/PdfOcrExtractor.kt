@@ -18,6 +18,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -66,12 +68,16 @@ internal class PdfOcrExtractor(
         if (cache.isFile) {
             runCatching { return cache.readText() }
         }
+        val started = SystemClock.elapsedRealtime()
         val bitmap = render(pageIndex)
         val result = try {
             engine.run(bitmap)
         } finally {
             bitmap.recycle()
         }
+        // 真机测速用：渲染多少、OCR 多少、多少行，日志里能直接读出来。
+        Log.i("PdfOcr", "page ${pageIndex + 1}: render ${SystemClock.elapsedRealtime() - started} ms " +
+            "(含 ocr ${result.elapsedMs} ms) lines=${result.lines.size}")
         val text = OcrReaderText.of(result)
         cache.parentFile?.mkdirs()
         runCatching { cache.writeText(text) }
