@@ -1,15 +1,16 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 扫描件「连起来读」：识别是分批的，但阅读不能分截。
+ * 扫描件「边认边读」：识别分批送正文，但默认一路认到最后一页。
  *
  * 口径：
  * - PdfOcrActivity 每批只认几页就先给正文；它把「这本 PDF 是谁、下一批从第几页起」
  *   作为 extra 交给阅读器，阅读器记成 [PdfFeed]。
- * - 用户读到文末再往后滑（onNeedMoreSegments 已到尽头）时，才去认下一批：
- *   不预先跑、不后台常驻，认完把新页文本追加进原文与盲文流，位置原地不动。
- * - 追加是「增量」：只翻译新这一批（translateParagraphs），再用 appendBrailleStream
- *   接到流尾；不重翻全书，长篇不会越读越慢。
+ * - 正文翻成盲文后（用户已经能读第一屏）才开始后台续认，一批 6 页；
+ *   上一批的翻译落完再开下一批，绝不并发追加（流尾顺序会乱）。
+ * - 追加只动流尾：位置原地不动、不重翻全书，读前面的人感觉不到。
+ * - 不播报进度：读屏中途插话就是打断正文；用户读到文末时自然有内容接上。
+ * - 用户先滑到文末也只是把同一套续认提前触发，不会开出两路。
  */
 
 package com.linxi.brailleback
@@ -32,7 +33,7 @@ internal data class PdfFeed(
     val hasMore: Boolean get() = nextPage < totalPages
 }
 
-/** 一次续认识几页：与 PdfOcrActivity 的首批一致，读到文末再等十来秒是能接受的。 */
+/** 一次续认识几页：与 PdfOcrActivity 的首批一致，后台跑，不必等太久。 */
 private const val FEED_PAGES_PER_RUN = 6
 
 /**
@@ -52,22 +53,41 @@ internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
     }
 }
 
+/** 初始正文能读了就开自动续认：默认认到最后一页，不等用户翻到底。 */
+internal fun BrailleReaderActivity.enablePdfFeedAuto() {
+    val feed = mPdfFeed ?: return
+    if (!feed.hasMore) return
+    mPdfFeedAuto = true
+    pumpPdfFeed()
+}
+
 /**
- * 文末再往下：接着认下一批。返回 true 表示这次「到头」的滑动被续认接管，
- * 不要播「已到文末」。
+ * 文末再往下：还有没认的页就接着认。返回 true 表示这次「到头」的滑动被续认接管，
+ * 不要播「已到文末」。自动续认正在跑时这里什么也不加，避免开出第二路。
  */
 internal fun BrailleReaderActivity.continuePdfFeed(): Boolean {
     val feed = mPdfFeed ?: return false
-    if (mPdfFeedBusy || !feed.hasMore) return false
+    if (!feed.hasMore) return false
     if (!mIsTranslated) {
         // 原文流还没翻成盲文，追加点位没有落点；先说清楚，别让用户以为后面没内容。
         announce(getString(R.string.pdf_feed_translator_pending))
         return true
     }
-    mPdfFeedBusy = true
-    announce(getString(R.string.pdf_feed_working))
-    Thread({ recognizePdfFeed(feed) }, "pdf-feed").start()
+    mPdfFeedAuto = true
+    pumpPdfFeed()
     return true
+}
+
+/** 空闲就再认一批；上一批的翻译还没落完就等它（翻译完成会回调再来）。 */
+internal fun BrailleReaderActivity.pumpPdfFeed() {
+    val feed = mPdfFeed ?: return
+    if (mPdfFeedBusy || mPdfFeedTranslating || !mIsTranslated) return
+    if (!feed.hasMore) {
+        mPdfFeedAuto = false
+        return
+    }
+    mPdfFeedBusy = true
+    Thread({ recognizePdfFeed(feed) }, "pdf-feed").start()
 }
 
 /** 后台认下一批：只碰缓存与 OCR，不碰界面字段。 */
@@ -99,7 +119,7 @@ private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
     runOnUiThread { applyPdfFeedResult(feed, next, delta, failure) }
 }
 
-/** 认完一批：先在界面上把断点挪好，再决定是追加正文还是只报一句。 */
+/** 认完一批：先在界面上把断点挪好，再决定是追加正文还是就此停下。 */
 private fun BrailleReaderActivity.applyPdfFeedResult(
     feed: PdfFeed,
     next: Int,
@@ -109,32 +129,56 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     mPdfFeedBusy = false
     if (isFinishing || isDestroyed) return
     if (failure != null) {
-        announce(failure)
+        // 认不出来就停：别一遍遍重试把阅读拖住。用户重新打开这本书会再试。
+        mPdfFeedAuto = false
+        Log.w(BrailleReaderActivity.LOG_TAG, "pdf feed stopped: $failure")
         return
     }
     mPdfFeed = feed.copy(nextPage = next).takeIf { it.hasMore }
     if (delta.isBlank()) {
-        announce(getString(R.string.pdf_feed_empty))
+        // 这一批整批没字（全空白页）：断点已前进，接着认下一批。
+        pumpPdfFeed()
         return
     }
     val translator = mTranslatorManager.getTranslator()
     if (translator == null) {
-        // 翻译器没就绪：这批先不追加，断点已经前进，下次滑动会再认这批（命中缓存不重算）。
-        announce(getString(R.string.pdf_feed_translator_pending))
+        mPdfFeedAuto = false
+        Log.w(BrailleReaderActivity.LOG_TAG, "pdf feed stopped: translator not ready")
         return
     }
+    // 这一批在全书原文里的起点：逐段翻译给的是「批内下标」，直接追进表会全指到书开头。
+    val base = mSourceText.length
     appendSourceText(delta)
+    mAnnouncedEnd = false
     mCancelTranslate = false
-    announce(getString(R.string.pdf_feed_appended, next, feed.totalPages))
+    mPdfFeedTranslating = true
     Thread({
         translateParagraphs(delta, translator,
             onPersist = { _, _ -> },
             onChunk = { chunk ->
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed && chunk.text.isNotEmpty()) {
-                        appendBrailleStream(chunk.text, chunk.cellPositions)
+                    if (isFinishing || isDestroyed) {
+                        mPdfFeedTranslating = false
+                        return@runOnUiThread
+                    }
+                    if (chunk.text.isNotEmpty()) {
+                        appendBrailleStream(chunk.text, shiftCells(chunk.cellPositions, base))
+                    }
+                    if (chunk.done) {
+                        // 这一批才落完，下一批接着来：两批的流尾不能交错。
+                        mPdfFeedTranslating = false
+                        pumpPdfFeed()
                     }
                 }
             })
     }, "pdf-feed-translate").start()
+}
+
+/** 把一批的批内源下标抬成全书下标；-1 保留为无映射。 */
+internal fun shiftCells(positions: IntArray, base: Int): IntArray {
+    if (base == 0) return positions
+    return IntArray(positions.size) { i ->
+        val p = positions[i]
+        if (p < 0) p else p + base
+    }
 }

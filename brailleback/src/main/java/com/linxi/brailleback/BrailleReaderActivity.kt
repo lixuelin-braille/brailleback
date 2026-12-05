@@ -182,6 +182,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      */
     internal var mProgressKeyUri: String? = null
 
+    /** 扫描件默认一路认到最后一页（见 ReaderPdfFeed.kt）；出错或读完自动关掉。 */
+    internal var mPdfFeedAuto = false
+
+    /** 上一批的翻译还没落完，不能再开下一批（流尾会交错）。 */
+    internal var mPdfFeedTranslating = false
+
     /** 正在认下一批：这期间别再触发，否则并发开两个 PdfRenderer 抢同一个 fd。 */
     internal var mPdfFeedBusy = false
 
@@ -730,6 +736,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     cellSpans = CellSourceTable(text, stored.cells),
                     notifyLoaded = false)
                 Log.d(LOG_TAG, "translate cache hit: chars=${stored.text.length}")
+                // 扫描件：这批正文已经能读，剩下的页默认在后台一路认完。
+                enablePdfFeedAuto()
                 return
             }
         }
@@ -829,6 +837,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         restorePendingOffsetIfReached()
         if (chunk.done) {
             mTranslating = false
+            // 扫描件：第一屏已经落地，剩下的页默认在后台接着认，不等用户翻到底。
+            enablePdfFeedAuto()
             val stopped = mCancelTranslate
             mCancelTranslate = false
             // 完整翻完才写完成标记：停止或失败留下的半本不能当缓存复用，

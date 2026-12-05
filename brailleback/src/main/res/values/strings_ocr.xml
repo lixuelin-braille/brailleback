@@ -39,10 +39,7 @@
     <string name="pdf_ocr_no_pages">This PDF has no pages</string>
     <string name="pdf_ocr_open_failed">Cannot open this PDF: %1$s</string>
     <string name="pdf_ocr_empty_page">No text found on this page</string>
-    <string name="pdf_feed_working">Recognizing the next pages, please wait</string>
-    <string name="pdf_feed_empty">No text found on the next pages</string>
     <string name="pdf_feed_translator_pending">Translation is not ready, try scrolling again later</string>
-    <string name="pdf_feed_appended">Continuing at page %1$d of %2$d</string>
     <string name="pdf_ocr_hint">This is a scanned PDF without a text layer. Recognise one page, or the whole book, then read it in the reader.</string>
     <string name="pdf_ocr_confirm_title">Recognise the whole book?</string>
     <string name="pdf_ocr_confirm_message">%1$d pages. Each page takes about one to two seconds; you can cancel any time and finished pages are kept.</string>
