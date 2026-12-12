@@ -428,6 +428,14 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- BRF 拆分：由主屏工具 Tab 进入；选一份大 BRF、选输出目录，按页切成几卷。
+             不压 configChanges：转屏重建无害（拆在后台线程跑，进度由播报承担）。 -->
+        <activity
+            android:name=".split.BrfSplitActivity"
+            android:label="@string/brf_split_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <!-- 批量导出：从书架勾好几本后进来，自动弹 SAF 选目录，逐本导完。
              不压 configChanges：转屏重建无害（批在后台线程跑，进度由播报承担）。 -->
         <activity

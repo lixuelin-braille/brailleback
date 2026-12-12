@@ -1,0 +1,541 @@
+/*
+ * Copyright (C) 2026 盲文服务 (Braille Service)
+ *
+ * BRF 拆分页：选一份大 BRF → 选输出目录 → 按页（或按行）切成几卷写出去。
+ *
+ * 为什么要有这一页：整本 BRF 越大，阅读器启动越慢（整个文件读进内存、
+ * 解码成阅读流、全流建页表）。切成几卷之后每一卷都能秒开，用户想读哪一卷
+ * 就导哪一卷。这是拆分而不是「改成分页惰性读取」：后者要动 mStream、
+ * 书签偏移、查找、导出四条契约，风险远大于收益。
+ *
+ * 页面只做四件事：SAF 选文件、SAF 选目录、逐卷写盘、把过程与结果念清楚。
+ * 切法（切点在哪、卷名怎么拼、书签怎么换算）全在 [BrfSplit]，那边是纯逻辑、有单测。
+ */
+
+package com.linxi.brailleback.split
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.util.Log
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.linxi.brailleback.BrailleFileDecoder
+import com.linxi.brailleback.BrailleReaderActivity
+import com.linxi.brailleback.R
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+
+/** 页面状态：一行状态 + 一行说明 + 按钮的可用性。 */
+internal data class BrfSplitUiState(
+    val status: String,
+    val detail: String = "",
+    val canAdjust: Boolean = false,
+    val canStart: Boolean = false,
+    val done: Boolean = false,
+)
+
+/**
+ * 四个按钮的文案。
+ *
+ * 单独包一层不是洁癖：页面函数一旦过 9 个参数就得跟 detekt 打豁免，
+ * 而按钮文案本来就是「一组东西」，按组传比逐个传更不容易接错位置。
+ */
+internal data class BrfSplitLabels(
+    val less: String,
+    val more: String,
+    val start: String,
+    val close: String,
+)
+
+class BrfSplitActivity : AppCompatActivity() {
+
+    // 属性初始化时 Activity 还没 attach，拿不到 Resources（getString 会 NPE），
+    // 所以起点留空，真实文案在 onCreate 里补。
+    private var state by mutableStateOf(BrfSplitUiState(status = ""))
+    private var perVolume = BrfSplit.DEFAULT_PAGES_PER_VOLUME
+    private var unit = BrfSplitUnit.PAGE
+    private var plan: BrfSplitPlan? = null
+
+    private var sourceUri: Uri? = null
+    private var sourceName = ""
+    private var sourceBytes: ByteArray? = null
+
+    private val fileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri: Uri? -> onFilePicked(uri) }
+
+    private val treeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> onTreePicked(uri) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
+        // 拆分要读整个文件、逐卷写盘，别让屏幕灭掉（灭屏后播报也会停）。
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        state = BrfSplitUiState(getString(R.string.brf_split_picking))
+        setContent {
+            BrfSplitScreen(
+                title = getString(R.string.brf_split_title),
+                state = state,
+                labels = BrfSplitLabels(
+                    less = getString(R.string.brf_split_less),
+                    more = getString(R.string.brf_split_more),
+                    start = getString(R.string.brf_split_start),
+                    close = getString(R.string.brf_split_close),
+                ),
+                onLess = { adjustSize(-1) },
+                onMore = { adjustSize(1) },
+                onStart = ::startPickingDir,
+                onClose = { finish() },
+            )
+        }
+        if (savedInstanceState == null) {
+            announce(getString(R.string.brf_split_picking))
+            fileLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    // ------------------------------------------------------------------ 选文件
+
+    private fun onFilePicked(uri: Uri?) {
+        if (uri == null) {
+            toastAndFinish(getString(R.string.brf_split_file_cancelled))
+            return
+        }
+        announce(getString(R.string.brf_split_reading))
+        Thread { loadSource(uri) }.start()
+    }
+
+    private fun loadSource(uri: Uri) {
+        val name = displayName(uri)
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (e: IOException) {
+            Log.w(TAG, "读文件失败: ${e.message}")
+            null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "没有读权限: ${e.message}")
+            null
+        }
+        val limit = MAX_BYTES
+        runOnUiThread {
+            when {
+                bytes == null || bytes.isEmpty() ->
+                    finishWith(getString(R.string.brf_split_read_fail))
+                bytes.size > limit ->
+                    finishWith(getString(R.string.brf_split_too_big, limit / (1024 * 1024)))
+                else -> acceptSource(uri, name, bytes)
+            }
+        }
+    }
+
+    private fun acceptSource(uri: Uri, name: String, bytes: ByteArray) {
+        sourceUri = uri
+        sourceName = name
+        sourceBytes = bytes
+        unit = BrfSplit.unitOf(bytes)
+        perVolume = BrfSplit.defaultPerVolume(unit)
+        showPlan()
+    }
+
+    // ------------------------------------------------------------------ 算拆法
+
+    private fun adjustSize(direction: Int) {
+        val bytes = sourceBytes ?: return
+        perVolume = BrfSplit.clampPerVolume(
+            unit, perVolume + direction * BrfSplit.stepOf(unit))
+        showPlan(bytes)
+    }
+
+    /** 重算并念一遍拆法：几页、几卷、每卷多少。 */
+    private fun showPlan(bytes: ByteArray? = sourceBytes) {
+        val data = bytes ?: return
+        val computed = BrfSplit.plan(data, perVolume)
+        plan = computed
+        val size = sizeLabel(computed)
+        val detail = when {
+            !computed.worthSplitting -> getString(R.string.brf_split_single)
+            computed.unit == BrfSplitUnit.PAGE -> getString(
+                R.string.brf_split_plan, computed.totalPages, computed.volumes.size, perVolume)
+            else -> getString(
+                R.string.brf_split_plan_lines, computed.totalLines, computed.volumes.size, perVolume)
+        }
+        val status = "$sourceName\n$size"
+        state = BrfSplitUiState(
+            status = status,
+            detail = detail,
+            canAdjust = true,
+            canStart = computed.worthSplitting,
+            done = false,
+        )
+        announce("$status，$detail")
+    }
+
+    /** 每卷大小的说法跟着单位走：按页拆说页，按行拆说行。 */
+    private fun sizeLabel(computed: BrfSplitPlan): String = when (computed.unit) {
+        BrfSplitUnit.PAGE -> getString(R.string.brf_split_size_pages, perVolume)
+        BrfSplitUnit.LINE -> getString(R.string.brf_split_size_lines, perVolume)
+    }
+
+    // ------------------------------------------------------------------ 选目录并拆
+
+    private fun startPickingDir() {
+        if (plan?.worthSplitting != true) return
+        announce(getString(R.string.brf_split_choosing_dir))
+        treeLauncher.launch(null)
+    }
+
+    private fun onTreePicked(uri: Uri?) {
+        if (uri == null) {
+            toast(getString(R.string.brf_split_dir_cancelled))
+            return
+        }
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            // 少数 provider 不支持持久化：本次仍可写，重进应用后要重选目录。
+            Log.w(TAG, "目录权限无法持久化：${e.message}")
+        }
+        val bytes = sourceBytes ?: return
+        val computed = plan ?: return
+        state = state.copy(canAdjust = false, canStart = false)
+        Thread { runSplit(uri, bytes, computed) }.start()
+    }
+
+    private fun runSplit(tree: Uri, bytes: ByteArray, computed: BrfSplitPlan) {
+        val stem = BrfSplit.splitName(sourceName).first
+        val ext = BrfSplit.splitName(sourceName).second
+        val taken = existingNames(tree)
+        val written = ArrayList<Uri>(computed.volumes.size)
+        computed.volumes.forEachIndexed { index, volume ->
+            announceProgress(index + 1, computed.volumes.size)
+            val suffix = getString(R.string.brf_split_volume_suffix, index + 1)
+            val fileName = unique(BrfSplit.volumeName(stem, ext, suffix), taken)
+            val slice = bytes.copyOfRange(volume.start, volume.end)
+            val doc = write(tree, fileName, slice)
+            if (doc == null) {
+                finishSplit(getString(R.string.brf_split_write_fail, index + 1), written.size, 0)
+                return
+            }
+            taken += fileName
+            written += doc
+        }
+        val marked = carryBookmarks(bytes, computed, written)
+        finishSplit(null, written.size, marked)
+    }
+
+    private fun finishSplit(failure: String?, count: Int, marked: Int) {
+        runOnUiThread {
+            if (failure != null) {
+                state = state.copy(status = failure, detail = "", done = true)
+                announce(failure)
+                return@runOnUiThread
+            }
+            val text = getString(R.string.brf_split_done, count)
+            val withMarks = if (marked > 0) {
+                "\n" + getString(R.string.brf_split_done_marks, count, marked)
+            } else {
+                ""
+            }
+            state = state.copy(status = text + withMarks, detail = "", done = true)
+            announce(text + withMarks)
+        }
+    }
+
+    private fun announceProgress(index: Int, total: Int) {
+        runOnUiThread {
+            val text = getString(R.string.brf_split_running, index, total)
+            state = state.copy(status = text)
+            announce(text)
+        }
+    }
+
+    // ------------------------------------------------------------------ 书签跟卷
+
+    /**
+     * 把原件书签搬到各卷里去。
+     *
+     * 书签存的是**阅读流字符下标**，阅读流是「空行折叠」重排过的，所以要走
+     * [BrfSplit.readingMap] 换算两步：先换成原文字节下标，再换成卷内阅读流下标。
+     * 只有纯 ASCII 的 BRF 才能这么换（一个字符 = 一个字节）；别的文件不动书签，
+     * 并在收尾时说明白，免得用户以为笔记丢了却没人告诉他为什么。
+     */
+    private fun carryBookmarks(
+        bytes: ByteArray,
+        computed: BrfSplitPlan,
+        docs: List<Uri>,
+    ): Int {
+        val srcUri = sourceUri ?: return 0
+        val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.all[BrailleReaderActivity.KEY_BM_PREFIX + srcUri.toString()] as? String
+            ?: return 0
+        val marks = parseBookmarks(raw)
+        if (marks.isEmpty()) return 0
+        if (!BrfSplit.isPlainAscii(bytes)) {
+            Log.i(TAG, "非纯 ASCII 文件，书签不跟卷（${marks.size} 条）")
+            return 0
+        }
+        val map = BrfSplit.readingMap(String(bytes, Charsets.ISO_8859_1))
+        val perVolume = HashMap<Int, MutableList<Pair<Int, String>>>()
+        for ((offset, note) in marks) {
+            val rawOffset = BrfSplit.rawOfReading(map, offset)
+            val index = volumeIndexOf(computed, docs, rawOffset)
+            if (index >= 0) {
+                addMark(perVolume, bytes, computed, index, rawOffset, note)
+            }
+        }
+        var carried = 0
+        for ((index, list) in perVolume) {
+            val uri = docs.getOrNull(index) ?: continue
+            saveBookmarks(prefs, uri, list)
+            carried++
+        }
+        return carried
+    }
+
+    /** 这条原文下标落在第几卷；落在卷外或卷还没写成时给 -1。 */
+    private fun volumeIndexOf(computed: BrfSplitPlan, docs: List<Uri>, rawOffset: Int): Int {
+        if (rawOffset < 0) return -1
+        val index = computed.volumes.indexOfFirst { rawOffset >= it.start && rawOffset < it.end }
+        return if (index in docs.indices) index else -1
+    }
+
+    /** 把一条书签换算成某一卷里的阅读流下标，攒进这一卷的待写清单。 */
+    private fun addMark(
+        perVolume: MutableMap<Int, MutableList<Pair<Int, String>>>,
+        bytes: ByteArray,
+        computed: BrfSplitPlan,
+        index: Int,
+        rawOffset: Int,
+        note: String,
+    ) {
+        val volume = computed.volumes.getOrNull(index) ?: return
+        val sliceText = String(
+            bytes, volume.start, volume.end - volume.start, Charsets.ISO_8859_1)
+        val inVolume = BrfSplit.readingOfRaw(sliceText, rawOffset - volume.start)
+        val limit = BrailleFileDecoder.toReadingStream(sliceText).length
+        val safe = if (limit <= 0) 0 else inVolume.coerceIn(0, limit - 1)
+        perVolume.getOrPut(index) { ArrayList() }.add(safe to note)
+    }
+
+    private fun parseBookmarks(raw: String): List<Pair<Int, String>> = try {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            o.optInt("o", 0) to o.optString("n", "")
+        }
+    } catch (e: JSONException) {
+        // 老格式（StringSet<Int>）或坏 JSON：这次不跟卷，也不能让拆分失败。
+        Log.w(TAG, "书签解析失败: ${e.message}")
+        emptyList()
+    }
+
+    private fun saveBookmarks(
+        prefs: android.content.SharedPreferences,
+        doc: Uri,
+        list: List<Pair<Int, String>>,
+    ) {
+        val arr = JSONArray()
+        list.sortedBy { it.first }.forEach { (offset, note) ->
+            arr.put(JSONObject().put("o", offset).put("n", note))
+        }
+        prefs.edit()
+            .putString(BrailleReaderActivity.KEY_BM_PREFIX + doc.toString(), arr.toString())
+            .apply()
+    }
+
+    // ------------------------------------------------------------------ IO
+
+    private fun displayName(uri: Uri): String {
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)?.let { return it }
+                    }
+                }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "取文件名失败: ${e.message}")
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "book.brf"
+    }
+
+    /** 输出目录里已有的文件名：避免这一批覆盖用户的旧文件。 */
+    private fun existingNames(tree: Uri): MutableSet<String> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree))
+        val names = HashSet<String>()
+        try {
+            contentResolver.query(
+                children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    cursor.getString(0)?.let { names += it }
+                }
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "列目录失败: ${e.message}")
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "目录 uri 不合法: ${e.message}")
+        }
+        return names
+    }
+
+    /** 同名就加 -2、-3：读屏念不清时间戳，序号反而好念。 */
+    private fun unique(name: String, taken: Set<String>): String {
+        if (name !in taken) return name
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var n = 2
+        while ("$stem-$n$ext" in taken) n++
+        return "$stem-$n$ext"
+    }
+
+    /**
+     * 建文件并写盘，成功时返回新文件的 uri（书签键要用它）。
+     *
+     * `createDocument` 要的是**目录自己的文档 uri**：直接喂 `OpenDocumentTree`
+     * 交回的树 uri，ExternalStorageProvider 会拒绝（真机上的表现是「写不进这个目录」）。
+     */
+    private fun write(tree: Uri, fileName: String, bytes: ByteArray): Uri? = try {
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree))
+        val doc = DocumentsContract.createDocument(
+            contentResolver, parent, MIME_BRF, fileName)
+        if (doc == null) {
+            Log.w(TAG, "建文件失败: $fileName")
+            null
+        } else {
+            contentResolver.openOutputStream(doc)?.use { it.write(bytes) }
+            doc
+        }
+    } catch (e: IOException) {
+        Log.w(TAG, "写盘失败（$fileName）: ${e.message}")
+        null
+    } catch (e: SecurityException) {
+        Log.w(TAG, "没有写这个目录的权限: ${e.message}")
+        null
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "目录 uri 不合法: ${e.message}")
+        null
+    }
+
+    // ------------------------------------------------------------------ 杂项
+
+    private fun finishWith(message: String) {
+        toast(message)
+        finish()
+    }
+
+    private fun toastAndFinish(message: String) {
+        toast(message)
+        finish()
+    }
+
+    private fun toast(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun announce(message: String) {
+        window.decorView.announceForAccessibility(message)
+    }
+
+    private companion object {
+        const val TAG = "BrfSplitActivity"
+
+        /** BRF 的 mime 没有标准值，按二进制写；扩展名才是用户和阅读器认的东西。 */
+        const val MIME_BRF = "application/octet-stream"
+
+        /** 整份文件都要在内存里排一遍，超过这个体积就明说拆不了。 */
+        const val MAX_BYTES = 64 * 1024 * 1024
+    }
+}
+
+/**
+ * 拆分页界面：文件名与卷数一行，说明一行，两个调整键，一个开始键。
+ *
+ * 调整键始终在、只是拆不了时禁用：读屏用户靠位置记忆找按钮，按钮忽隐忽现
+ * 比禁用更难用。收尾后两个键禁用、开始键变成「关闭」。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrfSplitScreen(
+    title: String,
+    state: BrfSplitUiState,
+    labels: BrfSplitLabels,
+    onLess: () -> Unit,
+    onMore: () -> Unit,
+    onStart: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(title) }) },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = state.status, style = MaterialTheme.typography.bodyLarge)
+            if (state.detail.isNotEmpty()) {
+                Text(text = state.detail, style = MaterialTheme.typography.bodyMedium)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onLess,
+                    enabled = state.canAdjust,
+                    modifier = Modifier.weight(1f),
+                ) { Text(labels.less) }
+                Button(
+                    onClick = onMore,
+                    enabled = state.canAdjust,
+                    modifier = Modifier.weight(1f),
+                ) { Text(labels.more) }
+            }
+            Button(
+                onClick = if (state.done) onClose else onStart,
+                enabled = state.done || state.canStart,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (state.done) labels.close else labels.start)
+            }
+        }
+    }
+}

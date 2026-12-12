@@ -53,6 +53,7 @@ import com.linxi.brailleback.compose.SoundBehaviorComposeActivity
 import com.linxi.brailleback.compose.StabilityComposeActivity
 import com.linxi.brailleback.compose.ToolboxTool
 import com.linxi.brailleback.convert.ConvertActivity
+import com.linxi.brailleback.split.BrfSplitActivity
 import com.linxi.brailleback.dots.DotQueryActivity
 import com.linxi.brailleback.math.MathBrailleActivity
 import com.linxi.brailleback.ocr.OcrCaptureActivity
@@ -425,6 +426,7 @@ class HomeContainerActivity : AppCompatActivity(),
             ToolboxTool.OCR -> OcrCaptureActivity::class.java
             ToolboxTool.TRANSLATE -> TranslateActivity::class.java
             ToolboxTool.CONVERT -> ConvertActivity::class.java
+            ToolboxTool.BRF_SPLIT -> BrfSplitActivity::class.java
             ToolboxTool.DOTS -> DotQueryActivity::class.java
             ToolboxTool.STRIP -> TactileStripActivity::class.java
             ToolboxTool.MATH -> MathBrailleActivity::class.java

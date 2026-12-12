@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  BRF 拆分工具页中文文案。口径与英文一致：只说页数、卷数、每卷多少、
+  写了几卷；不出现「分片」「切片」这类开发词。
+-->
+<resources>
+    <string name="brf_split_title">BRF 拆分</string>
+    <string name="toolbox_brf_split_summary">把一本很大的 BRF 按页切成几卷，每一卷都能快速加载</string>
+
+    <string name="brf_split_picking">选择要拆分的 BRF 文件</string>
+    <string name="brf_split_reading">正在读取文件</string>
+    <string name="brf_split_file_cancelled">没有选择文件</string>
+    <string name="brf_split_read_fail">读不了这个文件</string>
+    <string name="brf_split_too_big">这个文件超过 %1$d MB，手机上拆开会撑爆内存</string>
+
+    <string name="brf_split_plan">共 %1$d 页，按每卷 %3$d 页会拆成 %2$d 卷</string>
+    <string name="brf_split_plan_lines">这个文件没有换页符，只能按行拆：共 %1$d 行，按每卷 %3$d 行会拆成 %2$d 卷</string>
+    <string name="brf_split_single">这个文件一卷就装得下，不用拆</string>
+    <string name="brf_split_size_pages">每卷页数：%1$d</string>
+    <string name="brf_split_size_lines">每卷行数：%1$d</string>
+
+    <string name="brf_split_less">每卷少一些</string>
+    <string name="brf_split_more">每卷多一些</string>
+    <string name="brf_split_start">选择输出目录并开始拆分</string>
+    <string name="brf_split_choosing_dir">选择存放各卷的目录</string>
+    <string name="brf_split_dir_cancelled">没有选择目录，什么都没写</string>
+
+    <string name="brf_split_running">正在拆：第 %1$d 卷，共 %2$d 卷</string>
+    <string name="brf_split_done">完成：写了 %1$d 卷</string>
+    <string name="brf_split_done_marks">%1$d 卷已写好，其中 %2$d 卷带上了原来的书签</string>
+    <string name="brf_split_write_fail">停在第 %1$d 卷：这一卷写不进去</string>
+
+    <string name="brf_split_volume_suffix">卷%1$02d</string>
+    <string name="brf_split_close">关闭</string>
+</resources>

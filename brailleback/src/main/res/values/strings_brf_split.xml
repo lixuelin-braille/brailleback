@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  BRF 拆分工具页文案（工具箱第 4 项）。键前缀 brf_split_ / toolbox_brf_split_。
+
+  文案口径：一页页说清「原件多少页、按每卷多少、会拆成几卷、写了几卷」，
+  不出现「分片」「切片」这类开发词；卷名后缀也走资源，英文界面下叫 Part。
+-->
+<resources>
+    <string name="brf_split_title">Split a BRF file</string>
+    <string name="toolbox_brf_split_summary">Cut a huge BRF into volumes by page, so each one opens fast</string>
+
+    <string name="brf_split_picking">Choose the BRF file to split</string>
+    <string name="brf_split_reading">Reading the file</string>
+    <string name="brf_split_file_cancelled">No file chosen</string>
+    <string name="brf_split_read_fail">Could not read that file</string>
+    <string name="brf_split_too_big">This file is over %1$d MB; splitting it on the phone would run out of memory</string>
+
+    <string name="brf_split_plan">%1$d pages, %2$d volumes at %3$d pages each</string>
+    <string name="brf_split_plan_lines">No page breaks in this file, so it is split by line: %1$d lines, %2$d volumes at %3$d lines each</string>
+    <string name="brf_split_single">This file fits in one volume, nothing to split</string>
+    <string name="brf_split_size_pages">Pages per volume: %1$d</string>
+    <string name="brf_split_size_lines">Lines per volume: %1$d</string>
+
+    <string name="brf_split_less">Fewer per volume</string>
+    <string name="brf_split_more">More per volume</string>
+    <string name="brf_split_start">Choose folder and split</string>
+    <string name="brf_split_choosing_dir">Choose the folder to write the volumes into</string>
+    <string name="brf_split_dir_cancelled">No folder chosen, nothing written</string>
+
+    <string name="brf_split_running">Splitting: volume %1$d of %2$d</string>
+    <string name="brf_split_done">Done: %1$d volumes written</string>
+    <string name="brf_split_done_marks">Split into %1$d volumes; %2$d kept the old bookmarks</string>
+    <string name="brf_split_write_fail">Stopped at volume %1$d: could not write it</string>
+
+    <string name="brf_split_volume_suffix">Part%1$02d</string>
+    <string name="brf_split_close">Close</string>
+</resources>
