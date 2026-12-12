@@ -428,6 +428,14 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
+        <!-- 批量导出：从书架勾好几本后进来，自动弹 SAF 选目录，逐本导完。
+             不压 configChanges：转屏重建无害（批在后台线程跑，进度由播报承担）。 -->
+        <activity
+            android:name=".batch.BatchExportActivity"
+            android:label="@string/batch_export_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
         <!-- 点位查字：由主屏工具 Tab 进入；点位解析与读法在本地，反译/正向走 service。 -->
         <activity
             android:name=".dots.DotQueryActivity"

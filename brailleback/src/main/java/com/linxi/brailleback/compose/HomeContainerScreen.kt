@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 
+@Suppress("LongParameterList")
 @Composable
 internal fun HomeContainerScreen(
     initialTab: HomeTab,
@@ -40,6 +41,9 @@ internal fun HomeContainerScreen(
     readingEntries: List<BookshelfEntry>,
     readingDialog: BookshelfDialog?,
     readingActions: BookshelfActions,
+    /** 书架是否处在批量导出的选中模式，以及已勾选的 uri。 */
+    readingSelecting: Boolean = false,
+    readingSelected: Set<String> = emptySet(),
     settingsTitle: String,
     settingsSections: List<HomeSectionUi>,
     settingsOpenHint: String,
@@ -95,6 +99,8 @@ internal fun HomeContainerScreen(
                     entries = readingEntries,
                     dialog = readingDialog,
                     actions = readingActions,
+                    selecting = readingSelecting,
+                    selected = readingSelected,
                 )
 
                 HomeTab.SETTINGS -> SettingsHomeScreen(

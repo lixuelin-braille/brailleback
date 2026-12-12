@@ -660,6 +660,14 @@
 
     <string name="bookshelf_deleted">Removed from bookshelf</string>
 
+    <!-- 批量导入：一次多选后逐本入架，收尾念一句汇总。 -->
+    <string name="bookshelf_list_separator">", "</string>
+    <string name="bookshelf_import_batch_done">%1$d books imported</string>
+    <string name="bookshelf_import_batch_duplicate">%1$d already in the bookshelf</string>
+    <string name="bookshelf_import_batch_dropped">The bookshelf keeps %1$d books, so the oldest %2$d were removed</string>
+    <!-- 导入按钮的长提示：告诉用户这里可以一次选多本，不用点一次导一本。 -->
+    <string name="bookshelf_import_hint">Import braille books. You can select several files at once.</string>
+
     <string name="bookshelf_delete_confirm">Delete “%1$s” from the bookshelf?</string>
 
     <string name="bookshelf_clear_confirm">Remove all %1$d books from the bookshelf? This cannot be undone.</string>
@@ -681,6 +689,52 @@
     <string name="bookshelf_item_desc">%1$s, %2$s, last opened %3$s</string>
 
     <string name="bookshelf_item_desc_no_time">%1$s, %2$s</string>
+
+    <!-- 批量导出（书架） -->
+    <string name="bookshelf_batch_enter">Batch export</string>
+    <string name="bookshelf_batch_select_all">Select all</string>
+    <string name="bookshelf_batch_start">Export (%1$d selected)</string>
+    <string name="bookshelf_batch_exit">Exit batch export</string>
+    <string name="bookshelf_batch_title">%1$d selected</string>
+    <string name="bookshelf_batch_selected">selected</string>
+    <string name="bookshelf_batch_unselected">not selected</string>
+    <string name="bookshelf_batch_format_title">Choose export format</string>
+    <!-- 格式项一行念完：名称 + 一句干什么。分隔符走资源，别在代码里写死全角逗号。 -->
+    <string name="bookshelf_batch_format_item">%1$s: %2$s</string>
+    <string name="bookshelf_batch_empty">No book selected yet</string>
+    <string name="bookshelf_batch_hint">Selection mode. Tap a book to select or clear it, long-press a book to start here. Then tap Export.</string>
+    <string name="bookshelf_batch_more">More actions</string>
+    <string name="bookshelf_batch_more_one">Select just one book to rename, re-recognize or delete it</string>
+    <string name="bookshelf_batch_item_selected">%1$s, selected</string>
+    <string name="bookshelf_batch_item_unselected">%1$s, not selected</string>
+    <string name="bookshelf_batch_all_selected">Selected all %1$d books</string>
+    <string name="bookshelf_batch_exit_done">Batch export closed</string>
+
+    <!-- 批量导出（执行页） -->
+    <string name="batch_export_title">Batch export</string>
+    <string name="batch_export_choosing_dir">Choose the folder to export into</string>
+    <string name="batch_export_preparing">Preparing, waiting for the translation service</string>
+    <string name="batch_export_progress">Book %1$d of %2$d: %3$s</string>
+    <string name="batch_export_item_done">Book %1$d done: %2$s</string>
+    <string name="batch_export_item_fail">Book %1$d failed: %2$s, %3$s</string>
+    <string name="batch_export_fail_row">%1$s: %2$s</string>
+    <string name="batch_export_summary">Export finished. %1$d succeeded, %2$d failed</string>
+    <string name="batch_export_summary_clean">Export finished. All %1$d books written</string>
+    <string name="batch_export_cancelled">Cancelled, nothing written</string>
+    <string name="batch_export_cancelled_prefix">Cancelled. %1$s</string>
+    <string name="batch_export_cancelling">Cancelling after the current book</string>
+    <string name="batch_export_no_page_numbers">Translation service not ready, page numbers skipped</string>
+    <string name="batch_export_no_translator">Translation service not ready, Chinese text version cannot be exported</string>
+    <string name="batch_export_nothing_selected">No books selected</string>
+    <string name="batch_export_dir_cancelled">No output folder chosen, export cancelled</string>
+    <string name="batch_export_cancel">Cancel</string>
+    <string name="batch_export_close">Close</string>
+    <string name="batch_export_fail_open">cannot open the file</string>
+    <string name="batch_export_fail_empty">the file is empty</string>
+    <string name="batch_export_fail_decode">cannot decode the content</string>
+    <string name="batch_export_fail_not_translated">not translated yet, open it once in the reader</string>
+    <string name="batch_export_fail_no_translator">translation service not ready</string>
+    <string name="batch_export_fail_write">cannot write into that folder</string>
 
     <string name="pref_braille_reader_title">Braille reader</string>
 

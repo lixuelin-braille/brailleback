@@ -33,8 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.googlecode.eyesfree.utils.LogUtils
+import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.batch.BatchExportActivity
+import com.linxi.brailleback.batch.BatchFormats
+import com.linxi.brailleback.batch.BatchImportTally
+import com.linxi.brailleback.batch.BatchImports
+import com.linxi.brailleback.batch.BatchItem
 import com.linxi.brailleback.readProgressPercent
 import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.reader.OpenWithFormats
@@ -84,12 +90,29 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     internal var dialog by mutableStateOf<BookshelfDialog?>(null)
         private set
 
+    /** 是否处在批量导出的选中模式；退出书架页或导完就复位。 */
+    internal var selecting by mutableStateOf(false)
+        private set
+
+    /** 已勾选的书籍 uri。用 uri 而不是下标：列表会因「最近打开」重排。 */
+    internal var selected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     private var mBooks: List<ShelfBook> = emptyList()
 
-    /** 导入书籍：系统文档选择器，取消时回调为 null。 */
+    /**
+     * 导入书籍：系统文档选择器，支持一次多选；取消时回调为空表。
+     *
+     * 2026-12-12 从单选改成多选：资料一多，一次导一本点得手酸。
+     * 单选时的老行为保留——只选了一本就照旧直接进阅读器。
+     */
     private val importBookLauncher = activity.registerForActivityResult(
-        ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) onDocumentSelected(uri)
+        ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        when {
+            uris.isEmpty() -> Unit
+            uris.size == 1 -> onDocumentSelected(uris[0])
+            else -> onDocumentsSelected(uris)
+        }
     }
 
     /**
@@ -151,6 +174,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     internal fun labels(): BookshelfLabels = BookshelfLabels(
         title = activity.getString(R.string.bookshelf_title),
         importBook = activity.getString(R.string.bookshelf_import),
+        importHint = activity.getString(R.string.bookshelf_import_hint),
         empty = activity.getString(R.string.bookshelf_empty),
         open = activity.getString(R.string.bookshelf_open),
         rename = activity.getString(R.string.bookshelf_rename),
@@ -158,6 +182,19 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         delete = activity.getString(R.string.bookshelf_delete),
         confirm = activity.getString(android.R.string.ok),
         cancel = activity.getString(android.R.string.cancel),
+        batch = BatchLabels(
+            enter = activity.getString(R.string.bookshelf_batch_enter),
+            selectAll = activity.getString(R.string.bookshelf_batch_select_all),
+            start = activity.getString(R.string.bookshelf_batch_start),
+            exit = activity.getString(R.string.bookshelf_batch_exit),
+            titleTemplate = activity.getString(R.string.bookshelf_batch_title),
+            selected = activity.getString(R.string.bookshelf_batch_selected),
+            unselected = activity.getString(R.string.bookshelf_batch_unselected),
+            formatTitle = activity.getString(R.string.bookshelf_batch_format_title),
+            formatItem = activity.getString(R.string.bookshelf_batch_format_item),
+            more = activity.getString(R.string.bookshelf_batch_more),
+            empty = activity.getString(R.string.bookshelf_batch_empty),
+        ),
     )
 
     fun refreshList() {
@@ -165,6 +202,12 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         // 百分比在构造 entry 时一次算好：Compose 层不碰偏好，分层不变。
         entries = mBooks.map { book ->
             BookshelfEntry(uri = book.uri, name = book.name, description = describe(book))
+        }
+        // 被删掉/重导入而消失的 uri 要从勾选里剔掉：否则「已选 3 本」里有一本
+        // 已经不在列表上，导出去就少一本，而用户听到的仍是 3。
+        if (selected.isNotEmpty()) {
+            val alive = entries.map { it.uri }.toSet()
+            selected = selected.filter { it in alive }.toSet()
         }
     }
 
@@ -182,8 +225,31 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             openInReader(Uri.parse(entry.uri))
         }
 
-        override fun onLongPress(entry: BookshelfEntry) {
-            dialog = BookshelfDialog.Menu(entry, entry.name)
+        /**
+         * 长按条目 = 进多选并选上这一本。
+         *
+         * 以前长按弹「打开/重命名/重识别/删除」菜单；改成多选入口后，那些单本动作
+         * 移到多选工具栏的「更多操作」里——长按一下就能连着勾几本，比先点「批量导出」
+         * 再找书快得多。
+         */
+        override fun onEnterSelection(entry: BookshelfEntry) {
+            if (!selecting) {
+                selecting = true
+                selected = emptySet()
+            }
+            selected = selected + entry.uri
+            announceBatch(
+                activity.getString(R.string.bookshelf_batch_item_selected, entry.name))
+        }
+
+        override fun onBatchMore() {
+            val picked = entries.filter { it.uri in selected }
+            if (picked.size != 1) {
+                announceBatch(activity.getString(R.string.bookshelf_batch_more_one))
+                return
+            }
+            val only = picked.single()
+            dialog = BookshelfDialog.Menu(only, only.name)
         }
 
         override fun onDismissDialog() {
@@ -192,6 +258,8 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
         override fun onMenuOpen(entry: BookshelfEntry) {
             dialog = null
+            // 从多选里打开书就是「要读了」，多选状态留着只会回来时还挂着一排按钮。
+            resetBatch()
             openInReader(Uri.parse(entry.uri))
         }
 
@@ -201,6 +269,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
         override fun onMenuReocr(entry: BookshelfEntry) {
             dialog = null
+            resetBatch()
             val cleared = OcrCache.clear(activity, entry.uri)
             Toast.makeText(
                 activity,
@@ -234,6 +303,93 @@ internal class BookshelfController(private val activity: ComponentActivity) {
                 renameBook(pending.uri, name)
             }
         }
+
+        override fun onBatchEnter() {
+            selecting = true
+            selected = emptySet()
+            announceBatch(activity.getString(R.string.bookshelf_batch_hint))
+        }
+
+        override fun onBatchToggle(entry: BookshelfEntry) {
+            val nowSelected = entry.uri !in selected
+            selected = if (nowSelected) selected + entry.uri else selected - entry.uri
+            announceBatch(
+                activity.getString(
+                    if (nowSelected) R.string.bookshelf_batch_item_selected
+                    else R.string.bookshelf_batch_item_unselected,
+                    entry.name,
+                ))
+        }
+
+        override fun onBatchSelectAll() {
+            selected = entries.map { it.uri }.toSet()
+            announceBatch(
+                activity.getString(R.string.bookshelf_batch_all_selected, selected.size))
+        }
+
+        override fun onBatchStart() {
+            if (selected.isEmpty()) {
+                announceBatch(activity.getString(R.string.bookshelf_batch_empty))
+                return
+            }
+            val formats = BatchFormats.formats
+            dialog = BookshelfDialog.BatchFormat(
+                labels = formats.map { activity.getString(formatLabelRes(it)) },
+                descriptions = formats.map { activity.getString(formatDescRes(it)) },
+            )
+        }
+
+        override fun onBatchExit() {
+            resetBatch()
+            announceBatch(activity.getString(R.string.bookshelf_batch_exit_done))
+        }
+
+        override fun onBatchFormatPicked(index: Int) {
+            dialog = null
+            val format = BatchFormats.formats.getOrElse(index) { BrailleExportFormat.BRF }
+            // 按书架顺序交出去：用户听到的「第一本、第二本」就是列表里的先后。
+            val picks = entries.filter { it.uri in selected }
+                .map { BatchItem(uri = it.uri, name = it.name) }
+            resetBatch()
+            if (picks.isEmpty()) {
+                announceBatch(activity.getString(R.string.bookshelf_batch_empty))
+                return
+            }
+            activity.startActivity(BatchExportActivity.intentOf(activity, picks, format))
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 批量导出
+    // ------------------------------------------------------------------
+
+    private fun resetBatch() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    /** 选中状态的每一次变化都要念：盲人用户看不到勾，只能听。 */
+    private fun announceBatch(message: String) {
+        activity.window.decorView.announceForAccessibility(message)
+    }
+
+    /** 格式文案与阅读器导出弹窗同一套：批量不另写一份，避免两处说法打架。 */
+    private fun formatLabelRes(format: BrailleExportFormat): Int = when (format) {
+        BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf
+        BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl
+        BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf
+        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi
+        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig
+        BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc
+    }
+
+    private fun formatDescRes(format: BrailleExportFormat): Int = when (format) {
+        BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf_desc
+        BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl_desc
+        BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf_desc
+        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi_desc
+        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig_desc
+        BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc_desc
     }
 
     // ------------------------------------------------------------------
@@ -245,6 +401,55 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     private fun onDocumentSelected(uri: Uri) {
+        persistPermission(uri)
+        addBook(uri)
+        refreshList()
+        openInReader(uri)
+    }
+
+    /**
+     * 批量导入：多选一次，全部入架，**不自动开书**。
+     *
+     * 不自动开书是刻意的：一次选十本的人要的是「先都在架上」，
+     * 而不是被推进第一本，然后逐本返回。
+     *
+     * 播报口径：主句念导入成功数；已在书架的、超上限被挤掉的各补一句——
+     * 少念一句，用户就会以为文件丢了。
+     */
+    private fun onDocumentsSelected(uris: List<Uri>) {
+        val existing = loadBooks()
+        val tally = BatchImports.tally(
+            picked = uris.map { it.toString() },
+            existing = existing.map { it.uri }.toSet(),
+            limit = BOOK_LIMIT,
+        )
+        // 倒序加入：addBook 插到首位，倒着插完，书架顺序就和用户选取顺序一致。
+        for (uri in uris.reversed()) {
+            // 权限拿不到持久化的（部分三方 provider）也照样入架：
+            // 本次会话还能读，不能因为「下次可能失效」就把书丢掉。
+            persistPermission(uri)
+            addBook(uri)
+        }
+        refreshList()
+        announceBatch(importSummary(tally))
+    }
+
+    /** 一句汇总：主句 + 需要时才补的两种补充说明。 */
+    private fun importSummary(tally: BatchImportTally): String {
+        val parts = ArrayList<String>(3)
+        parts += activity.getString(R.string.bookshelf_import_batch_done, tally.added)
+        if (tally.duplicates > 0) {
+            parts += activity.getString(R.string.bookshelf_import_batch_duplicate, tally.duplicates)
+        }
+        if (tally.dropped > 0) {
+            parts += activity.getString(
+                R.string.bookshelf_import_batch_dropped, BOOK_LIMIT, tally.dropped)
+        }
+        return parts.joinToString(activity.getString(R.string.bookshelf_list_separator))
+    }
+
+    /** 持久化读权限；失败只留痕，不阻断入架。 */
+    private fun persistPermission(uri: Uri) {
         try {
             activity.contentResolver.takePersistableUriPermission(uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -253,9 +458,6 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             // 否则「重启后书打不开」会变成找不到原因的神秘问题。
             LogUtils.logWithTag(Log.WARN, TAG, "无法持久化 URI 权限：%s", e.toString())
         }
-        addBook(uri)
-        refreshList()
-        openInReader(uri)
     }
 
     // ------------------------------------------------------------------

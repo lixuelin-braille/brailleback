@@ -4,9 +4,15 @@
  * 盲文书架的 Compose 实现。
  *
  * 这屏对读屏用户的核心不是「长什么样」，而是「一本书念什么」：
- * 条目必须把书名、格式、上次打开时间合成一条朗读（旧实现靠 contentDescription），
- * 长按弹出的三项菜单与删除确认都不能省 —— 误触长按的代价是丢掉一本书的记录。
+ * 条目必须把书名、格式、上次打开时间合成一条朗读（旧实现靠 contentDescription）。
  * 「清空书架」按用户要求已去掉：一次抹掉全部记录不可逆。
+ *
+ * 2026-12-12：加「批量导出」。选中模式刻意做成分离的一层状态：
+ * 选中时点条目是勾选/取消，不是打开书——批量期间误点一下就把用户踢进阅读器，
+ * 后面勾的全丢；长按在选中模式下也只切换勾选。
+ *
+ * 2026-12-12 同日：长按条目改成「进多选并选上这一本」（用户要求），
+ * 原来的单本菜单（打开/重命名/重识别/删除）挪到多选工具栏的「更多操作」。
  */
 
 package com.linxi.brailleback.compose
@@ -18,11 +24,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,10 +41,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
 /** 一本书在列表里的展示数据：name 给眼睛看，description 给读屏念。 */
@@ -46,10 +54,35 @@ internal data class BookshelfEntry(
     val description: String,
 )
 
+/**
+ * 批量导出相关文案。
+ *
+ * 单独一组而不是平铺进 [BookshelfLabels]：那一组已经贴着 detekt 的构造参数上限，
+ * 再往里塞八条批量文案只会逼着以后把两者一起拆开。
+ */
+internal data class BatchLabels(
+    val enter: String,
+    val selectAll: String,
+    val start: String,
+    val exit: String,
+    /** 「已选 %1$d 本」：标题栏念的总数。 */
+    val titleTemplate: String,
+    val selected: String,
+    val unselected: String,
+    val formatTitle: String,
+    /** 格式项一行念完：「名称 + 一句干什么」，分隔符由资源给。 */
+    val formatItem: String,
+    /** 多选里的「更多操作」入口。 */
+    val more: String,
+    val empty: String,
+)
+
 /** 一次性收集好的文案，让 Screen 不依赖 Context。 */
 internal data class BookshelfLabels(
     val title: String,
     val importBook: String,
+    /** 导入按钮的朗读文案：顺带告诉用户能一次选多本。 */
+    val importHint: String,
     val empty: String,
     val open: String,
     val rename: String,
@@ -57,16 +90,23 @@ internal data class BookshelfLabels(
     val delete: String,
     val confirm: String,
     val cancel: String,
+    val batch: BatchLabels,
 )
 
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
-    /** 长按菜单：打开 / 重命名 / 删除。 */
+    /** 单本菜单：打开 / 重命名 / 重识别 / 删除。入口是多选工具栏的「更多操作」。 */
     data class Menu(val entry: BookshelfEntry, val title: String) : BookshelfDialog
 
     data class DeleteConfirm(val uri: String, val title: String, val message: String) : BookshelfDialog
 
     data class Rename(val uri: String, val initialName: String) : BookshelfDialog
+
+    /** 批量导出的格式选择：labels 与 descriptions 一一对应，序号即格式下标。 */
+    data class BatchFormat(
+        val labels: List<String>,
+        val descriptions: List<String>,
+    ) : BookshelfDialog
 }
 
 /** 屏幕要回调给 Activity 的动作。收进接口是刻意的：11 个 lambda 参数会撞 detekt 的参数上限，
@@ -74,7 +114,9 @@ internal sealed interface BookshelfDialog {
 internal interface BookshelfActions {
     fun onImport()
     fun onOpen(entry: BookshelfEntry)
-    fun onLongPress(entry: BookshelfEntry)
+
+    /** 长按条目：进入多选并把这一本选上（不再是弹菜单）。 */
+    fun onEnterSelection(entry: BookshelfEntry)
     fun onDismissDialog()
     fun onMenuOpen(entry: BookshelfEntry)
     fun onMenuRename(entry: BookshelfEntry)
@@ -82,6 +124,15 @@ internal interface BookshelfActions {
     fun onMenuDelete(entry: BookshelfEntry)
     fun onConfirmDelete()
     fun onConfirmRename(newName: String)
+    fun onBatchEnter()
+    fun onBatchToggle(entry: BookshelfEntry)
+    fun onBatchSelectAll()
+
+    /** 多选里的「更多操作」：只对唯一选中那本开放重命名/重识别/删除。 */
+    fun onBatchMore()
+    fun onBatchStart()
+    fun onBatchExit()
+    fun onBatchFormatPicked(index: Int)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,51 +142,148 @@ internal fun BookshelfScreen(
     entries: List<BookshelfEntry>,
     dialog: BookshelfDialog?,
     actions: BookshelfActions,
+    selecting: Boolean = false,
+    selected: Set<String> = emptySet(),
 ) {
     Scaffold(
         topBar = {
             // 「清空书架」按钮已按用户要求去掉：一次抹掉全部记录不可逆，
-            // 逐本长按删除足够用，也避免误触。
-            TopAppBar(title = { Text(labels.title, maxLines = 1) })
+            // 逐本删除（长按进多选 → 更多操作）足够用，也避免误触。
+            val title = if (selecting) {
+                labels.batch.titleTemplate.format(selected.size)
+            } else {
+                labels.title
+            }
+            TopAppBar(title = { Text(title, maxLines = 1) })
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = padding,
         ) {
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        text = labels.empty,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 24.dp),
-                    )
-                }
-            }
-            item(key = "import") {
-                Button(
-                    onClick = actions::onImport,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Text(labels.importBook)
-                }
-            }
-            // key 里带下标：同一本书可能被导入两次（同一 URI 出现两行），
-            // 只用 URI 作 key 会撞车，Compose 对重复 key 直接抛异常崩屏。
-            itemsIndexed(entries, key = { index, entry -> "book:$index:${entry.uri}" }) { _, entry ->
-                BookRow(
-                    entry = entry,
-                    onClick = { actions.onOpen(entry) },
-                    onLongClick = { actions.onLongPress(entry) },
-                )
-            }
+            shelfItems(labels, entries, selecting, selected, actions)
         }
     }
 
+    ShelfDialogs(labels, dialog, actions)
+}
+
+/**
+ * 列表内容：空态、操作按钮、书目条目。
+ *
+ * 单独提出来只为一件事：主函数里再套一层 when(dialog) 就会撞 100 行上限，
+ * 而长函数正是那种「下一处改动必出错」的地方。
+ */
+private fun LazyListScope.shelfItems(
+    labels: BookshelfLabels,
+    entries: List<BookshelfEntry>,
+    selecting: Boolean,
+    selected: Set<String>,
+    actions: BookshelfActions,
+) {
+    if (entries.isEmpty()) {
+        item(key = "empty") {
+            Text(
+                text = labels.empty,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+            )
+        }
+    }
+    if (selecting) {
+        item(key = "batch-all") {
+            OutlinedButton(
+                onClick = actions::onBatchSelectAll,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(labels.batch.selectAll)
+            }
+        }
+        item(key = "batch-start") {
+            Button(
+                onClick = actions::onBatchStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(labels.batch.start.format(selected.size))
+            }
+        }
+        // 「更多操作」常驻，不按选中数显隐：读屏用户靠位置记忆找按钮，
+        // 选第二本时按钮突然消失比点进去听到「只选一本」更难受。
+        item(key = "batch-more") {
+            OutlinedButton(
+                onClick = actions::onBatchMore,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(labels.batch.more)
+            }
+        }
+        item(key = "batch-exit") {
+            OutlinedButton(
+                onClick = actions::onBatchExit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(labels.batch.exit)
+            }
+        }
+    } else {
+        item(key = "import") {
+            Button(
+                onClick = actions::onImport,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .semantics { contentDescription = labels.importHint },
+            ) {
+                Text(labels.importBook)
+            }
+        }
+        item(key = "batch-enter") {
+            OutlinedButton(
+                onClick = actions::onBatchEnter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(labels.batch.enter)
+            }
+        }
+    }
+    // key 里带下标：同一本书可能被导入两次（同一 URI 出现两行），
+    // 只用 URI 作 key 会撞车，Compose 对重复 key 直接抛异常崩屏。
+    itemsIndexed(entries, key = { index, entry -> "book:$index:${entry.uri}" }) { _, entry ->
+        BookRow(
+            entry = entry,
+            selecting = selecting,
+            checked = entry.uri in selected,
+            selectedLabel = labels.batch.selected,
+            unselectedLabel = labels.batch.unselected,
+            onClick = {
+                if (selecting) actions.onBatchToggle(entry) else actions.onOpen(entry)
+            },
+            onLongClick = {
+                // 多选模式下长按也是切换勾选：此时长按弹单本菜单会让人以为没进多选。
+                if (selecting) actions.onBatchToggle(entry) else actions.onEnterSelection(entry)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ShelfDialogs(
+    labels: BookshelfLabels,
+    dialog: BookshelfDialog?,
+    actions: BookshelfActions,
+) {
     when (dialog) {
         is BookshelfDialog.Menu -> AlertDialog(
             onDismissRequest = actions::onDismissDialog,
@@ -144,8 +292,8 @@ internal fun BookshelfScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { actions.onMenuOpen(dialog.entry) }) { Text(labels.open) }
                     TextButton(onClick = { actions.onMenuRename(dialog.entry) }) { Text(labels.rename) }
-                // 认错字、换引擎档、图片拍糊了：清缓存重认一次，不用删了重导入。
-                TextButton(onClick = { actions.onMenuReocr(dialog.entry) }) { Text(labels.reocr) }
+                    // 认错字、换引擎档、图片拍糊了：清缓存重认一次，不用删了重导入。
+                    TextButton(onClick = { actions.onMenuReocr(dialog.entry) }) { Text(labels.reocr) }
                     TextButton(onClick = { actions.onMenuDelete(dialog.entry) }) { Text(labels.delete) }
                 }
             },
@@ -182,6 +330,26 @@ internal fun BookshelfScreen(
             )
         }
 
+        is BookshelfDialog.BatchFormat -> AlertDialog(
+            onDismissRequest = actions::onDismissDialog,
+            title = { Text(labels.batch.formatTitle) },
+            text = {
+                // 格式列表就用菜单式的文字按钮，不用单选控件：读屏念「第几项、共几项」
+                // 靠列表本身，单选控件在这里只是多一层要摸。
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    dialog.labels.forEachIndexed { index, label ->
+                        TextButton(onClick = { actions.onBatchFormatPicked(index) }) {
+                            Text(labels.batch.formatItem.format(label, dialog.descriptions.getOrElse(index) { "" }))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = actions::onDismissDialog) { Text(labels.cancel) }
+            },
+        )
+
         null -> Unit
     }
 }
@@ -189,11 +357,18 @@ internal fun BookshelfScreen(
 /**
  * 条目：整行可点、可长按；朗读内容用 description 覆盖（旧实现是 contentDescription）。
  * 视觉上仍显示书名，不把「格式 + 时间」铺成三行。
+ *
+ * 选中模式下额外的「已选 / 未选」放在 stateDescription：读屏念完条目信息会补一句状态，
+ * 而不是把状态拼进书名里（那会让用户以为书名改了）。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookRow(
     entry: BookshelfEntry,
+    selecting: Boolean,
+    checked: Boolean,
+    selectedLabel: String,
+    unselectedLabel: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -203,7 +378,10 @@ private fun BookRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics(mergeDescendants = true) { contentDescription = entry.description }
+            .semantics(mergeDescendants = true) {
+                contentDescription = entry.description
+                if (selecting) stateDescription = if (checked) selectedLabel else unselectedLabel
+            }
             .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }

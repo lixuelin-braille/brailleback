@@ -33,6 +33,8 @@ class BookshelfActivity : ComponentActivity() {
                 entries = controller.entries,
                 dialog = controller.dialog,
                 actions = controller.actions(),
+                selecting = controller.selecting,
+                selected = controller.selected,
             )
         }
     }

@@ -17,7 +17,8 @@ import java.io.File
  * 每个 launcher 的回调与调用点写在一起，不存在漏分支。
  *
  * 同时锁住三件容易被改回去的事：
- * 1. 文件选择必须走 `OpenDocument` 契约（手写 Intent 容易丢掉 CATEGORY_OPENABLE）；
+ * 1. 文件选择必须走系统文档契约（`OpenDocument` / `OpenMultipleDocuments`），
+ *    手写 Intent 容易丢掉 CATEGORY_OPENABLE；
  * 2. `takePersistableUriPermission` 必须保留，否则下次启动续读会失败；
  * 3. 三个原 `android.app.Activity` 子类必须换成能承载 launcher 的基类。
  */
@@ -79,13 +80,14 @@ class LegacyResultApiContractTest {
     }
 
     @Test
-    fun `文件选择走 OpenDocument 且保留持久化权限`() {
+    fun `文件选择走系统文档契约且保留持久化权限`() {
         // 只保留书架侧的选择器：阅读器已按用户要求去掉「打开书籍」按钮，
         // 入口统一为书架，避免同一功能两套入口两套权限处理。
         listOf("compose/BookshelfController.kt").forEach { name ->
             val text = source(name)
-            assertTrue("$name 未使用 OpenDocument 契约",
-                text.contains("ActivityResultContracts.OpenDocument()"))
+            assertTrue("$name 未使用系统文档契约",
+                text.contains("ActivityResultContracts.OpenMultipleDocuments()") ||
+                    text.contains("ActivityResultContracts.OpenDocument()"))
             // 不限 MIME：.bdo/.bdoc/.brf 没有标准类型，用 */* 才能在文件管理器里选中。
             assertTrue("$name 丢失了 */* 选择范围",
                 text.contains("arrayOf(\"*/*\")"))
@@ -104,6 +106,18 @@ class LegacyResultApiContractTest {
         val readerScreen = source("compose/BrailleReaderScreen.kt")
         assertTrue("阅读界面不该再有「打开」按钮",
             !readerScreen.contains("labels.open"))
+    }
+
+    @Test
+    fun `书架导入支持一次多选`() {
+        val text = source("compose/BookshelfController.kt")
+        // 单选改多选是 2026-12-12 的需求：资料一多，一本一本导点得手酸。
+        // 改回 OpenDocument 就会退回一次一本，且不会有人立刻发现。
+        assertTrue("书架导入丢了多选",
+            text.contains("ActivityResultContracts.OpenMultipleDocuments()"))
+        // 多选之后必须逐本入架并汇总；只取第一个 uri 是最常见的写错方式。
+        assertTrue("多选结果没有逐本入架",
+            text.contains("BatchImports.tally") && text.contains("for (uri in uris.reversed())"))
     }
 
     @Test

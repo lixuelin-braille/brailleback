@@ -439,6 +439,12 @@
 
     <string name="bookshelf_deleted">已从书架移除</string>
 
+    <string name="bookshelf_list_separator">"，"</string>
+    <string name="bookshelf_import_batch_done">已导入 %1$d 本</string>
+    <string name="bookshelf_import_batch_duplicate">%1$d 本已在书架</string>
+    <string name="bookshelf_import_batch_dropped">书架最多放 %1$d 本，已移除最早的 %2$d 本</string>
+    <string name="bookshelf_import_hint">导入盲文书，可以一次选多本</string>
+
     <string name="bookshelf_delete_confirm">确定从书架删除《%1$s》吗？</string>
 
     <string name="bookshelf_clear_confirm">确定清空书架全部 %1$d 本书吗？此操作不可恢复。</string>
@@ -460,6 +466,51 @@
     <string name="bookshelf_item_desc">%1$s，%2$s，上次打开 %3$s</string>
 
     <string name="bookshelf_item_desc_no_time">%1$s，%2$s</string>
+
+    <!-- 批量导出（书架） -->
+    <string name="bookshelf_batch_enter">批量导出</string>
+    <string name="bookshelf_batch_select_all">全选</string>
+    <string name="bookshelf_batch_start">开始导出（已选 %1$d 本）</string>
+    <string name="bookshelf_batch_exit">退出批量导出</string>
+    <string name="bookshelf_batch_title">已选 %1$d 本</string>
+    <string name="bookshelf_batch_selected">已选</string>
+    <string name="bookshelf_batch_unselected">未选</string>
+    <string name="bookshelf_batch_format_title">选择导出格式</string>
+    <string name="bookshelf_batch_format_item">%1$s：%2$s</string>
+    <string name="bookshelf_batch_empty">还没选书，先点条目选中</string>
+    <string name="bookshelf_batch_hint">已进入多选。点书切换选中，长按书也能直接从这里开始；选好后点开始导出。</string>
+    <string name="bookshelf_batch_more">更多操作</string>
+    <string name="bookshelf_batch_more_one">只选一本才能重命名、重识别或删除</string>
+    <string name="bookshelf_batch_item_selected">%1$s，已选</string>
+    <string name="bookshelf_batch_item_unselected">%1$s，未选</string>
+    <string name="bookshelf_batch_all_selected">已全选，共 %1$d 本</string>
+    <string name="bookshelf_batch_exit_done">已退出批量导出</string>
+
+    <!-- 批量导出（执行页） -->
+    <string name="batch_export_title">批量导出</string>
+    <string name="batch_export_choosing_dir">请选择导出到哪个文件夹</string>
+    <string name="batch_export_preparing">正在准备，等翻译服务就绪</string>
+    <string name="batch_export_progress">第 %1$d 本，共 %2$d 本：%3$s</string>
+    <string name="batch_export_item_done">第 %1$d 本完成：%2$s</string>
+    <string name="batch_export_item_fail">第 %1$d 本失败：%2$s，%3$s</string>
+    <string name="batch_export_fail_row">%1$s：%2$s</string>
+    <string name="batch_export_summary">导出结束：成功 %1$d 本，失败 %2$d 本</string>
+    <string name="batch_export_summary_clean">导出结束：%1$d 本全部成功</string>
+    <string name="batch_export_cancelled">已取消，没有导出任何文件</string>
+    <string name="batch_export_cancelled_prefix">已取消。%1$s</string>
+    <string name="batch_export_cancelling">正在取消：当前这本做完就停</string>
+    <string name="batch_export_no_page_numbers">翻译服务未就绪，本次不印页码</string>
+    <string name="batch_export_no_translator">翻译服务未就绪，汉字版导不出来</string>
+    <string name="batch_export_nothing_selected">没有选中的书</string>
+    <string name="batch_export_dir_cancelled">没选输出文件夹，导出已取消</string>
+    <string name="batch_export_cancel">取消</string>
+    <string name="batch_export_close">关闭</string>
+    <string name="batch_export_fail_open">打不开这个文件</string>
+    <string name="batch_export_fail_empty">文件是空的</string>
+    <string name="batch_export_fail_decode">解不出内容</string>
+    <string name="batch_export_fail_not_translated">还没在阅读器里整本翻过，先打开一次</string>
+    <string name="batch_export_fail_no_translator">翻译服务未就绪</string>
+    <string name="batch_export_fail_write">写不进这个文件夹</string>
 
     <string name="pref_braille_reader_title">盲文阅读器</string>
     <string name="pref_sound_enabled_summary_off">已关闭音效反馈</string>
