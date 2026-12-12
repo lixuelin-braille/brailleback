@@ -58,7 +58,7 @@ object MathBraille {
         require(dotsPerCell == 6 || dotsPerCell == 8) { "dotsPerCell 只支持 6 或 8：$dotsPerCell" }
         val trimmed = input.trim()
         val root: Element = if (trimmed.startsWith("<")) {
-            val mathml = parseMathml(trimmed)
+            val mathml = MathmlNormalizer.normalize(parseMathml(trimmed))
             normalizeTextNodes(mathml)
             mathml
         } else {
@@ -68,15 +68,31 @@ object MathBraille {
         return encoder.encode(root)
     }
 
-    private fun parseMathml(text: String): Element {
+    private fun parseMathml(text: String): Element =
+        parseXml(text).documentElement as? Element
+            ?: throw IllegalArgumentException("MathML 根节点为空")
+
+    /**
+     * 解析 XML，把底层异常换成人话。
+     *
+     * 粘贴时被截断（少了 `</math>`）、或混进网页里的 `&nbsp;` 实体，都会落到这里；
+     * 读屏用户听到的不能是 "org.xml.sax.SAXParseException"，得是一句能听懂的原因。
+     * 原始异常挂在 cause 上，排障时在 logcat 里还查得到位置。
+     */
+    private fun parseXml(text: String): org.w3c.dom.Document {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = false
         factory.isValidating = false
         val builder = factory.newDocumentBuilder()
-        val doc = builder.parse(org.xml.sax.InputSource(StringReader(text)))
-        val root: Node = doc.documentElement
-            ?: throw IllegalArgumentException("MathML 根节点为空")
-        return root as Element
+        return try {
+            builder.parse(org.xml.sax.InputSource(StringReader(text)))
+        } catch (e: org.xml.sax.SAXException) {
+            // SAX 的原话是 "expected: END_TAG {}mfrac (position:END_DOCUMENT null@1:24 in
+            // java.io.StringReader@…)"，念给读屏用户听等于没说，只留可操作的那半句；原件挂 cause。
+            throw IllegalArgumentException("公式标记不完整或不是合法 XML，检查一下是不是少粘了结尾", e)
+        } catch (e: java.io.IOException) {
+            throw IllegalArgumentException("公式文本读不出来", e)
+        }
     }
 
     /** 只归一文本节点里的全角/Unicode 变体符号；标签名与属性保持原样。 */
