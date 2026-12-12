@@ -76,7 +76,7 @@ internal class ReaderDialogActions(
     val onDismissDialog: () -> Unit = {},
 )
 
-/** 查找与「更多」菜单里的条目选择：输入确认、点结果、上一处/下一处、字号、翻译。 */
+/** 查找本身：输入确认、点结果、上一处/下一处。 */
 internal class ReaderFindActions(
     val onFindConfirm: (String) -> Unit = {},
     val onFindPick: (Int) -> Unit = {},
@@ -87,6 +87,10 @@ internal class ReaderFindActions(
     val onFindFocus: (Int) -> Unit = {},
     /** 查找输入框文字变化（含点显器键盘敲进来的点位）。 */
     val onFindTextChange: (String) -> Unit = {},
+)
+
+/** 「更多」菜单里那几项：字号、翻译、以及菜单条目本身。 */
+internal class ReaderMoreActions(
     val onFontSizePick: (Int) -> Unit = {},
     val onTranslatePick: (Int) -> Unit = {},
     val onMorePick: (Int) -> Unit = {},
@@ -98,4 +102,5 @@ internal class ReaderActionBundle(
     val toc: ReaderTocActions = ReaderTocActions(),
     val dialogs: ReaderDialogActions = ReaderDialogActions(),
     val find: ReaderFindActions = ReaderFindActions(),
+    val more: ReaderMoreActions = ReaderMoreActions(),
 )

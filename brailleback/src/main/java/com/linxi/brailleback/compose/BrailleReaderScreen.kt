@@ -385,7 +385,11 @@ private fun ReaderMenuRow(uiState: ReaderUiState, labels: ReaderLabels, menu: Re
     }
 }
 
-/** 弹窗总入口：按当前弹窗类型挂对应的对话框，本身不持有任何状态。 */
+/**
+ * 弹窗总入口：只按大类分流，具体挂哪个对话框交给下面几个小分流。
+ * 这里刻意不再逐个类型铺开——20 个类型挤在一个 when 里，分支数一涨就过
+ * detekt 的复杂度阈值，加一个新弹窗反而更难看清挂在哪。
+ */
 @Composable
 private fun ReaderDialogHost(
     dialog: ReaderDialog?,
@@ -393,78 +397,171 @@ private fun ReaderDialogHost(
     actions: ReaderActionBundle,
     scroll: ReaderScrollActions,
 ) {
+    when (dialog) {
+        null -> Unit
+        is ReaderDialog.Toc, is ReaderDialog.TocVolumes,
+        is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters -> TocDialogHost(dialog, labels, actions)
+        is ReaderDialog.DeleteBookmark, is ReaderDialog.Goto,
+        is ReaderDialog.PageLine -> PageDialogHost(dialog, labels, actions, scroll)
+        is ReaderDialog.ExportFormat, is ReaderDialog.ExportGeometry,
+        is ReaderDialog.ExportCustomGeometry -> ExportDialogHost(dialog, labels, actions)
+        is ReaderDialog.FontSize, is ReaderDialog.Translate,
+        is ReaderDialog.More -> MoreDialogHost(dialog, labels, actions)
+        is ReaderDialog.FindInput, is ReaderDialog.FindHits -> FindDialogHost(dialog, labels, actions)
+        // 剩下的种类多、每条都短：跳章、书签列表、书签操作、备注、体检清单。
+        // 新增弹窗类型时在这条线上补进来，别往上面加。
+        else -> MiscDialogHost(dialog, labels, actions)
+    }
+}
+
+/** 目录层：平铺 / 卷 / 块 / 章 四层列表长得一模一样，只差标题和条目。 */
+@Composable
+private fun TocDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+) {
+    val spec = when (dialog) {
+        is ReaderDialog.Toc -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        is ReaderDialog.TocVolumes -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        is ReaderDialog.TocChapters -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        is ReaderDialog.TocBlocks -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        else -> return
+    }
+    ListDialog(
+        spec,
+        onPick = actions.toc.onTocPick,
+        onDismiss = actions.dialogs.onDismissDialog,
+        onConfirm = actions.toc.onTocJump,
+    )
+}
+
+/** 目录列表的统一规格：底部那颗键是「跳到第几章」。 */
+private fun tocSpec(
+    title: String,
+    items: List<String>,
+    focusIndex: Int,
+    labels: ReaderLabels,
+): ListDialogSpec = ListDialogSpec(
+    title, items, labels.cancel, focusIndex = focusIndex, confirmLabel = labels.tocJump,
+)
+
+/** 跳到别处类：删书签确认、跳页、跳本页某一行。 */
+@Composable
+private fun PageDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+    scroll: ReaderScrollActions,
+) {
+    val d = actions.dialogs
+    when (dialog) {
+        is ReaderDialog.DeleteBookmark -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel),
+            onPick = d.onDeletePick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.Goto -> GotoDialog(dialog, labels, d.onGotoConfirm, d.onDismissDialog)
+        is ReaderDialog.PageLine -> NumberInputDialog(
+            title = dialog.title, hint = dialog.hint, okLabel = labels.ok,
+            cancelLabel = labels.cancel, onConfirm = scroll.line.onConfirm,
+            onDismiss = d.onDismissDialog)
+        else -> Unit
+    }
+}
+
+/** 导出类：选格式、选排版、自定义方数。 */
+@Composable
+private fun ExportDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+) {
+    val d = actions.dialogs
+    when (dialog) {
+        is ReaderDialog.ExportFormat -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
+                descriptions = dialog.descriptions, hint = dialog.hint),
+            onPick = d.onExportPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportGeometry -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel, hint = dialog.hint),
+            onPick = d.onGeometryPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
+            dialog, labels, d.onCustomGeometryConfirm, d.onDismissDialog)
+        else -> Unit
+    }
+}
+
+/** 「更多」那一路：字号、翻译、菜单条目本身。 */
+@Composable
+private fun MoreDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+) {
+    val m = actions.more
+    val dismiss = actions.dialogs.onDismissDialog
+    when (dialog) {
+        is ReaderDialog.FontSize -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel),
+            onPick = m.onFontSizePick, onDismiss = dismiss)
+        is ReaderDialog.Translate -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
+                descriptions = dialog.descriptions),
+            onPick = m.onTranslatePick, onDismiss = dismiss)
+        is ReaderDialog.More -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
+                descriptions = dialog.descriptions),
+            onPick = m.onMorePick, onDismiss = dismiss)
+        else -> Unit
+    }
+}
+
+/** 查找：输入框与结果列表。 */
+@Composable
+private fun FindDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+) {
+    val f = actions.find
+    val dismiss = actions.dialogs.onDismissDialog
+    when (dialog) {
+        is ReaderDialog.FindInput -> FindInputDialog(
+            dialog, labels, f.onFindTextChange, f.onFindConfirm, dismiss)
+        is ReaderDialog.FindHits -> FindHitsDialog(
+            dialog, labels, f.onFindPick, f.onFindStep, f.onFindGo, f.onFindFocus, dismiss)
+        else -> Unit
+    }
+}
+
+/** 剩下的短弹窗：跳章、书签列表、书签操作、备注、只读体检清单。 */
+@Composable
+private fun MiscDialogHost(
+    dialog: ReaderDialog?,
+    labels: ReaderLabels,
+    actions: ReaderActionBundle,
+) {
     val d = actions.dialogs
     val t = actions.toc
-    val f = actions.find
-    when (val current = dialog) {
-        null -> Unit
-        is ReaderDialog.Toc -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
-            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
-        is ReaderDialog.TocVolumes -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
-            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
-        is ReaderDialog.TocBlocks -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
-            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
-        is ReaderDialog.TocChapters -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                focusIndex = current.focusIndex, confirmLabel = labels.tocJump),
-            onPick = t.onTocPick, onDismiss = d.onDismissDialog, onConfirm = t.onTocJump)
+    when (dialog) {
         is ReaderDialog.TocJump -> TextInputDialog(
-            title = current.title, hint = current.hint, okLabel = labels.ok,
+            title = dialog.title, hint = dialog.hint, okLabel = labels.ok,
             cancelLabel = labels.cancel, onConfirm = t.onTocJumpConfirm,
             onDismiss = t.onTocJumpCancel)
         is ReaderDialog.Bookmarks -> BookmarksDialog(
-            current, labels, d.bookmarks.onPick, d.bookmarks.onDelete, d.bookmarks.onClear,
+            dialog, labels, d.bookmarks.onPick, d.bookmarks.onDelete, d.bookmarks.onClear,
             d.onDismissDialog)
         is ReaderDialog.BookmarkActions -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel),
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel),
             onPick = d.bookmarks.onActionPick, onDismiss = d.onDismissDialog)
         is ReaderDialog.BookmarkNote -> BookmarkNoteDialog(
-            current, labels,
-            onConfirm = { note -> d.bookmarks.onNoteConfirm(current.offset, note) },
+            dialog, labels,
+            onConfirm = { note -> d.bookmarks.onNoteConfirm(dialog.offset, note) },
             onDismiss = d.onDismissDialog)
-        is ReaderDialog.DeleteBookmark -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel),
-            onPick = d.onDeletePick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.Goto -> GotoDialog(current, labels, d.onGotoConfirm, d.onDismissDialog)
-        is ReaderDialog.PageLine -> NumberInputDialog(
-            title = current.title, hint = current.hint, okLabel = labels.ok,
-            cancelLabel = labels.cancel, onConfirm = scroll.line.onConfirm,
-            onDismiss = d.onDismissDialog)
-        is ReaderDialog.ExportFormat -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                descriptions = current.descriptions, hint = current.hint),
-            onPick = d.onExportPick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.ExportGeometry -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel, hint = current.hint),
-            onPick = d.onGeometryPick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
-            current, labels, d.onCustomGeometryConfirm, d.onDismissDialog)
-        is ReaderDialog.FontSize -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel),
-            onPick = f.onFontSizePick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.Translate -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                descriptions = current.descriptions),
-            onPick = f.onTranslatePick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.More -> ListDialog(
-            ListDialogSpec(current.title, current.labels, labels.cancel,
-                descriptions = current.descriptions),
-            onPick = f.onMorePick, onDismiss = d.onDismissDialog)
         // 体检清单只读：行不可点，免得读屏把每行念成按了没反应的按钮。
         is ReaderDialog.AuditReport -> ListDialog(
-            ListDialogSpec(current.title, current.labels, current.closeLabel,
+            ListDialogSpec(dialog.title, dialog.labels, dialog.closeLabel,
                 rowSelectable = false),
             onPick = {}, onDismiss = d.onDismissDialog)
-        is ReaderDialog.FindInput -> FindInputDialog(
-            current, labels, f.onFindTextChange, f.onFindConfirm, d.onDismissDialog)
-        is ReaderDialog.FindHits -> FindHitsDialog(
-            current, labels, f.onFindPick, f.onFindStep, f.onFindGo, f.onFindFocus,
-            d.onDismissDialog)
+        else -> Unit
     }
 }

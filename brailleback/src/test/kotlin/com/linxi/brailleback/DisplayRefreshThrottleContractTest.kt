@@ -269,7 +269,8 @@ class DisplayRefreshThrottleContractTest {
 
     @Test
     fun `前置条件判定已抽出且刷新路径必须走它`() {
-        val body = methodBody(displayManagerSource(), "private fun refresh()")
+        // 可见性会随拆分（如搬到 DisplayManagerHost.kt）变动，只锚函数名本身。
+        val body = methodBody(displayManagerSource(), "fun refresh()")
         assertTrue(
             "refresh() 必须通过统一裁决，不能又退回三条分散的 early return",
             body.contains("runtimeState.value.refreshDecision()"),

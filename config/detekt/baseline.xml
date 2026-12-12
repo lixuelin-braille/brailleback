@@ -10,11 +10,9 @@
     <ID>ComplexCondition:UmdTextExtractor.kt$UmdTextExtractor$c in '\u4E00'..'\u9FFF' || c == '\u3000' || c == '\u2029' || c == '\u3002' || c == '\uFF0C' || c == '\u3001' || c == '\uFF1A' || c == '\uFF1F' || c == '\uFF01' || c == '\u300C' || c == '\u300D' || c == '\u201C' || c == '\u201D' || c == '\u2026' || c == '\u2014' || c == '\uFF08' || c == '\uFF09'</ID>
     <ID>ComplexCondition:UsbBrailleDevice.kt$UsbBrailleDevice.Companion$c.code in 0x20 until 0x7f &amp;&amp; c != '+' &amp;&amp; c != '=' &amp;&amp; c != ',' &amp;&amp; c != ':'</ID>
     <ID>CyclomaticComplexMethod:AccessibilityEventUtils.kt$AccessibilityEventUtils$@JvmStatic fun eventEquals(first: AccessibilityEvent?, second: AccessibilityEvent?): Boolean</ID>
-    <ID>CyclomaticComplexMethod:BrailleFileDecoder.kt$BrailleFileDecoder$fun parseDotQuery(query: String): IntArray?</ID>
     <ID>CyclomaticComplexMethod:BrailleFileDecoder.kt$BrailleFileDecoder$fun reflowSunshine(text: String, width: Int = SUNSHINE_DEFAULT_TEXT_CELLS): String</ID>
     <ID>CyclomaticComplexMethod:BrailleFileDecoder.kt$BrailleFileDecoder$fun reflowUnicodeBraille( text: String, width: Int = SUNSHINE_DEFAULT_TEXT_CELLS, ): String</ID>
     <ID>CyclomaticComplexMethod:BrailleImeHostBridge.kt$BrailleImeHostBridge$override fun performAction(action: ScreenReaderAction, vararg arg: Any?): Boolean</ID>
-    <ID>CyclomaticComplexMethod:BrailleReaderScreen.kt$@Composable private fun ReaderDialogHost( dialog: ReaderDialog?, labels: ReaderLabels, actions: ReaderActionBundle, scroll: ReaderScrollActions, )</ID>
     <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmArchive$fun entries(): List&lt;Entry&gt;</ID>
     <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmArchive$private fun content(): ByteArray?</ID>
     <ID>CyclomaticComplexMethod:ChmTextExtractor.kt$ChmTextExtractor$fun extract(bytes: ByteArray): Result</ID>
@@ -97,7 +95,6 @@
     <ID>LongParameterList:DeviceConnectionScreen.kt$( labels: DeviceConnectionLabels, stateText: String, protocolValue: String, autoConnect: Boolean, candidates: List&lt;DeviceListEntry&gt;, searching: Boolean, discoveryEnabled: Boolean, canDisconnect: Boolean, onRefresh: () -&gt; Unit, onDisconnect: () -&gt; Unit, onTransportSelected: (String) -&gt; Unit, onAutoConnectChange: (Boolean) -&gt; Unit, onStartDiscovery: () -&gt; Unit, onCandidateClicked: (DeviceListEntry) -&gt; Unit, onOpenDiagnostics: () -&gt; Unit, onBack: () -&gt; Unit, )</ID>
     <ID>LongParameterList:KeyBindingsScreen.kt$( title: String, backLabel: String, instructions: String, bindings: List&lt;DisplayBinding&gt;, notice: String? = null, probeHint: String? = null, probeKeyLabel: String? = null, probeActionLabel: String? = null, probeUnknown: String? = null, onBack: () -&gt; Unit, )</ID>
     <ID>LongParameterList:KeysGesturesScreen.kt$( labels: KeysGesturesLabels, helpAvailable: Boolean, gesturesEnabled: Boolean, volumeValues: Map&lt;String, String&gt;, onOpenKeyBindings: () -&gt; Unit, onOpenCustomKeyMap: () -&gt; Unit, onGesturesEnabledChange: (Boolean) -&gt; Unit, onVolumeActionSelected: (String, String) -&gt; Unit, onBack: () -&gt; Unit, )</ID>
-    <ID>LongParameterList:ReaderActions.kt$ReaderFindActions$( val onFindConfirm: (String) -&gt; Unit = {}, val onFindPick: (Int) -&gt; Unit = {}, val onFindStep: (Int) -&gt; Unit = {}, /** 结果列表里「双击/确定进正文」：当前选中那一处。 */ val onFindGo: () -&gt; Unit = {}, /** 点显器在结果列表里上下移动，焦点第几处。 */ val onFindFocus: (Int) -&gt; Unit = {}, /** 查找输入框文字变化（含点显器键盘敲进来的点位）。 */ val onFindTextChange: (String) -&gt; Unit = {}, val onFontSizePick: (Int) -&gt; Unit = {}, val onTranslatePick: (Int) -&gt; Unit = {}, val onMorePick: (Int) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:ReaderSourceModel.kt$ReaderSourceModel$( kind: ReaderSourceKind, sourceText: String, brailleScreenText: String, spans: List&lt;CellSource&gt;?, offset: Int, count: Int, currentUnit: Int, totalUnits: Int, stream: CharSequence? = null, )</ID>
     <ID>LongParameterList:ScrubberBar.kt$( description: String, index: Int, count: Int, actionLabel: String, fontSizeSp: Int, onSeek: (Int) -&gt; Unit, onEdit: () -&gt; Unit, overflowEnabled: Boolean = false, onOverflow: (Int) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:SearchNavigationMode.kt$SearchNavigationMode$( private val mDisplayManager: DisplayManager, private val mAccessibilityService: AccessibilityService, private val mFeedbackManager: FeedbackManager, private val mTranslatorManager: TranslatorManager, private val mSelfBrailleManager: SelfBrailleManager, private val mNodeBrailler: NodeBrailler, private val mSearchStateListener: SearchStateListener, private val mLabelManager: CustomLabelManager? = null, // 仅供测试构造器注入；为 null 时下面会走正常构造路径。 private val overlayOverride: SearchOverlay? = null )</ID>
@@ -109,7 +106,6 @@
     <ID>LongParameterList:TactileStripScreen.kt$( labels: StripLabels, sourceSummary: String?, cellsPerLine: Int, cellsFollowDisplay: Boolean, linesPerScreen: Int, dotsPerCell: Int, normalizerMode: StockNormalizerMode, g1SplitCover: Boolean, converting: Boolean, status: String?, currentKind: StripPageKind?, canPage: Boolean, canPrev: Boolean, canNext: Boolean, viewportActive: Boolean, detailMode: Boolean, displayConnected: Boolean, vpIsOverview: Boolean, vpIsLegend: Boolean, vpLegendMultiPage: Boolean, onFirstShown: () -&gt; Unit, onPickImage: () -&gt; Unit, onCellsChange: (Int) -&gt; Unit, onCellsFollowChange: () -&gt; Unit, onLinesDecrease: () -&gt; Unit, onLinesIncrease: () -&gt; Unit, onDotsChange: (Int) -&gt; Unit, onNormalizerChange: (StockNormalizerMode) -&gt; Unit, onG1Change: (Boolean) -&gt; Unit, onFirst: () -&gt; Unit, onPrev: () -&gt; Unit, onNext: () -&gt; Unit, onLast: () -&gt; Unit, onExit: () -&gt; Unit, onRepick: () -&gt; Unit, onBack: () -&gt; Unit, onPanLeft: () -&gt; Unit, onPanRight: () -&gt; Unit, onPanUp: () -&gt; Unit, onPanDown: () -&gt; Unit, onEnterDetail: () -&gt; Unit, onBackOverview: () -&gt; Unit, onOpenLegend: () -&gt; Unit, onCloseLegend: () -&gt; Unit, onLegendPrev: () -&gt; Unit, onLegendNext: () -&gt; Unit, )</ID>
     <ID>LoopWithTooManyJumpStatements:AccessibilityNodeInfoUtils.kt$AccessibilityNodeInfoUtils.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleFileDecoder.kt$BrailleFileDecoder$for</ID>
-    <ID>LoopWithTooManyJumpStatements:BrailleFileDecoder.kt$BrailleFileDecoder$while</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleInputEvent.kt$BrailleInputEvent.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleKeyMapPolicy.kt$BrailleKeyMapPolicy$for</ID>
     <ID>LoopWithTooManyJumpStatements:BrailleSegmenter.kt$BrailleSegmenter$while</ID>
@@ -174,7 +170,6 @@
     <ID>NestedBlockDepth:SlideTextExtractor.kt$SlideTextExtractor$private fun readEntries(bytes: ByteArray): Pair&lt;Map&lt;Int, ByteArray&gt;, Map&lt;Int, ByteArray&gt;&gt;</ID>
     <ID>NestedBlockDepth:TranslatorClient.kt$TranslatorClient$fun getTranslator(tableId: String): BrailleTranslator?</ID>
     <ID>NewLineAtEndOfFile:BrailleBackService.kt$com.linxi.brailleback.BrailleBackService.kt</ID>
-    <ID>NewLineAtEndOfFile:DisplayManager.kt$com.linxi.brailleback.DisplayManager.kt</ID>
     <ID>NewLineAtEndOfFile:LogFileWriter.kt$com.linxi.brailleback.utils.LogFileWriter.kt</ID>
     <ID>NewLineAtEndOfFile:RollingFileLog.kt$com.googlecode.eyesfree.utils.RollingFileLog.kt</ID>
     <ID>ProtectedMemberInFinalClass:FeedbackController.kt$FeedbackController$/** * @return The parent context. */ protected val context: Context get() = mContext</ID>
@@ -257,7 +252,6 @@
     <ID>SwallowedException:PdfTextExtractor.kt$PdfTextExtractor$e: Exception</ID>
     <ID>SwallowedException:PdfTextExtractor.kt$PdfTextExtractor$e: InvalidPasswordException</ID>
     <ID>SwallowedException:ReaderFileLoader.kt$e: Exception</ID>
-    <ID>SwallowedException:ReaderFind.kt$e: RuntimeException</ID>
     <ID>SwallowedException:ReaderProgressStore.kt$e: Exception</ID>
     <ID>SwallowedException:RollingFileLog.kt$RollingFileLog$e: Exception</ID>
     <ID>SwallowedException:RollingFileLog.kt$RollingFileLog.Companion$e: Exception</ID>
@@ -333,7 +327,6 @@
     <ID>TooGenericExceptionCaught:PdfTextExtractor.kt$PdfTextExtractor$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReaderExport.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReaderFileLoader.kt$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:ReaderFind.kt$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:ReaderProgressStore.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReaderTranslation.kt$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ReaderTranslationCache.kt$ReaderTranslationCache$e: Exception</ID>
@@ -371,7 +364,6 @@
     <ID>TooManyFunctions:BrailleFileDecoder.kt$BrailleFileDecoder</ID>
     <ID>TooManyFunctions:BrailleImeHostBridge.kt$BrailleImeHostBridge : TalkBackForBrailleImeTalkBackForBrailleCommon</ID>
     <ID>TooManyFunctions:BrailleSegmenter.kt$BrailleSegmenter</ID>
-    <ID>TooManyFunctions:DisplayManager.kt$DisplayManager : OnConnectionStateChangeListenerOnInputEventListenerOnTablesChangedListenerOnSharedPreferenceChangeListener</ID>
     <ID>TooManyFunctions:DisplayService.kt$DisplayService : ServiceOnInputEventListener</ID>
     <ID>TooManyFunctions:DisplayServiceHandler.kt$MainHandler : Handler</ID>
     <ID>TooManyFunctions:IMENavigationMode.kt$IMENavigationMode : NavigationModeHost</ID>
@@ -383,7 +375,6 @@
     <ID>UnusedParameter:StabilityScreen.kt$vendor: OemVendor</ID>
     <ID>UnusedParameter:TactileStripCoverText.kt$TactileStripCoverText$dotsPerCell: Int</ID>
     <ID>UnusedPrivateMember:ReaderDialogs.kt$@Composable private fun ReaderButton( label: String, enabled: Boolean, onClick: () -&gt; Unit, onLongClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>UnusedPrivateMember:ReaderFind.kt$private fun dotsOfCell(dots: Int): String</ID>
     <ID>UnusedPrivateMember:ReaderSourceModel.kt$ReaderSourceModel$private fun isBrailleCell(c: Char): Boolean</ID>
     <ID>UnusedPrivateProperty:BrailleDisplayProperties.kt$BrailleDisplayProperties.Companion$i</ID>
     <ID>UnusedPrivateProperty:BrailleSegmenter.kt$BrailleSegmenter.Companion$private const val LOG_TAG = "BrailleSegmenter"</ID>

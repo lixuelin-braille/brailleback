@@ -43,6 +43,7 @@ import com.linxi.brailleback.compose.ReaderDialogActions
 import com.linxi.brailleback.compose.ReaderFindActions
 import com.linxi.brailleback.compose.ReaderLineSeek
 import com.linxi.brailleback.compose.ReaderMenuActions
+import com.linxi.brailleback.compose.ReaderMoreActions
 import com.linxi.brailleback.compose.ReaderPageSeek
 import com.linxi.brailleback.compose.ReaderScrollActions
 import com.linxi.brailleback.compose.ReaderTocActions
@@ -1065,6 +1066,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             onFindGo = ::onFindGoPicked,
             onFindFocus = ::onFindFocusChanged,
             onFindTextChange = ::onFindTextChanged,
+        ),
+        more = ReaderMoreActions(
             onFontSizePick = ::onFontSizePicked,
             onTranslatePick = ::onTranslatePick,
             onMorePick = ::onMorePick,

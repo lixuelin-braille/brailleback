@@ -902,38 +902,27 @@ object BrailleFileDecoder {
         var hasDigit = false
         var lastDot = 0
         fun flushCell() {
-            if (hasDigit) {
-                out.add(mask)
-                mask = 0
-                hasDigit = false
-                lastDot = 0
-            }
+            if (!hasDigit) return
+            out.add(mask)
+            mask = 0
+            hasDigit = false
+            lastDot = 0
         }
         for (ch in query) {
-            when {
-                ch in '1'..'6' -> {
-                    val dot = ch - '0'
-                    // 一格里点号只会往上写：重复或倒退，说明中间那个小数点漏按了。
-                    // 「2345256」其实是「2345.256」。这里替用户补上分隔，
-                    // 免得漏一个点把两格并成一格、查出完全不相干的结果。
-                    if (hasDigit && (mask and (1 shl (dot - 1)) != 0 || dot < lastDot)) {
-                        flushCell()
-                    }
-                    mask = mask or (1 shl (dot - 1))
-                    hasDigit = true
-                    lastDot = dot
-                }
-                ch in '\uFF11'..'\uFF16' -> {
-                    val dot = ch - '\uFF10'
-                    if (hasDigit && (mask and (1 shl (dot - 1)) != 0 || dot < lastDot)) {
-                        flushCell()
-                    }
-                    mask = mask or (1 shl (dot - 1))
-                    hasDigit = true
-                    lastDot = dot
-                }
-                ch == '.' || ch == '\uFF0E' || ch == '\u3002' -> flushCell()
-                ch == ' ' || ch == '\u3000' || ch == '\t' || ch == '\n' -> {
+            val dot = dotOfDigit(ch)
+            if (dot > 0) {
+                // 一格里点号只会往上写：重复或倒退，说明中间那个小数点漏按了。
+                // 「2345256」其实是「2345.256」。这里替用户补上分隔，
+                // 免得漏一个点把两格并成一格、查出完全不相干的结果。
+                if (missedSeparator(mask, hasDigit, lastDot, dot)) flushCell()
+                mask = mask or (1 shl (dot - 1))
+                hasDigit = true
+                lastDot = dot
+                continue
+            }
+            when (ch) {
+                '.', '\uFF0E', '\u3002' -> flushCell()
+                ' ', '\u3000', '\t', '\n' -> {
                     flushCell()
                     // 连着几个空格只算一个空方；开头的空格不要。
                     if (out.isNotEmpty() && out.last() != 0) out.add(0)
@@ -947,6 +936,17 @@ object BrailleFileDecoder {
         return if (out.isEmpty()) null else out.toIntArray()
     }
 
+    /** 半角/全角数字 → 点位号 1..6；不是点位数字（含 0、7、8、字母）给 0。 */
+    private fun dotOfDigit(ch: Char): Int = when (ch) {
+        in '1'..'6' -> ch - '0'
+        in '\uFF11'..'\uFF16' -> ch - '\uFF10'
+        else -> 0
+    }
+
+    /** 这一格是不是该在 [dot] 之前断开：点号重复，或者倒着写。 */
+    private fun missedSeparator(mask: Int, hasDigit: Boolean, lastDot: Int, dot: Int): Boolean =
+        hasDigit && (mask and (1 shl (dot - 1)) != 0 || dot < lastDot)
+
     /**
      * 在盲文流里按点位串逐格找，返回每个命中起点的字符偏移。
      * 换行（\n / \r）不参与比较；命中之后从窗口末尾继续，不重叠计数。
@@ -956,26 +956,34 @@ object BrailleFileDecoder {
         val hits = ArrayList<Int>()
         var i = 0
         while (i < stream.length) {
-            var k = 0
-            var j = i
-            while (k < pattern.size && j < stream.length) {
-                val c = stream[j]
-                if (c == '\n' || c == '\r') {
-                    j++
-                    continue
-                }
-                if (toDots(c) != pattern[k]) break
-                k++
-                j++
-            }
-            if (k == pattern.size) {
+            val end = matchFrom(stream, i, pattern)
+            if (end > i) {
                 hits.add(i)
-                i = if (j > i) j else i + 1
+                i = end
             } else {
                 i++
             }
         }
         return hits
+    }
+
+    /**
+     * 从 [start] 起按点位逐格比一整串。
+     * 整串都对上就返回「比到哪（不含）」；任何一格不对返回 -1。
+     * 换行跳过不比，其余按格对齐——所以这里不能一边比一边改游标。
+     */
+    private fun matchFrom(stream: CharSequence, start: Int, pattern: IntArray): Int {
+        var k = 0
+        var j = start
+        while (k < pattern.size && j < stream.length) {
+            val c = stream[j]
+            if (c != '\n' && c != '\r') {
+                if (toDots(c) != pattern[k]) return -1
+                k++
+            }
+            j++
+        }
+        return if (k == pattern.size) j else -1
     }
 
     /**

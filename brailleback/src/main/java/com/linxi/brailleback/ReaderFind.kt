@@ -13,11 +13,13 @@
 package com.linxi.brailleback
 
 import com.googlecode.eyesfree.braille.display.BrailleInputEvent
+import com.googlecode.eyesfree.utils.LogUtils
 import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.reader.ReaderChapters
 import com.linxi.brailleback.search.FindHit
 import com.linxi.brailleback.search.FindHits
 import android.os.SystemClock
+import android.util.Log
 
 /** 「更多」→「查找」：明眼文字书按汉字找，盲文文件按点位串找。 */
 internal fun BrailleReaderActivity.showFindInput() {
@@ -256,7 +258,13 @@ private fun BrailleReaderActivity.hitContextAfter(
     val bytes = ByteArray(cells.length) { BrailleFileDecoder.toDots(cells[it]).toByte() }
     val raw = try {
         mTranslatorManager.getTranslator()?.backTranslate(bytes)
-    } catch (e: RuntimeException) {
+    } catch (e: IllegalStateException) {
+        // 翻译器半途失效（换表/引擎重启）：这一段上下文就不念了，
+        // 但一定要留痕——不然「有的格子念不出上下文」永远查不到原因。
+        LogUtils.logWithTag(Log.WARN, TAG, "回译上下文失败：%s", e.toString())
+        null
+    } catch (e: IllegalArgumentException) {
+        LogUtils.logWithTag(Log.WARN, TAG, "回译上下文参数不合法：%s", e.toString())
         null
     } ?: return ""
     val clean = raw.filter { it == ' ' || !it.isISOControl() }.trim()
@@ -278,15 +286,8 @@ private fun snippetFrom(text: String, start: Int): String {
     return sb.toString().trim().trimStart('，', '、', '。', '；', '：', '！', '？', ' ')
 }
 
-/** 一格的掩码 → 点位串（"134"）；空方写成「空」，用耳朵听也知道是个空方。 */
-private fun dotsOfCell(dots: Int): String {
-    if (dots == 0) return "空"
-    val sb = StringBuilder()
-    for (dot in 1..8) {
-        if (dots and (1 shl (dot - 1)) != 0) sb.append(dot)
-    }
-    return sb.toString()
-}
+/** 日志标签：上下文回译失败只在 logcat 里可见，读屏用户听不到，所以要能事后查。 */
+private const val TAG = "ReaderFind"
 
 /** 某个流偏移落在第几页（从 0 起）；页表还没建好时给 0。 */
 private fun BrailleReaderActivity.pageOfOffset(offset: Int): Int {

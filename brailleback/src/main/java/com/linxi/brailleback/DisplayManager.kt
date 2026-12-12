@@ -119,7 +119,7 @@ class DisplayManager(
      * 跨线程共享状态的唯一来源（连接/模拟/暂停/运动模式/光标叠加）：
      * 原来是五个分散的 `@Volatile`，裁决时连读三个必然可能撕裂，现在一次取快照。
      */
-    private val runtimeState = MutableStateFlow(DisplayRuntimeState())
+    internal val runtimeState = MutableStateFlow(DisplayRuntimeState())
 
     internal val connected: Boolean get() = runtimeState.value.connected
     private val simulatedDisplay: Boolean get() = runtimeState.value.simulated
@@ -230,7 +230,7 @@ class DisplayManager(
      * 三个定时器都跑在 display HandlerThread 的 looper 上（拿 `handlerThread.looper`
      * 当协程调度器），取消即 `cancel()`，不再依赖消息队列里的自续 `Runnable`。
      */
-    private val displayScope: CoroutineScope
+    internal val displayScope: CoroutineScope
     /** 空闲清屏：安静满 mIdleClearTimeoutMs 后清屏，之后按同一间隔继续清。 */
     internal val idleClearTimer: RepeatingTimer
     /** 运动模式去抖：滚动停下 MOTION_MODE_DEBOUNCE_MS 后补一次刷新。 */
@@ -735,7 +735,7 @@ class DisplayManager(
     }
 
     /**
-     * 应用内界面（阅读器等）独占点显器期间为 true。
+     * 应用内界面（阅读器等）独占点显器期间为 true。开关在 DisplayManagerHost.kt。
      *
      * 与 [setFrozen] 的分工：冻结只压输出，输入照旧分发。设备按键是广播给
      * 所有客户端的（DisplayService.broadcastInputEvent），阅读器和服务侧会
@@ -743,81 +743,11 @@ class DisplayManager(
      * performAction 误触控件。独占期把输入直接吞掉，一个键只由一个模块处理。
      */
     @Volatile
-    private var hostOwned = false
+    internal var hostOwned = false
 
     /** 按键试听期间只吞输入：帮助页要按键名字，不要按键动作。 */
     @Volatile
-    private var inputSuppressed = false
-
-    /**
-     * 应用内界面接管点显器：压输出、停输入，且不清屏。
-     *
-     * 不清屏是必需的——调用方刚把点位画上去，这条清屏命令会把它擦掉。
-     */
-    fun holdForHostApp() {
-        if (!hostOwned) {
-            hostOwned = true
-            LogUtils.event("DisplayManager", "hold-host")
-        }
-        // 阅读器独占期间，服务的"空闲清屏"必须停：它只该清自己那份文字输出，
-        // 不该在用户摸读时把整行擦掉。以前定时器照跑，安静满 3 分钟就清一次屏，
-        // 阅读器要等下一次 500ms 刷新才画回来——摸到的就是"闪一下又回来"。
-        idleClearTimer.cancel()
-        displayHandler.post {
-            runtimeState.update { it.copy(frozen = true) }
-        }
-    }
-
-    /**
-     * 应用内界面交还点显器：恢复输入，等前台界面稳定一拍再按焦点重画。
-     *
-     * 不立刻 refresh 的原因：交还发生在 onPause，此刻前台 Activity 正在重建，
-     * 直接取「当前焦点」很容易拿到刚失效的节点，退出阅读器后第一屏会是空白
-     * 或旧内容。留一拍让前台先落定。
-     */
-    fun releaseFromHostApp() {
-        hostOwned = false
-        LogUtils.event("DisplayManager", "release-host")
-        displayScope.launch {
-            runtimeState.update { it.copy(frozen = false) }
-            delay(HOST_RELEASE_REFRESH_DELAY_MILLIS)
-            refresh()
-            // 交还后服务的空闲清屏重新计时，不能拿阅读器期间的空档去算。
-            resetIdleTimer()
-        }
-    }
-
-    /** 是否被应用内界面（阅读器等）独占：空闲清屏据此让路。 */
-    internal fun isHostOwned(): Boolean = hostOwned
-
-    /**
-     * 只吞输入、不动输出（按键试听页用）。
-     *
-     * 与 [holdForHostApp] 的区别：那个连输出一起冻住，界面自己画点位；
-     * 这里输出照旧刷新，用户还能摸到屏幕，只是按键不再触发导航动作——
-     * 帮助页要的是「这个键叫什么」，不是真去翻一页。
-     */
-    fun setInputSuppressedForApp(suppress: Boolean) {
-        inputSuppressed = suppress
-    }
-
-    /**
-     * 前台窗口换到了别的应用（TYPE_WINDOW_STATE_CHANGED 且包名不是本应用）。
-     *
-     * 兜底自愈：独占只在本应用前台时成立。万一因为异常路径漏了一次
-     * release，hostOwned 会一直残留——压输出又吞按键，用户看到的就是
-     * 「退出阅读器后无障碍彻底不动」。这里不依赖阅读器的 hold/release 配对。
-     */
-    internal fun onForeignAppWindow() {
-        // 帮助页留下的「只吞输入」标记也要清：本应用已经不在前台，
-        // 再吞下去用户会觉得点显器按键全失灵。
-        inputSuppressed = false
-        if (!hostOwned) {
-            return
-        }
-        LogUtils.i(this, "前台已换到别的应用，交还点显器")
-        releaseFromHostApp()
-    }
+    internal var inputSuppressed = false
 
     /**
      * 请求按当前焦点重画一帧。
@@ -902,7 +832,7 @@ class DisplayManager(
         }
     }
 
-    private fun refresh() {
+    internal fun refresh() {
         // 一次取快照：三个条件必须来自同一时刻，否则「刚连上但读到旧的冻结标记」
         // 会算出一个当次并不成立的决定。
         when (val decision = runtimeState.value.refreshDecision()) {
@@ -1003,4 +933,4 @@ class DisplayManager(
  * 取 150 是为了让 onPause 之后的前台 Activity 先完成一次布局与焦点分配；
  * 再短容易读到失效节点，再长用户会觉得回到列表后屏是空的。
  */
-private const val HOST_RELEASE_REFRESH_DELAY_MILLIS = 150L
+internal const val HOST_RELEASE_REFRESH_DELAY_MILLIS = 150L
