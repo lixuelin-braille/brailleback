@@ -15,4 +15,10 @@
     <string name="math_bs_file_empty">The file is empty</string>
     <string name="math_bs_file_too_large">File too large (limit 256 KB), not read</string>
     <string name="math_bs_file_failed">Failed to read file: %1$s</string>
+    <string name="math_bs_import_document">Import question document (Word / EPUB / HTML / text)</string>
+    <string name="math_bs_document_ready">Document converted: %1$d braille cells</string>
+    <string name="math_bs_document_empty">The document has no text</string>
+    <string name="math_bs_document_too_large">Document too large (limit 16 MB), not read</string>
+    <string name="math_bs_document_failed">Failed to read document: %1$s</string>
 </resources>
+

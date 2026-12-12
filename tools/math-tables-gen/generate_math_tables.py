@@ -178,6 +178,11 @@ def main() -> None:
         for ch, ref in greek_raw["upper"].items() if not ch.startswith("_")
     }
     number_sign = cells[numbers_raw["number_sign"]]
+    # 数字内部标点（小数点 / 千分位）：numbers.json 的 punctuation 段，
+    # 与正文标点分开——小数点不是句号，进了数字就不能再补发数字符号。
+    number_punct = numbers_raw.get("punctuation", {})
+    decimal_point = cells[number_punct["decimal_point"]]
+    thousands_sep = cells[number_punct["thousands_sep"]]
 
     # ---- 生成 Kotlin ----
     lines: list[str] = []
@@ -224,6 +229,11 @@ def main() -> None:
 
     lines.append(f"    /** 数字符号 ⠼（c_3456）。 */")
     lines.append(f"    val numberSign: IntArray = intArrayOf({number_sign})")
+    lines.append("")
+    lines.append("    /** 数字内部小数点 ⠂（numbers.json → punctuation.decimal_point）。 */")
+    lines.append(f"    val decimalPoint: IntArray = intArrayOf({decimal_point})")
+    lines.append("    /** 数字内部千分位 ⠄（numbers.json → punctuation.thousands_sep）。 */")
+    lines.append(f"    val thousandsSep: IntArray = intArrayOf({thousands_sep})")
     lines.append("")
 
     # 函数表

@@ -181,15 +181,27 @@ internal class MathEncoder(
         needNumberSign = true
     }
 
+    /**
+     * 数字叶子。`<mn>` 里的文本可能是整串小数 / 千分位（`0.25`、`1,234`），
+     * 这类字符属于「数字内部标点」：不出数字符号、不带空方，直接按
+     * numbers.json 的 punctuation 点位出方，数字符号只在开头发一次。
+     */
     private fun emitMn(elem: Element) {
         val text = leafText(elem)
         if (text.isEmpty()) return
         breakLetterRun()
         if (needNumberSign) emitArray(MathTables.numberSign, "number_sign", null)
         for (ch in text) {
-            val digit = MathTables.digitsUpper[ch]
-                ?: throw IllegalArgumentException("数字无表项：'$ch'")
-            emit(digit[0], "math_digit", ch.toString())
+            when {
+                ch.isDigit() -> {
+                    val digit = MathTables.digitsUpper[ch]
+                        ?: throw IllegalArgumentException("数字无表项：'$ch'")
+                    emit(digit[0], "math_digit", ch.toString())
+                }
+                ch == '.' -> emitArray(MathTables.decimalPoint, "math_decimal_point", ch.toString())
+                ch == ',' -> emitArray(MathTables.thousandsSep, "math_thousands_sep", ch.toString())
+                else -> throw IllegalArgumentException("数字无表项：'$ch'")
+            }
         }
         needNumberSign = false
     }
@@ -207,9 +219,21 @@ internal class MathEncoder(
                 return
             }
         }
-        val entry = symbolEntry(text[0])
-            ?: throw IllegalArgumentException("数学符号无表项：'$text'")
-        emitSymbol(entry, text)
+        val entry = if (text.length == 1) symbolEntry(text[0]) else null
+        if (entry != null) {
+            emitSymbol(entry, text)
+            return
+        }
+        if (text.length > 1) {
+            // 多字符 <mo> 里没有函数名：逐字符出方。`℃` 被同义展开成 `°C`、
+            // `″` 展开成 `′′` 之后就是这种形态，只取 text[0] 会把后半截丢掉。
+            for (ch in text) {
+                val single = symbolEntry(ch)
+                if (single != null) emitSymbol(single, ch.toString()) else emitIdentifierChar(ch.toString())
+            }
+            return
+        }
+        throw IllegalArgumentException("数学符号无表项：'$text'")
     }
 
     private fun emitSymbol(entry: MathSymbolEntry, sourceText: String) {

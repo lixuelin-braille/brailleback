@@ -6,7 +6,9 @@
  * 支持的线性子集（与 MathML 通道同一套编码规则）：
  * - 标识符字母 / 数字；已登记函数名（sin、cos、log…）按函数名识别；
  *   标识符后紧跟括号按函数调用解析（实参逗号分隔，生成等价 MathML 树）；
- * - 二元运算符 + - = < > ≤ ≥ ± × ÷ · 与逗号、小数点；
+ * - 二元运算符 + - = < > ≤ ≥ ± × ÷ · 与逗号、小数点、百分号、度符号；
+ * - 隐式乘号（`3x`、`2(3+4)`、`2sin x`）：两个因子直接相邻，不补 × 记号；
+ * - 一元正负号（`-2`、`(-3)x`、`a=-b`）：允许出现在开头、运算符后、括号内；
  * - 括号 ( ) [ ] { }；根号 √ 作用于紧随的一个因子；线性别名 `sqrt`（大小写不敏感）
  *   与 √ 共用同一 msqrt 节点，支持 `sqrt(...)` 与 `sqrt x` 两种形态；
  * - 上标 ^、下标 _；分数 /。
@@ -113,7 +115,7 @@ internal object LinearMathParser {
                 ch == ']' -> { out.add(Tok.RBracket("]")); i++ }
                 ch == '{' -> { out.add(Tok.LBrace("{")); i++ }
                 ch == '}' -> { out.add(Tok.RBrace("}")); i++ }
-                ch in "+-=<>≤≥±×÷·.," -> {
+                ch in "+-=<>≤≥±×÷·.,°′%" -> {
                     out.add(Tok.Op(ch.toString())); i++
                 }
                 else -> throw IllegalArgumentException("线性写法含无法识别的字符：'$ch'")
@@ -121,6 +123,9 @@ internal object LinearMathParser {
         }
         return out
     }
+
+    /** 可以悬空收尾的单位性符号：`45°`、`30′`、`25%` 后面不需要再跟操作数。 */
+    private val TRAILING_UNIT_OPS = setOf("°", "′", "%")
 
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
@@ -139,32 +144,80 @@ internal object LinearMathParser {
         /**
          * 解析一行表达式；[stopOnComma] 为 true 时在逗号处断停（函数实参列表用），
          * 逗号留给上层实参循环消费，不包进当前表达式的 mrow。
+         *
+         * 相邻两个因子之间是隐式乘号（`3x`、`2(3+4)`、`2sin x`）：不补 × 记号，
+         * 直接接成并排的两个子节点，与手写 MathML 的 `<mn>3</mn><mi>x</mi>` 同义。
          */
         private fun parseRow(stopOnComma: Boolean): Element {
             val children = mutableListOf<Element>()
-            var left = parseScript()
-            while (peek() is Tok.Slash) {
-                next()
-                val right = parseScript()
-                val frac = doc.createElement("mfrac")
-                frac.appendChild(left)
-                frac.appendChild(right)
-                left = frac
-            }
-            children.add(left)
-            while (peek() is Tok.Op) {
-                val opTok = peek() as Tok.Op
-                if (stopOnComma && opTok.text == ",") break
-                next()
-                val mo = doc.createElement("mo")
-                mo.textContent = opTok.text
-                children.add(mo)
-                children.add(parseScript())
+            children.add(parseTerm())
+            while (appendNext(children, stopOnComma)) {
+                // 单元由 appendNext 自己追加；这里只关心还有没有下一个。
             }
             if (children.size == 1) return children.first()
             val row = doc.createElement("mrow")
             children.forEach { row.appendChild(it) }
             return row
+        }
+
+        /**
+         * 往当前行追加一个单元；返回 false 表示这一行到此为止（行尾、逗号断点、
+         * 或悬空单位符号后面已经没有操作数）。
+         */
+        private fun appendNext(children: MutableList<Element>, stopOnComma: Boolean): Boolean {
+            val t = peek() ?: return false
+            if (t is Tok.Op && stopOnComma && t.text == ",") return false
+            if (t is Tok.Op) {
+                next()
+                val mo = doc.createElement("mo")
+                mo.textContent = t.text
+                children.add(mo)
+                // 单位性符号（° ′ %）可以只有左边：`45°`、`25%` 说到这儿就完了。
+                if (peek() == null && t.text in TRAILING_UNIT_OPS) return false
+                children.add(parseTerm())
+                return true
+            }
+            if (!startsFactor(t)) return false
+            children.add(parseTerm())
+            return true
+        }
+
+        /** 分数 `/` 比加减号结合更紧：`1/2+3` 是 (1/2)+3，`a/b/c` 左结合。 */
+        private fun parseTerm(): Element {
+            var left = parseUnary()
+            while (peek() is Tok.Slash) {
+                next()
+                val frac = doc.createElement("mfrac")
+                frac.appendChild(left)
+                frac.appendChild(parseUnary())
+                left = frac
+            }
+            return left
+        }
+
+        /**
+         * 一元正负号：开头 `-2`、运算符后 `a=-b`、括号内 `(-3)x` 都走这里。
+         * 负号仍出 `<mo>-</mo>`（编码器把它归一成 U+2212 的减号点位），
+         * 一元的语义差别只体现在「前面没有操作数、因此不补空方」。
+         */
+        private fun parseUnary(): Element {
+            val t = peek()
+            if (t is Tok.Op && (t.text == "-" || t.text == "+")) {
+                next()
+                val mo = doc.createElement("mo")
+                mo.textContent = t.text
+                val row = doc.createElement("mrow")
+                row.appendChild(mo)
+                row.appendChild(parseUnary())
+                return row
+            }
+            return parseScript()
+        }
+
+        /** 这个记号能不能起一个因子（隐式乘号的判定依据）。 */
+        private fun startsFactor(t: Tok?): Boolean = when (t) {
+            is Tok.Number, is Tok.Ident, is Tok.LParen, is Tok.LBracket, is Tok.LBrace, Tok.Sqrt -> true
+            else -> false
         }
 
         private fun parseScript(): Element {

@@ -58,11 +58,12 @@ object MathBraille {
         require(dotsPerCell == 6 || dotsPerCell == 8) { "dotsPerCell 只支持 6 或 8：$dotsPerCell" }
         val trimmed = input.trim()
         val root: Element = if (trimmed.startsWith("<")) {
-            val mathml = MathmlNormalizer.normalize(parseMathml(trimmed))
+            val mathml = MathmlNormalizer.normalize(parseMathml(MathSymbolAliases.normalize(trimmed)))
             normalizeTextNodes(mathml)
             mathml
         } else {
-            LinearMathParser.parse(trimmed)
+            // 线性通道先做同义展开，℃ / ″ / µ 这类字符才能进到受控字符集里。
+            LinearMathParser.parse(MathSymbolAliases.normalize(trimmed))
         }
         val encoder = MathEncoder(dotsPerCell, chineseProvider)
         return encoder.encode(root)

@@ -27,6 +27,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BuildConfig
+import com.linxi.brailleback.EbookTextExtractor
 import com.linxi.brailleback.R
 import com.linxi.brailleback.tactile.TactileStripDisplay
 import java.io.ByteArrayOutputStream
@@ -99,6 +101,9 @@ class MathBrailleActivity : AppCompatActivity(),
      */
     private var sourceText by mutableStateOf<String?>(null)
     private var result by mutableStateOf<MathBrailleResult?>(null)
+
+    /** 题目文档（.docx/.epub/.html/.md/.txt）整篇转出来的盲文；与单条公式结果互斥。 */
+    private var document by mutableStateOf<String?>(null)
     private var status by mutableStateOf<String?>(null)
     private var dotsPerCell by mutableStateOf(6)
     private var displayConnected by mutableStateOf(false)
@@ -107,6 +112,11 @@ class MathBrailleActivity : AppCompatActivity(),
     private val openFormulaLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) readFormulaUri(uri) }
+
+    /** 选题目文档：Word / EPUB / HTML / Markdown / 纯文本，走阅读器同一套抽取器。 */
+    private val openDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) readDocumentUri(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +133,10 @@ class MathBrailleActivity : AppCompatActivity(),
         if (BuildConfig.DEBUG) {
             intent.getStringExtra("formula_file")?.takeIf { it.isNotBlank() }?.let { path ->
                 readFormulaFile(path)
+            }
+            // [DEBUG-HOOK] 同上，但走题目文档通道：按文件名判类型，全流程与选文件一致。
+            intent.getStringExtra("document_file")?.takeIf { it.isNotBlank() }?.let { path ->
+                readDocumentFile(path)
             }
             // [DEBUG-HOOK] `dots`（6/8）覆盖初始点档位；非法值回落默认 6 点。
             val dotsRaw = intent.getStringExtra("dots")
@@ -176,6 +190,15 @@ class MathBrailleActivity : AppCompatActivity(),
                             },
                     ) { Text(getString(R.string.math_bs_parse_clipboard)) }
 
+                    TextButton(
+                        onClick = { openDocumentLauncher.launch(DOCUMENT_MIMES) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentDescription = getString(R.string.math_bs_import_document)
+                            },
+                    ) { Text(getString(R.string.math_bs_import_document)) }
+
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         DotRadioRow(
                             title = getString(R.string.tactile_strip_dots_6),
@@ -199,18 +222,28 @@ class MathBrailleActivity : AppCompatActivity(),
                         )
                     }
 
+                    document?.let { text ->
+                        Text(
+                            text = text,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         TextButton(
                             onClick = ::pushToDisplay,
-                            enabled = result != null,
+                            enabled = document != null || result != null,
                             modifier = Modifier.weight(1f),
                         ) { Text(getString(R.string.math_push)) }
                         TextButton(
                             onClick = ::copyResult,
-                            enabled = result != null,
+                            enabled = document != null || result != null,
                             modifier = Modifier.weight(1f),
                         ) { Text(getString(R.string.math_copy)) }
                     }
@@ -279,9 +312,11 @@ class MathBrailleActivity : AppCompatActivity(),
     // ------------------------------------------------------------------ 出口
 
     private fun pushToDisplay() {
-        val braille = result ?: return
-        val bytes = ByteArray(braille.cells.size) { braille.cells[it].toByte() }
-        display?.show(bytes, braille.unicode)
+        val unicode = document ?: result?.unicode ?: return
+        val bytes = document?.let { documentCells(it) }
+            ?: result?.let { r -> ByteArray(r.cells.size) { r.cells[it].toByte() } }
+            ?: return
+        display?.show(bytes, unicode)
         val note = if (displayConnected) {
             getString(R.string.math_connected)
         } else {
@@ -291,9 +326,9 @@ class MathBrailleActivity : AppCompatActivity(),
     }
 
     private fun copyResult() {
-        val braille = result ?: return
+        val unicode = document ?: result?.unicode ?: return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("braille", braille.unicode))
+        clipboard.setPrimaryClip(ClipData.newPlainText("braille", unicode))
         Toast.makeText(this, R.string.math_copied, Toast.LENGTH_SHORT).show()
     }
 
@@ -350,6 +385,7 @@ class MathBrailleActivity : AppCompatActivity(),
         when (outcome) {
             is ImportOutcome.Ok -> {
                 sourceText = outcome.text
+                document = null
                 convert()
             }
             ImportOutcome.Empty -> showStatus(getString(R.string.math_bs_file_empty))
@@ -377,7 +413,128 @@ class MathBrailleActivity : AppCompatActivity(),
             return
         }
         sourceText = text
+        document = null
         convert()
+    }
+
+    // ------------------------------------------------------------------ 入口：题目文档
+
+    /**
+     * 题目文档：`.docx` / `.docm` / `.epub` / `.html` / `.md` 走阅读器同一套抽取器
+     * （[EbookTextExtractor]，里面的 Word 公式由它转成盲文点位），其余按纯文本读。
+     * 抽取出来的汉字再交给 [MathDocumentBraille] 走翻译链路。
+     */
+    private fun readDocumentUri(uri: Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val outcome: DocumentOutcome = try {
+                val name = displayNameOf(uri) ?: uri.lastPathSegment.orEmpty()
+                val stream = contentResolver.openInputStream(uri)
+                if (stream == null) {
+                    DocumentOutcome.Failed("文件打不开")
+                } else {
+                    val bytes = stream.use { readDocumentBytes(it) }
+                    if (bytes == null) DocumentOutcome.TooLarge else buildDocumentOutcome(bytes, name)
+                }
+            } catch (e: Exception) {
+                DocumentOutcome.Failed(e.message ?: "读取异常")
+            }
+            withContext(Dispatchers.Main) { applyDocument(outcome) }
+        }
+    }
+
+    /** DEBUG 钩子：按绝对路径读题目文档（仅 BuildConfig.DEBUG 分支可达）。 */
+    private fun readDocumentFile(path: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val outcome: DocumentOutcome = try {
+                val file = File(path)
+                if (!file.isFile) {
+                    DocumentOutcome.Failed("文件不存在：$path")
+                } else {
+                    val bytes = file.inputStream().use { readDocumentBytes(it) }
+                    if (bytes == null) DocumentOutcome.TooLarge else buildDocumentOutcome(bytes, file.name)
+                }
+            } catch (e: Exception) {
+                DocumentOutcome.Failed(e.message ?: "读取异常")
+            }
+            withContext(Dispatchers.Main) { applyDocument(outcome) }
+        }
+    }
+
+    /** 文档中没走阅读器抽取器的那几种（纯文本 / Markdown 之外），统一按文本解码。 */    private fun buildDocumentOutcome(bytes: ByteArray, name: String): DocumentOutcome {
+        val text = when {
+            EbookTextExtractor.supports(name) -> when (val extracted = EbookTextExtractor.extract(bytes, name)) {
+                is EbookTextExtractor.Result.Success -> extracted.text
+                is EbookTextExtractor.Result.Failure -> return DocumentOutcome.Failed(ebookFailureText(extracted))
+            }
+            else -> when (val decoded = MathFileImport.decode(bytes)) {
+                is ImportOutcome.Ok -> decoded.text
+                ImportOutcome.Empty -> return DocumentOutcome.Empty
+                ImportOutcome.TooLarge -> return DocumentOutcome.TooLarge
+                is ImportOutcome.Failed -> return DocumentOutcome.Failed(decoded.reason)
+            }
+        }
+        if (text.isBlank()) return DocumentOutcome.Empty
+        // 整篇翻译放到调用方的 IO 线程里做（这里一定跑在 IO），主线程只负责显示。
+        return DocumentOutcome.Ok(MathDocumentBraille.encode(text, chineseProvider))
+    }
+
+    /** 带 16 MB 上限的流式读取；超过就直接判过大，不把整份文档塞进内存。 */
+    private fun readDocumentBytes(input: InputStream): ByteArray? {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            total += read
+            if (total > DOCUMENT_MAX_BYTES) return null
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun displayNameOf(uri: Uri): String? =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    /** 计数器换了类型也不能指望读屏听懂类名，这里翻成人话。 */
+    private fun ebookFailureText(failure: EbookTextExtractor.Result.Failure): String = when (failure) {
+        EbookTextExtractor.Result.Failure.EmptyFile -> "文件是空的"
+        EbookTextExtractor.Result.Failure.NotEpub -> "不是有效的 EPUB"
+        EbookTextExtractor.Result.Failure.NotWord -> "不是有效的 Word 文档"
+        EbookTextExtractor.Result.Failure.NoText -> "里面没有文字，可能是扫描件或只有图片"
+        EbookTextExtractor.Result.Failure.TooLarge -> "文档过大，未读取"
+    }
+
+    /** 文档结果落页面：整篇转盲文后替换掉上一条公式结果，两者不同时显示。 */
+    private fun applyDocument(outcome: DocumentOutcome) {
+        when (outcome) {
+            is DocumentOutcome.Ok -> {
+                document = outcome.braille
+                result = null
+                sourceText = null
+                showStatus(
+                    getString(
+                        R.string.math_bs_document_ready,
+                        outcome.braille.count { it.code in 0x2800..0x28FF },
+                    ),
+                )
+            }
+            DocumentOutcome.Empty -> showStatus(getString(R.string.math_bs_document_empty))
+            DocumentOutcome.TooLarge -> showStatus(getString(R.string.math_bs_document_too_large))
+            is DocumentOutcome.Failed ->
+                showStatus(getString(R.string.math_bs_document_failed, outcome.reason))
+        }
+    }
+
+    /** 整篇盲文里的方按出现顺序摊成点位字节；换行等非盲文字符跳过。 */
+    private fun documentCells(text: String): ByteArray {
+        val cells = ByteArrayOutputStream()
+        for (ch in text) {
+            if (ch.code in 0x2800..0x28FF) cells.write(ch.code - 0x2800)
+        }
+        return cells.toByteArray()
     }
 
     // ------------------------------------------------------------------ 状态
@@ -393,6 +550,27 @@ class MathBrailleActivity : AppCompatActivity(),
  * 通常按 `text/plain` 或 `application/xml` 暴露，已被前两类覆盖。
  */
 private val FORMULA_MIMES = arrayOf("text/*", "application/xml", "application/xhtml+xml")
+
+/** 题目文档选择的 MIME：Word、EPUB、HTML、Markdown、纯文本。 */
+private val DOCUMENT_MIMES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/epub+zip",
+    "text/html",
+    "text/markdown",
+    "text/*",
+)
+
+/** 题目文档读取上限：一份试卷远小于这个数量级，超过就按「过大」处理而不是硬塞内存。 */
+private const val DOCUMENT_MAX_BYTES = 16 * 1024 * 1024
+
+/** 题目文档的三种失败形态，分别对应页面上一句人话。 */
+private sealed class DocumentOutcome {
+    /** [braille] 已在 IO 线程转好，主线程拿到就能直接显示。 */
+    class Ok(val braille: String) : DocumentOutcome()
+    data object Empty : DocumentOutcome()
+    data object TooLarge : DocumentOutcome()
+    class Failed(val reason: String) : DocumentOutcome()
+}
 
 /**
  * 6/8 点单选行：整行 `selectable` + `Role.RadioButton`，选中态用 stateDescription 播报，

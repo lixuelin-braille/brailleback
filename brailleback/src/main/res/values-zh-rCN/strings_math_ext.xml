@@ -15,4 +15,10 @@
     <string name="math_bs_file_empty">文件为空</string>
     <string name="math_bs_file_too_large">文件过大（上限 256 KB），未读取</string>
     <string name="math_bs_file_failed">文件读取失败：%1$s</string>
+    <string name="math_bs_import_document">导入题目文档（Word / EPUB / HTML / 文本）</string>
+    <string name="math_bs_document_ready">文档已转换：%1$d 个盲文方</string>
+    <string name="math_bs_document_empty">文档里没有可读文字</string>
+    <string name="math_bs_document_too_large">文档过大（上限 16 MB），未读取</string>
+    <string name="math_bs_document_failed">文档读取失败：%1$s</string>
 </resources>
+

@@ -173,6 +173,11 @@ internal object MathTables {
     /** 数字符号 ⠼（c_3456）。 */
     val numberSign: IntArray = intArrayOf(60)
 
+    /** 数字内部小数点 ⠂（numbers.json → punctuation.decimal_point）。 */
+    val decimalPoint: IntArray = intArrayOf(2)
+    /** 数字内部千分位 ⠄（numbers.json → punctuation.thousands_sep）。 */
+    val thousandsSep: IntArray = intArrayOf(4)
+
     /** 函数名缩写；前缀 ⠫（indicator.symbol）由渲染层另发。 */
     val functions: Map<String, List<IntArray>> = mapOf(
         "Im" to listOf(intArrayOf(10), intArrayOf(13)),
