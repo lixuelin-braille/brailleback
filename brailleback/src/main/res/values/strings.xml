@@ -1014,9 +1014,6 @@
     <!-- 数学公式转盲文（工作流 A） -->
     <string name="math_title">Math formula to braille</string>
     <string name="math_entry">Math formula to braille</string>
-    <string name="math_input_hint">MathML or controlled linear formula</string>
-    <string name="math_input_example">e.g. a^2+b^2=c^2, or paste &lt;math&gt;…&lt;/math&gt;</string>
-    <string name="math_convert">Convert</string>
     <string name="math_push">Push to display</string>
     <string name="math_copy">Copy braille</string>
     <string name="math_converting">Converting…</string>
@@ -1025,7 +1022,6 @@
     <string name="math_copied">Braille copied to clipboard</string>
     <string name="math_connected">display connected</string>
     <string name="math_not_connected">display not connected</string>
-    <string name="math_need_input">Enter a formula first</string>
     <string name="math_error">Conversion failed: %1$s</string>
 
     <!-- Connection diagnostics page -->

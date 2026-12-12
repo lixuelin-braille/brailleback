@@ -816,9 +816,6 @@
     <!-- 数学公式转盲文（工作流 A） -->
     <string name="math_title">数学公式转盲文</string>
     <string name="math_entry">数学公式转盲文</string>
-    <string name="math_input_hint">MathML 或受控线性公式</string>
-    <string name="math_input_example">示例：a^2+b^2=c^2，或粘贴 &lt;math&gt;…&lt;/math&gt;</string>
-    <string name="math_convert">转换</string>
     <string name="math_push">推到点显</string>
     <string name="math_copy">复制盲文</string>
     <string name="math_converting">转换中…</string>
@@ -827,7 +824,6 @@
     <string name="math_copied">盲文已复制到剪贴板</string>
     <string name="math_connected">点显已连接</string>
     <string name="math_not_connected">点显未连接</string>
-    <string name="math_need_input">请先输入公式</string>
     <string name="math_error">转换失败：%1$s</string>
 
     <!-- 连接诊断页 -->

@@ -11,6 +11,11 @@
  * - 中文 <mtext> 走既有 TranslatorService 桥；数学表全部在本模块内，不碰 service 模块、
  *   liblouis 表与 tablelist.xml。
  *
+ * 交互口径（2026-12 改版）：本页只做「解析 → 展示」，不提供公式编辑。
+ * 手机软键盘打 MathML 不现实，读屏用户在文本框上也只是空转，因此不设输入框、
+ * 不设模板按钮、不设「转换」按钮：入口只有「从文件导入」和「解析剪贴板」两条，
+ * 载入后立即解析并播报结果；切换 6/8 点时按同一份源文本立刻重算。
+ *
  * 无障碍：结果文案直接进 TalkBack 朗读；状态行走 live region；6/8 点可切换。
  * 本页尚未在真实点显器上验证连接与落屏，仅完成代码层接线（见交付说明状态分层）。
  */
@@ -35,7 +40,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,7 +48,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,8 +64,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.lifecycleScope
@@ -92,11 +93,14 @@ class MathBrailleActivity : AppCompatActivity(),
     /** 中文 <mtext> 提供者；懒建，销毁切回 IO 线程。 */
     private var chineseProvider: AndroidChineseBrailleProvider? = null
 
-    private var inputField by mutableStateOf(TextFieldValue(""))
+    /**
+     * 当前待解析的源文本：只由「导入文件」「解析剪贴板」写入，页面上不再有可编辑控件。
+     * 切换 6/8 点时用它重算，因此解析完成后仍保留。
+     */
+    private var sourceText by mutableStateOf<String?>(null)
     private var result by mutableStateOf<MathBrailleResult?>(null)
     private var status by mutableStateOf<String?>(null)
     private var dotsPerCell by mutableStateOf(6)
-    private var converting by mutableStateOf(false)
     private var displayConnected by mutableStateOf(false)
 
     /** 选文件：系统文档选择器（文本 / XML / XHTML），取消时静默。 */
@@ -153,37 +157,52 @@ class MathBrailleActivity : AppCompatActivity(),
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
-                        value = inputField,
-                        onValueChange = { inputField = it },
-                        label = { Text(getString(R.string.math_input_hint)) },
-                        placeholder = { Text(getString(R.string.math_input_example)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                    )
-
-                    TemplateRow(
-                        onInsert = ::insertTemplate,
-                    )
+                    // 两个入口都直接出结果，没有「填完再点转换」这一步。
+                    Button(
+                        onClick = { openFormulaLauncher.launch(FORMULA_MIMES) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentDescription = getString(R.string.math_bs_import_file)
+                            },
+                    ) { Text(getString(R.string.math_bs_import_file)) }
 
                     TextButton(
-                        onClick = { openFormulaLauncher.launch(FORMULA_MIMES) },
-                        modifier = Modifier.semantics {
-                            contentDescription = getString(R.string.math_bs_import_file)
-                        },
-                    ) {
-                        Text(getString(R.string.math_bs_import_file))
+                        onClick = ::parseClipboard,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentDescription = getString(R.string.math_bs_parse_clipboard)
+                            },
+                    ) { Text(getString(R.string.math_bs_parse_clipboard)) }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DotRadioRow(
+                            title = getString(R.string.tactile_strip_dots_6),
+                            selected = dotsPerCell == 6,
+                            onClick = { switchDots(6) },
+                        )
+                        DotRadioRow(
+                            title = getString(R.string.tactile_strip_dots_8),
+                            selected = dotsPerCell == 8,
+                            onClick = { switchDots(8) },
+                        )
+                    }
+
+                    result?.let { braille ->
+                        Text(
+                            text = braille.unicode,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
-                            onClick = ::convert,
-                            enabled = !converting,
-                            modifier = Modifier.weight(1f),
-                        ) { Text(getString(R.string.math_convert)) }
                         TextButton(
                             onClick = ::pushToDisplay,
                             enabled = result != null,
@@ -194,27 +213,6 @@ class MathBrailleActivity : AppCompatActivity(),
                             enabled = result != null,
                             modifier = Modifier.weight(1f),
                         ) { Text(getString(R.string.math_copy)) }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DotRadioRow(
-                            title = getString(R.string.tactile_strip_dots_6),
-                            selected = dotsPerCell == 6,
-                            onClick = { dotsPerCell = 6 },
-                        )
-                        DotRadioRow(
-                            title = getString(R.string.tactile_strip_dots_8),
-                            selected = dotsPerCell == 8,
-                            onClick = { dotsPerCell = 8 },
-                        )
-                    }
-
-                    result?.let { braille ->
-                        Text(
-                            text = braille.unicode,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
 
                     status?.let { message ->
@@ -242,15 +240,15 @@ class MathBrailleActivity : AppCompatActivity(),
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------------ 转换
+    // ------------------------------------------------------------------ 解析
 
+    /** 用当前 6/8 点档位解析 [sourceText]；没有源文本时只提示，不清空既有结果。 */
     private fun convert() {
-        val text = inputField.text.trim()
-        if (text.isEmpty()) {
-            showStatus(getString(R.string.math_need_input))
+        val text = sourceText?.trim()
+        if (text.isNullOrEmpty()) {
+            showStatus(getString(R.string.math_bs_nothing_loaded))
             return
         }
-        converting = true
         status = getString(R.string.math_converting)
         lifecycleScope.launch(Dispatchers.IO) {
             val outcome = try {
@@ -259,7 +257,6 @@ class MathBrailleActivity : AppCompatActivity(),
                 null to e.message
             }
             withContext(Dispatchers.Main) {
-                converting = false
                 val (braille, error) = outcome
                 if (braille != null) {
                     result = braille
@@ -270,6 +267,13 @@ class MathBrailleActivity : AppCompatActivity(),
                 }
             }
         }
+    }
+
+    /** 切换点档位：改档后按同一份源文本重算，读屏用户不用再走一遍导入。 */
+    private fun switchDots(dots: Int) {
+        if (dots == dotsPerCell) return
+        dotsPerCell = dots
+        if (sourceText != null) convert()
     }
 
     // ------------------------------------------------------------------ 出口
@@ -297,9 +301,9 @@ class MathBrailleActivity : AppCompatActivity(),
         displayConnected = state == Display.STATE_CONNECTED
     }
 
-    // ------------------------------------------------------------------ 文件导入
+    // ------------------------------------------------------------------ 入口：文件 / 剪贴板
 
-    /** SAF Uri 受限读字节，IO 线程解码后回主线程回填；不自动触发转换。 */
+    /** SAF Uri 受限读字节，IO 线程解码后回主线程直接解析。 */
     private fun readFormulaUri(uri: Uri) {
         lifecycleScope.launch(Dispatchers.IO) {
             val outcome = try {
@@ -308,7 +312,7 @@ class MathBrailleActivity : AppCompatActivity(),
             } catch (e: Exception) {
                 ImportOutcome.Failed(e.message ?: "读取异常")
             }
-            withContext(Dispatchers.Main) { applyImport(outcome) }
+            withContext(Dispatchers.Main) { applySource(outcome) }
         }
     }
 
@@ -322,7 +326,7 @@ class MathBrailleActivity : AppCompatActivity(),
             } catch (e: Exception) {
                 ImportOutcome.Failed(e.message ?: "读取异常")
             }
-            withContext(Dispatchers.Main) { applyImport(outcome) }
+            withContext(Dispatchers.Main) { applySource(outcome) }
         }
     }
 
@@ -341,13 +345,12 @@ class MathBrailleActivity : AppCompatActivity(),
         return MathFileImport.decode(buffer.toByteArray())
     }
 
-    /** 回填输入框或给可读提示；空 / 超限 / 失败都不清空既有结果以外的状态。 */
-    private fun applyImport(outcome: ImportOutcome) {
+    /** 载入解析结果：成功就立刻解析，失败按原因给出可读提示。 */
+    private fun applySource(outcome: ImportOutcome) {
         when (outcome) {
             is ImportOutcome.Ok -> {
-                inputField = TextFieldValue(outcome.text, selection = TextRange(outcome.text.length))
-                result = null
-                showStatus(getString(R.string.math_bs_file_loaded))
+                sourceText = outcome.text
+                convert()
             }
             ImportOutcome.Empty -> showStatus(getString(R.string.math_bs_file_empty))
             ImportOutcome.TooLarge -> showStatus(getString(R.string.math_bs_file_too_large))
@@ -356,18 +359,25 @@ class MathBrailleActivity : AppCompatActivity(),
         }
     }
 
-    // ------------------------------------------------------------------ 模板插入
-
-    /**
-     * 插入 MathML 骨架并把光标落到第一个可编辑槽位（`<mi>` 开标签之后）。
-     * 骨架覆盖分数 / 根号 / 上下标 / 2×2 矩阵 / 两行方程组，用户无需手打 LaTeX/MathML。
-     */
-    private fun insertTemplate(skeleton: String) {
-        val tag = "<mi>"
-        val slot = skeleton.indexOf(tag).let { if (it >= 0) it + tag.length else skeleton.length }
-        inputField = TextFieldValue(skeleton, selection = TextRange(slot))
-        result = null
-        showStatus(getString(R.string.math_bs_inserted))
+    /** 解析剪贴板里的公式：替代手机软键盘输入，复制比打字快。 */
+    private fun parseClipboard() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(this)?.toString()
+        } else {
+            null
+        }
+        if (text.isNullOrBlank()) {
+            showStatus(getString(R.string.math_bs_clipboard_empty))
+            return
+        }
+        if (text.toByteArray(Charsets.UTF_8).size > MathFileImport.MAX_FILE_BYTES) {
+            showStatus(getString(R.string.math_bs_clipboard_too_large))
+            return
+        }
+        sourceText = text
+        convert()
     }
 
     // ------------------------------------------------------------------ 状态
@@ -383,50 +393,6 @@ class MathBrailleActivity : AppCompatActivity(),
  * 通常按 `text/plain` 或 `application/xml` 暴露，已被前两类覆盖。
  */
 private val FORMULA_MIMES = arrayOf("text/*", "application/xml", "application/xhtml+xml")
-
-/**
- * 模板按钮排：分数 / 根号 / 上下标 / 2×2 矩阵 / 方程组。
- * 文案来自独立文案文件 strings_math_ext.xml（math_bs_ 前缀），不碰 strings.xml。
- */
-@Composable
-private fun TemplateRow(onInsert: (String) -> Unit) {
-    val templates = listOf(
-        R.string.math_bs_fraction to
-            "<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>",
-        R.string.math_bs_root to
-            "<math><msqrt><mi>x</mi></msqrt></math>",
-        R.string.math_bs_script to
-            "<math><msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup></math>",
-        R.string.math_bs_matrix to
-            "<math><mrow><mo>(</mo><mtable>" +
-                "<mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr>" +
-                "<mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr>" +
-                "</mtable><mo>)</mo></mrow></math>",
-        R.string.math_bs_cases to
-            "<math><mrow><mo>{</mo><mtable>" +
-                "<mtr><mtd><mi>x</mi><mo>+</mo><mi>y</mi></mtd></mtr>" +
-                "<mtr><mtd><mi>x</mi><mo>−</mo><mi>y</mi></mtd></mtr>" +
-                "</mtable></mrow></math>",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            // stringResource 随 Configuration 变化重取；LocalContext.current.getString 不跟，
-            // 横竖屏 / 系统语言切换后会读到旧文案（lint LocalContextGetResourceValueCall）。
-            text = stringResource(R.string.math_bs_templates_label),
-            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            templates.forEach { (labelRes, skeleton) ->
-                TextButton(onClick = { onInsert(skeleton) }) {
-                    Text(stringResource(labelRes))
-                }
-            }
-        }
-    }
-}
 
 /**
  * 6/8 点单选行：整行 `selectable` + `Role.RadioButton`，选中态用 stateDescription 播报，
