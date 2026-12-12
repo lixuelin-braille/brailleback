@@ -97,6 +97,15 @@ class MathGradeCoverageTest {
     }
 
     @Test
+    fun `教材乘号点与数学点乘同结果`() {
+        // 教材排版写 `x²·x³`（U+00B7），表收的是 `⋅`（U+22C5），读音与含义一致。
+        assertEquals(
+            braille("<math><msup><mi>x</mi><mn>2</mn></msup><mo>⋅</mo><msup><mi>x</mi><mn>3</mn></msup></math>"),
+            braille("<math><msup><mi>x</mi><mn>2</mn></msup><mo>·</mo><msup><mi>x</mi><mn>3</mn></msup></math>"),
+        )
+    }
+
+    @Test
     fun `没有表项的圆心与弧仍然报错`() {
         // 中国盲文表里没有 ⊙ / ⌒，这里不编点位：宁可报错，也不能让读者读到错方。
         val circle = assertThrows(IllegalArgumentException::class.java) {
