@@ -189,7 +189,7 @@ internal object LinearMathParser {
     private val LINEAR_OPERATORS: Set<Char> = (
         "+-=<>≤≥±×÷·⋅.,°′%" +
             ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓|" +
-            "\u0304\u00AF"
+            "\u0304\u00AF;"
         ).toSet()
     /**
      * 可以悬空收尾的后置符号：`45°`、`30′`、`25%`、`CO2↑`、`|x|` 结尾的竖线，
@@ -237,6 +237,8 @@ internal object LinearMathParser {
         private fun appendNext(children: MutableList<Element>, stopOnComma: Boolean): Boolean {
             val t = peek() ?: return false
             if (t is Tok.Op && stopOnComma && t.text == ",") return false
+            // 分号只在大括号里当行分隔（方程组/不等式组），这里遇到就交回调用方。
+            if (t is Tok.Op && t.text == ";") return false
             if (t is Tok.Op) return appendOperator(children, t)
             if (!startsFactor(t)) return false
             children.add(parseTerm())
@@ -367,9 +369,7 @@ internal object LinearMathParser {
             }
             is Tok.LBrace -> {
                 next()
-                val inner = parseRow()
-                expectClose("}")
-                fenced("{", "}", inner)
+                braceGroup()
             }
             is Tok.Sqrt -> {
                 next()
@@ -423,10 +423,59 @@ internal object LinearMathParser {
         }
 
         /**
+         * 大括号。里面没有分号就是一个普通分组（`{a+b}`）；有分号就是方程组 / 不等式组，
+         * 每行一个 `<mtr>`，交给编码器既有的 cases 行前缀（⠎ 首行、⠇ 中间、⠣ 末行）。
+         * 线性写法：`{x+y=5; x-y=1}`、`{x>1; x<3}`。
+         */
+        private fun braceGroup(): Element {
+            if (!hasRowSeparator()) {
+                val inner = parseRow()
+                expectClose("}")
+                return fenced("{", "}", inner)
+            }
+            val table = doc.createElement("mtable")
+            var more = true
+            while (more) {
+                val row = doc.createElement("mtr")
+                val cell = doc.createElement("mtd")
+                cell.appendChild(parseRow())
+                row.appendChild(cell)
+                table.appendChild(row)
+                val t = peek()
+                more = t is Tok.Op && t.text == ";"
+                if (more) next()
+            }
+            expectClose("}")
+            val group = doc.createElement("mrow")
+            val open = doc.createElement("mo")
+            open.textContent = "{"
+            group.appendChild(open)
+            group.appendChild(table)
+            return group
+        }
+
+        /** 当前括号层里有没有分号行分隔（嵌套括号里的分号不算）。 */
+        private fun hasRowSeparator(): Boolean {
+            var depth = 0
+            for (k in pos until tokens.size) {
+                when (val t = tokens[k]) {
+                    is Tok.LParen, is Tok.LBracket, is Tok.LBrace -> depth++
+                    is Tok.RBrace -> {
+                        if (depth == 0) return false
+                        depth--
+                    }
+                    is Tok.RParen, is Tok.RBracket -> depth--
+                    is Tok.Op -> if (t.text == ";" && depth == 0) return true
+                    else -> Unit
+                }
+            }
+            return false
+        }
+
+        /**
          * 此处本该是数字、字母、括号或根号，却遇到了别的（或什么都没有）。
          * 常见于连续两个运算符（`1+-`）、`=` 后面直接结束、括号没配对。
-         */
-        private fun unexpectedFactor(t: Tok?): String {
+         */        private fun unexpectedFactor(t: Tok?): String {
             if (t == null) return "公式不完整：结尾缺少数字或字母"
             if (t is Tok.Op) return "运算符“${t.text}”前后缺少操作数"
             return "此处不该出现${describe(t)}，请检查是否多打了符号或括号没配对"

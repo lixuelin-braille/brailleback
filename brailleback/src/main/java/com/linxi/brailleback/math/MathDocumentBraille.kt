@@ -36,9 +36,10 @@ object MathDocumentBraille {
     /** 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。 */
     /**
      * 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。
-     * 末尾的 U+0304 是平均数上划线（`x̄`），跟着字母走也算公式内部。
+     * 末尾的 U+0304 是平均数上划线（`x̄`），跟着字母走也算公式内部；
+     * 分号是大括号方程组 / 不等式组的行分隔（`{x+y=5; x-y=1}`）。
      */
-    private const val FORMULA_SIGNS = "+-*/().,:|[]{}'′″\u0304"
+    private const val FORMULA_SIGNS = "+-*/().,:;|[]{}'′″\u0304"
 
     /** 希腊字母（小写 ω 之前的连号区间，含大写）。 */
     private const val GREEK_START = '\u0391'

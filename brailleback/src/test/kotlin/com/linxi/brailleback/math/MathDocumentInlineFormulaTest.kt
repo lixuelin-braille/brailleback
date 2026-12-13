@@ -101,4 +101,11 @@ class MathDocumentInlineFormulaTest {
         assertTrue(bar.contains(MathBraille.encode("x\u0304=5").unicode))
         assertTrue(bar.startsWith("平均数"))
     }
+
+    @Test
+    fun `题干里的大括号方程组整段进公式通道`() {
+        val out = MathDocumentBraille.encode("解方程组{x+y=5; x-y=1}", identity)
+        assertTrue(out.contains(MathBraille.encode("{x+y=5; x-y=1}").unicode))
+        assertTrue(out.startsWith("解方程组 "))
+    }
 }

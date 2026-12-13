@@ -246,4 +246,30 @@ class MathGradeCoverageTest {
         // 负指数形态不变（上一轮的对齐口径）。
         assertEquals("⠼⠁⠚⠌⠣⠤⠼⠉⠜⠱", braille("10⁻³"))
     }
+
+    // ------------------------------------------------------------------ 大括号方程组 / 不等式组
+
+    @Test
+    fun `大括号里用分号分行就是方程组`() {
+        val mathml = "<math><mrow><mo>{</mo><mtable>" +
+            "<mtr><mtd><mi>x</mi><mo>+</mo><mi>y</mi><mo>=</mo><mn>5</mn></mtd></mtr>" +
+            "<mtr><mtd><mi>x</mi><mo>-</mo><mi>y</mi><mo>=</mo><mn>1</mn></mtd></mtr>" +
+            "</mtable></mrow></math>"
+        // 行前缀：⠎ 首行、⠣ 末行，每行后一个空方。
+        assertEquals(braille(mathml), braille("{x+y=5; x-y=1}"))
+        assertEquals(
+            "⠀⠎⠇⠣⠎⠀⠰⠭⠀⠖⠰⠽⠀⠶⠼⠑⠀⠣⠀⠰⠭⠀⠤⠰⠽⠀⠶⠼⠁⠀",
+            braille("{x+y=5; x-y=1}"),
+        )
+    }
+
+    @Test
+    fun `不等式组与单式子大括号`() {
+        assertEquals(
+            "⠀⠎⠇⠣⠎⠀⠰⠭⠀⠕⠀⠼⠁⠀⠣⠀⠰⠭⠀⠪⠀⠼⠉⠀",
+            braille("{x>1; x<3}"),
+        )
+        // 没有分号还是普通花括号
+        assertEquals("⠪⠰⠁⠀⠖⠰⠃⠕", braille("{a+b}"))
+    }
 }
