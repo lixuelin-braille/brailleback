@@ -474,7 +474,15 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         }
 
         // 书架/最近打开跳转而来：直接加载指定文件
-        intent.getStringExtra(EXTRA_URI)?.let { uriStr ->
+        // 题目文档：按「虚拟书」打开，翻页/目录/进度/书签全用阅读器这一套
+        val mathDoc = intent.getStringExtra(EXTRA_MATH_DOC)
+        if (!mathDoc.isNullOrBlank()) {
+            try {
+                openMathDocument(Uri.parse(mathDoc))
+            } catch (e: Exception) {
+                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+            }
+        } else intent.getStringExtra(EXTRA_URI)?.let { uriStr ->
             try {
                 val uri = Uri.parse(uriStr)
                 mFileUri = uri
@@ -494,6 +502,18 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             }
         }
         updateUiState()
+    }
+
+    /**
+     * 已在阅读页时又被递进一份题目文档（数学页「导入题目文档」）：就地换内容。
+     * 不处理的话会停在旧书上，用户以为导入没生效。
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_MATH_DOC)?.takeIf { it.isNotBlank() }?.let { doc ->
+            openMathDocument(Uri.parse(doc))
+        }
     }
 
     override fun onResume() {
@@ -910,6 +930,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
         /** 书架/最近打开跳转时携带待打开文件 uri（见 BookshelfActivity）。 */
         const val EXTRA_URI = "com.linxi.brailleback.extra.OPEN_URI"
+
+        /**
+         * 题目文档按「虚拟书」打开：uri 指向 .docx/.epub/.txt 等，进来后整篇出盲文，
+         * 屏幕显示原文、点显器只吃盲文（见 [openMathDocument]）。
+         */
+        const val EXTRA_MATH_DOC = "com.linxi.brailleback.extra.MATH_DOC"
 
         internal const val DEFAULT_CELLS = 40
         internal const val LINES_PER_PAGE = 20

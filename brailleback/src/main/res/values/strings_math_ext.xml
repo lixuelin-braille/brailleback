@@ -14,5 +14,6 @@
     <string name="math_bs_document_empty">The document has no text</string>
     <string name="math_bs_document_too_large">Document too large (limit 16 MB), not read</string>
     <string name="math_bs_document_failed">Failed to read document: %1$s</string>
+    <string name="math_book_lines_untranslated">%1$d lines had nothing translatable and stay blank</string>
 </resources>
 
