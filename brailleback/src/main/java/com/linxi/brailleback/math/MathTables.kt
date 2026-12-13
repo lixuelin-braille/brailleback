@@ -379,6 +379,7 @@ internal object MathTables {
         '\u22C3' to MathSymbolEntry(listOf(intArrayOf(56), intArrayOf(60)), "big_op", false, false, null, null),
         '\u22C5' to MathSymbolEntry(listOf(intArrayOf(4)), "op", false, false, null, null),
         '\u22EE' to MathSymbolEntry(listOf(intArrayOf(40)), "op", false, false, null, null),
+        '\u2026' to MathSymbolEntry(listOf(intArrayOf(16), intArrayOf(16), intArrayOf(16)), "op", false, false, null, null),
         '\u22EF' to MathSymbolEntry(listOf(intArrayOf(16), intArrayOf(16), intArrayOf(16)), "op", false, false, null, null),
         '\u22F0' to MathSymbolEntry(listOf(intArrayOf(17), intArrayOf(4)), "op", false, false, null, null),
         '\u22F1' to MathSymbolEntry(listOf(intArrayOf(17), intArrayOf(4)), "op", false, false, null, null),

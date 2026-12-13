@@ -192,18 +192,24 @@ internal object LinearMathParser {
      *
      * 上划线（平均数 `x̄`）：组合用上划线 U+0304 与独立上划线 U+00AF 都收，作为
      * 后置符号把前一个因子包成 `<mover>`（读音「x 上划线」）。
+     *
+     * 2026-12-13 补省略号：`…`(U+2026) 与 `⋯`(U+22EF) 都放行，出 ⠐⠐⠐。
+     * 点位出处是参考实现 Brailix cn_current 实跑结果——`17÷5=3……2` 出
+     * `⠼⠁⠛⠲⠼⠑⠶⠼⠉⠐⠐⠐⠐⠐⠐⠀⠼⠃`、`a1+a2+…+an` 出 `⠐⠐⠐`，
+     * 即一个省略号三个 ⠐。小学除法「商…余」与初中数列都靠它。
      */
     private val LINEAR_OPERATORS: Set<Char> = (
         "+-=<>≤≥±×÷·⋅.,°′%‰" +
             ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∉⊂⊆∅∞→⇌⇒⇔↑↓|≡∝∀∃∏∫□○" +
+            "\u2026\u22EF" +
             "\u0304\u00AF;"
         ).toSet()
 
     /**
-     * 自己就能站住、后面不必再跟操作数的符号：`∞`、空集 `∅`。
-     * `A=∅`、`x→+∞` 都在这一条上。
+     * 自己就能站住、后面不必再跟操作数的符号：`∞`、空集 `∅`，以及省略号 `…`/`⋯`。
+     * `A=∅`、`x→+∞`、`a₁+a₂+…`、`3……2` 都在这一条上。
      */
-    private val STANDALONE_SYMBOLS = setOf("∞", "∅")
+    private val STANDALONE_SYMBOLS = setOf("∞", "∅", "\u2026", "\u22EF")
 
     /**
      * 只能当前缀用的符号：正负号 `±`、因为所以 `∵∴`、任意存在 `∀∃`、
@@ -214,8 +220,9 @@ internal object LinearMathParser {
     /**
      * 可以悬空收尾的后置符号：`45°`、`30′`、`25%`、`CO2↑`、`|x|` 结尾的竖线，
      * 后面不需要再跟操作数。`20′′`（秒）是两个后置符号连着写，也允许。
+     * 省略号 `…`/`⋯` 同理：`a₁+a₂+…` 收尾不报错，`3……2` 两个挨着写也放过。
      */
-    private val POSTFIX_OPS = setOf("°", "′", "%", "‰", "↑", "↓", "|")
+    private val POSTFIX_OPS = setOf("°", "′", "%", "‰", "↑", "↓", "|", "\u2026", "\u22EF")
 
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
