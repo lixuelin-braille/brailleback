@@ -27,12 +27,13 @@ class DisplayCellPolicyTest {
     }
 
     @Test
-    fun wideDeviceIsClampedToStandardMaximum() {
-        // 64/80 方专业机与多行显示器：真实存在，但每行只排 40 方。
-        assertEquals(DisplayCellPolicy.Resolved(40, Reason.CLAMPED), resolve(41))
-        assertEquals(DisplayCellPolicy.Resolved(40, Reason.CLAMPED), resolve(64))
-        assertEquals(DisplayCellPolicy.Resolved(40, Reason.CLAMPED), resolve(80))
-        assertEquals(DisplayCellPolicy.Resolved(40, Reason.CLAMPED), resolve(4096))
+    fun wideSingleLineDeviceReadsAtItsOwnWidth() {
+        // 64/80 方单行机真实存在：按实宽读，不让一半屏幕空着
+        assertEquals(DisplayCellPolicy.Resolved(64, Reason.DEVICE), resolve(64))
+        assertEquals(DisplayCellPolicy.Resolved(80, Reason.DEVICE), resolve(80))
+        // 更宽的多半是多行机把整机方数当每行上报：钳到单行最宽
+        assertEquals(DisplayCellPolicy.Resolved(80, Reason.CLAMPED), resolve(81))
+        assertEquals(DisplayCellPolicy.Resolved(80, Reason.CLAMPED), resolve(4096))
     }
 
     @Test
@@ -63,7 +64,7 @@ class DisplayCellPolicyTest {
         val samples = listOf(-1, 0, 1, 8, 40, 41, 80, 4096, 4097)
         for (cells in samples) {
             val resolved = resolve(cells)
-            assertEquals(true, resolved.cells in 1..PageGeometry.MAX_COLUMNS)
+            assertEquals(true, resolved.cells in 1..DisplayCellPolicy.MAX_READING_CELLS)
         }
     }
 

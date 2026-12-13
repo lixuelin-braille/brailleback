@@ -1043,6 +1043,15 @@ object BrailleFileDecoder {
     private const val MAX_BLANK_ROWS = 2
 
     /**
+     * 回行缩进留给正文的最小宽度。
+     *
+     * 回行缩进是原书版式（标准 40 方版面上正文回行顶格、诗歌回行空 6 方），
+     * 但 16 方点显器上 6 方缩进只剩 10 方放字；再窄（12 方以下）就会一行一方、
+     * 翻页变成逐字读数。所以窄屏时缩进按剩余宽度收缩，保住至少 8 方正文。
+     */
+    private const val MIN_BODY_CELLS = 8
+
+    /**
      * 把正文整理为段落块列表：连续空行最多保留 [MAX_BLANK_ROWS] 行、去掉首尾空行、
      * 标记 BRF 换页符产生的强制分页点。供 [buildRows] 与 [toReadingStream] 共用。
      */
@@ -1105,6 +1114,10 @@ object BrailleFileDecoder {
         else -> firstIndent
     }
 
+    /** 窄屏上回行缩进不能吃掉整行：按 [MIN_BODY_CELLS] 收缩。 */
+    private fun fitIndent(hang: Int, cellsPerLine: Int): Int =
+        min(hang, max(0, cellsPerLine - MIN_BODY_CELLS))
+
     /** 把正文折成物理行，供屏幕分页使用。 */
     private fun buildRows(text: String, cellsPerLine: Int): List<Row> {
         val rows = ArrayList<Row>()
@@ -1120,7 +1133,7 @@ object BrailleFileDecoder {
                 rows.add(Row(block.text, true, true, block.pageBreakBefore))
                 continue
             }
-            val hang = hangingIndent(indent)
+            val hang = fitIndent(hangingIndent(indent), cellsPerLine)
             val firstWidth = max(1, cellsPerLine - indent)
             val hangWidth = max(1, cellsPerLine - hang)
             var i = 0
@@ -1237,7 +1250,10 @@ object BrailleFileDecoder {
             // 首行：段首缩进已包含在内容里，原样输出；
             // 回行：按标准补回行缩进，并把这部分宽度从本行扣除。
             val hang = if (pos == paraStart) 0
-            else hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine)))
+            else fitIndent(
+                hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine))),
+                cellsPerLine,
+            )
             val width = max(1, cellsPerLine - hang)
             val limit = min(pos + width, newLine)
             // 行尾不劈字：回退到最近的词边界；整行都是同一个长词才硬切。
@@ -1299,7 +1315,10 @@ object BrailleFileDecoder {
             if (newLine < 0 || newLine > limitEnd) newLine = limitEnd
             val paraStart = if (pos == 0) 0 else stream.lastIndexOfChar('\n', pos - 1) + 1
             val hang = if (pos == paraStart) 0
-            else hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine)))
+            else fitIndent(
+                hangingIndent(leadingBlanks(stream.sliceOf(paraStart, newLine))),
+                cellsPerLine,
+            )
             val width = max(1, cellsPerLine - hang)
             val limit = min(pos + width, newLine)
             val end = wrapEnd(stream, pos, limit)
@@ -1319,6 +1338,17 @@ object BrailleFileDecoder {
     private fun isBoundary(c: Char): Boolean = c == BLANK || c == '\n'
 
     /**
+     * 前缀指示符：数字号 ⠼、大写号 ⠠、字母号 ⠰、符号号 ⠸、强调号 ⠨。
+     *
+     * 这些方单独出现没有意义，必须紧跟它所修饰的那一方才算一个记号。
+     * 一屏的最后一格如果是它们，下一屏开头就少了一个号——同一串点位立刻读成
+     * 别的东西（数字号 + 5 是「5」，丢了号就成字母 e），所以宁可这一屏少一方。
+     */
+    private val PREFIX_SIGNS = setOf('\u2820', '\u2828', '\u2830', '\u2838', '\u283C')
+
+    private fun isPrefixSign(c: Char): Boolean = c in PREFIX_SIGNS
+
+    /**
      * 下一屏的起始偏移——**不把字切成两半，也不丢弃排版缩进**。
      *
      * 点显器是单行的，一屏就是连续若干方。若严格按 [unit] 步进，实测约
@@ -1335,6 +1365,9 @@ object BrailleFileDecoder {
      *   行首缩进（标题空一/两/四方、正文抬头空两方、诗歌空四方）正是靠空方
      *   表达的，跳过会让缩进层次和标题层级丢失；字间空格同理。\n
      *   代价是缩进较深时下一屏开头有几个空方，但这正是原书排版。
+     * - 第 [unit] 方落在前缀指示符（数字号/大写号/字母号/符号号/强调号）上 →
+     *   退一格，把这个号推给下一屏。号与它修饰的那一方被拆到两屏，下一屏就少一个号，
+     *   同一串点位会读成别的东西（数字号 + 5 是「5」，丢了号就是字母 e）。
      * - 连续盲文串本身长于 [unit]（乐谱长音型等）→ 切不断，只能照常前进
      */
     fun nextOffset(stream: CharSequence, offset: Int, unit: Int): Int {
@@ -1349,6 +1382,9 @@ object BrailleFileDecoder {
             // 只跳过段落换行，保留空方（缩进/字间空格是内容）
             while (end < stream.length && stream[end] == '\n') end++
         }
+        // 屏末不留前缀指示符（数字号/大写号/字母号/符号号/强调号）：
+        // 把它们推给下一屏，跟所修饰的字符一起读。连着的两个号（⠠⠠）一起推。
+        while (end > offset + 1 && isPrefixSign(stream[end - 1])) end--
         return end
     }
 

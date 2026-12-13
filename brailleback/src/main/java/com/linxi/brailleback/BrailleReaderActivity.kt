@@ -573,8 +573,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 DisplayCellPolicy.Reason.IMPLAUSIBLE ->
                     Log.w(LOG_TAG, "点显器方数上报异常($cells)，回退默认 $DEFAULT_CELLS")
                 DisplayCellPolicy.Reason.CLAMPED ->
-                    Log.i(LOG_TAG, "点显器方数 $cells 超过每行规范上限" +
-                        " ${PageGeometry.MAX_COLUMNS}，按 ${resolved.cells} 方排版")
+                    Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
+                        " ${DisplayCellPolicy.MAX_READING_CELLS}，按 ${resolved.cells} 方排版")
                 DisplayCellPolicy.Reason.DEVICE -> Unit
             }
             // 只有驱动真正上报的有效方数才留给导出排版（兜底出来的默认值不算设备方数）。
@@ -934,8 +934,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
          * 常见单行点显器为 12–80 方，多行显示器最多数百方；
          * 超过此值基本可判定为上报异常（照单全收会让「一屏」变成整本书）。
          *
-         * 注意这不是排版上限：每行最多 [PageGeometry.MAX_COLUMNS] 方，
-         * 真实但超宽的设备由 [DisplayCellPolicy] 钳制，两者不要混。
+         * 注意这不是排版上限：阅读按设备实宽（最宽
+         * [DisplayCellPolicy.MAX_READING_CELLS] 方），超宽的由 [DisplayCellPolicy] 钳制，
+         * 导出的 40 方上限（[PageGeometry.MAX_COLUMNS]）是另一回事。
          */
         internal const val MAX_DISPLAY_CELLS = DisplayCellPolicy.MAX_REPORTED_CELLS
         /**
