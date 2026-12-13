@@ -64,9 +64,19 @@ internal object MathSymbolAliases {
         if (run.isEmpty()) return
         val body = run.toString()
         run.setLength(0)
-        val needsParens = body.length > 1 && (body.contains('+') || body.contains('-'))
+        // 电荷 / 负指数：`SO4²⁻` 展开成 `2-`，要读作「上标 负2」。把尾随的正负号挪到
+        // 数前（`-2`、`+2`），否则 `^(2-)` 会被解析器当成「2 减 空」。
+        val signed = body.dropLast(1)
+        val fixed = when {
+            // 单独的 `⁺`/`⁻`（`Na⁺`、`Cl⁻`）：意思是正一价、负一价，补个 1。
+            body == "+" || body == "-" -> body + "1"
+            body.length > 1 && body.last() in "+-" && signed.all { it.isDigit() } ->
+                body.last() + signed
+            else -> body
+        }
+        val needsParens = fixed.length > 1 && (fixed.contains('+') || fixed.contains('-'))
         out.append('^')
-        if (needsParens) out.append('(').append(body).append(')') else out.append(body)
+        if (needsParens) out.append('(').append(fixed).append(')') else out.append(fixed)
     }
 
     /** 数理化里表内没有、但能同义展开的字符，统一在这里换成有表项的写法。 */

@@ -212,4 +212,38 @@ class MathGradeCoverageTest {
         val error = assertThrows(IllegalArgumentException::class.java) { braille("F浮") }
         assertTrue(error.message!!.contains("需要中文翻译服务"))
     }
+
+    // ------------------------------------------------------------------ 立方根 / 上划线 / 电荷（221 之后补）
+
+    @Test
+    fun `立方根与 MathML 入口同一结果`() {
+        // 八年级「立方根」：⠩ 根号开、次数 3、⠱、被开方数、⠹ 收。
+        assertEquals("⠩⠼⠉⠱⠼⠓⠹", braille("∛8"))
+        assertEquals(
+            braille("<math><mroot><mn>8</mn><mn>3</mn></mroot></math>"),
+            braille("∛8"),
+        )
+        // 括号里是复合表达式，括号照旧保留（与 √ 同一条路）。
+        assertEquals("⠩⠼⠉⠱⠣⠰⠁⠀⠖⠰⠃⠜⠹", braille("∛(a+b)"))
+    }
+
+    @Test
+    fun `平均数上划线`() {
+        // 参考实现：x̄ → ⠰⠭⠘⠒（上划线 ⠘ + 单横 ⠒）。
+        assertEquals("⠰⠭⠘⠒", braille("x\u0304"))
+        assertEquals("⠰⠽⠘⠒", braille("y\u0304"))
+        assertEquals(
+            braille("<math><mover><mi>x</mi><mo>\u00AF</mo></mover></math>"),
+            braille("x\u0304"),
+        )
+    }
+
+    @Test
+    fun `离子电荷上标带正负号`() {
+        // 化学：SO4²⁻ 走化学通道，下标 4、上标 负2；Na⁺ 读作上标 正1。
+        assertEquals("⠠⠎⠕⠼⠙⠌⠣⠤⠼⠃⠜⠱", braille("SO4²⁻"))
+        assertEquals("⠠⠝⠰⠁⠌⠣⠖⠼⠁⠜⠱", braille("Na⁺"))
+        // 负指数形态不变（上一轮的对齐口径）。
+        assertEquals("⠼⠁⠚⠌⠣⠤⠼⠉⠜⠱", braille("10⁻³"))
+    }
 }

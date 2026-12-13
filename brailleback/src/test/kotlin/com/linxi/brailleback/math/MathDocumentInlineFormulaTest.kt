@@ -91,4 +91,14 @@ class MathDocumentInlineFormulaTest {
         assertEquals("速度v很大", MathDocumentBraille.encode("速度v很大", identity))
         assertEquals("用PH试纸测酸碱度", MathDocumentBraille.encode("用PH试纸测酸碱度", identity))
     }
+
+    @Test
+    fun `立方根与平均数上划线也进公式通道`() {
+        val cube = MathDocumentBraille.encode("∛8=2", identity)
+        assertTrue(cube.contains(MathBraille.encode("∛8=2").unicode))
+
+        val bar = MathDocumentBraille.encode("平均数x\u0304=5", identity)
+        assertTrue(bar.contains(MathBraille.encode("x\u0304=5").unicode))
+        assertTrue(bar.startsWith("平均数"))
+    }
 }

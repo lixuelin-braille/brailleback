@@ -31,10 +31,14 @@ object MathDocumentBraille {
     private const val MAX_INLINE_LEN = 60
 
     /** 明确的数学标记，命中其一才考虑走公式通道。宁可少转，不可乱转。 */
-    private const val STRONG_MARKS = "=<>^_−×÷·±°℃%√≤≥≠≈∞→←⇌↑↓∠⊥∥△≌∽∪∩∈∑∫"
+    private const val STRONG_MARKS = "=<>^_−×÷·±°℃%√∛≤≥≠≈∞→←⇌↑↓∠⊥∥△≌∽∪∩∈∑∫"
 
     /** 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。 */
-    private const val FORMULA_SIGNS = "+-*/().,:|[]{}'′″"
+    /**
+     * 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。
+     * 末尾的 U+0304 是平均数上划线（`x̄`），跟着字母走也算公式内部。
+     */
+    private const val FORMULA_SIGNS = "+-*/().,:|[]{}'′″\u0304"
 
     /** 希腊字母（小写 ω 之前的连号区间，含大写）。 */
     private const val GREEK_START = '\u0391'

@@ -79,6 +79,7 @@ internal object LinearMathParser {
         data class LBrace(val text: String) : Tok()
         data class RBrace(val text: String) : Tok()
         object Sqrt : Tok()
+        object Cbrt : Tok()
         object Caret : Tok()
         object Underscore : Tok()
         object Slash : Tok()
@@ -158,6 +159,7 @@ internal object LinearMathParser {
     /** 单字符记号；不在子集里的字符直接报可读原因。 */
     private fun singleCharToken(ch: Char): Tok = when (ch) {
         '√' -> Tok.Sqrt
+        '∛' -> Tok.Cbrt
         '^' -> Tok.Caret
         '_' -> Tok.Underscore
         '/' -> Tok.Slash
@@ -180,12 +182,15 @@ internal object LinearMathParser {
      * `∵∴`、全等相似 `≅∽≌`、约等不等 `≈≠`、集合 `∪∩∈`、无穷 `∞`、箭头 `→⇌`、
      * 气体/沉淀 `↑↓`、教材乘点 `⋅`（别名把 `·` 换成它）、绝对值竖线 `|`。
      * 表里没有的（⌒ 弧）仍然不列，照旧报无表项。
+     *
+     * 上划线（平均数 `x̄`）：组合用上划线 U+0304 与独立上划线 U+00AF 都收，作为
+     * 后置符号把前一个因子包成 `<mover>`（读音「x 上划线」）。
      */
     private val LINEAR_OPERATORS: Set<Char> = (
         "+-=<>≤≥±×÷·⋅.,°′%" +
-            ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓|"
+            ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓|" +
+            "\u0304\u00AF"
         ).toSet()
-
     /**
      * 可以悬空收尾的后置符号：`45°`、`30′`、`25%`、`CO2↑`、`|x|` 结尾的竖线，
      * 后面不需要再跟操作数。`20′′`（秒）是两个后置符号连着写，也允许。
@@ -245,6 +250,18 @@ internal object LinearMathParser {
          */
         private fun appendOperator(children: MutableList<Element>, t: Tok.Op): Boolean {
             next()
+            if (t.text == "\u0304" || t.text == "\u00AF") {
+                val base = children.removeLastOrNull()
+                    ?: throw IllegalArgumentException("上划线前面缺少底数（平均数写成 x̄）")
+                val mark = doc.createElement("mo")
+                // 统一用 U+00AF 的 bar 表项，编码器按「上划线 + 单横」出方。
+                mark.textContent = "\u00AF"
+                val over = doc.createElement("mover")
+                over.appendChild(base)
+                over.appendChild(mark)
+                children.add(over)
+                return true
+            }
             val mo = doc.createElement("mo")
             mo.textContent = t.text
             children.add(mo)
@@ -294,7 +311,7 @@ internal object LinearMathParser {
         /** 这个记号能不能起一个因子（隐式乘号的判定依据）。 */
         private fun startsFactor(t: Tok?): Boolean = when (t) {
             is Tok.Number, is Tok.Ident, is Tok.Cjk, is Tok.LParen, is Tok.LBracket,
-            is Tok.LBrace, Tok.Sqrt -> true
+            is Tok.LBrace, Tok.Sqrt, Tok.Cbrt -> true
             else -> false
         }
 
@@ -360,6 +377,14 @@ internal object LinearMathParser {
                 root.appendChild(parseFactor())
                 root
             }
+            // 立方根：`∛8` 与手写 `<mroot>8 3</mroot>` 同一条路（八年级「立方根」必用）。
+            is Tok.Cbrt -> {
+                next()
+                val root = doc.createElement("mroot")
+                root.appendChild(parseFactor())
+                root.appendChild(leaf("mn", "3"))
+                root
+            }
             is Tok.Number -> {
                 next()
                 leaf("mn", t.text)
@@ -420,6 +445,7 @@ internal object LinearMathParser {
             is Tok.Cjk -> "汉字“${t.text}”"
             is Tok.Number -> "数字“${t.text}”"
             Tok.Sqrt -> "根号"
+            Tok.Cbrt -> "立方根号"
             Tok.Caret -> "上标符号“^”"
             Tok.Underscore -> "下标符号“_”"
             Tok.Slash -> "除号“/”"
