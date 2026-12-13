@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import com.linxi.brailleback.ocr.EmbeddedImageOcr
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.OcrReaderText
@@ -303,6 +304,13 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     BrailleFileDecoder.ContentKind.TEXT -> {
                         mSourceText = text
                         mSourceKind = ReaderSourceKind.TEXT
+                        // 普通文档：正文首行当书名（规则见 bookshelf/DocTitles）。
+                        // 先把书记进书架，标题才落得住（recordTitle 只更新已存在的条目）；
+                        // setBrailleStream 里还会再记一次，两次写的是同一条记录。
+                        BookshelfController.recordRecent(
+                            this, uri.toString(), name ?: readerBookTitle(name))
+                        BookshelfController.recordFirstLineTitle(
+                            this, uri.toString(), text, OpenWithFormats.extOfName(name))
                         startTranslation(text, name, uri, resetPosition, targetOffset)
                     }
                     BrailleFileDecoder.ContentKind.ASCII -> {

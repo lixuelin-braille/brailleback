@@ -15,6 +15,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.bookshelf.TitleSource
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.music.MusicBook
 import com.linxi.brailleback.music.MusicBookSource
@@ -136,7 +137,10 @@ internal fun BrailleReaderActivity.showMusicBook(book: MusicBook, uri: Uri, titl
 private fun BrailleReaderActivity.rememberMusicBook(uri: Uri, source: String) {
     val uriText = uri.toString()
     BookshelfController.recordKind(this, uriText, BookKind.MUSIC)
-    workTitleOf(source)?.let { BookshelfController.recordTitle(this, uriText, it) }
+    workTitleOf(source)?.let {
+        // 谱面标题比文件名可靠：来源记为 METADATA，压过正文首行、但压不过用户改名。
+        BookshelfController.recordTitle(this, uriText, it, TitleSource.METADATA)
+    }
 }
 
 /** MusicXML 的 `<work-title>`；没有就返回 null（简谱一般没有这一段）。 */

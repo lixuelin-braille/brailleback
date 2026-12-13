@@ -17,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.compose.BookshelfScreen
+import com.linxi.brailleback.compose.ShelfFilterUi
 
 class BookshelfActivity : ComponentActivity() {
 
@@ -35,6 +36,11 @@ class BookshelfActivity : ComponentActivity() {
                 actions = controller.actions(),
                 selecting = controller.selecting,
                 selected = controller.selected,
+                filter = ShelfFilterUi(
+                    label = controller.filterLabel,
+                    emptyText = controller.emptyText,
+                    generation = controller.filterGeneration,
+                ),
             )
         }
     }

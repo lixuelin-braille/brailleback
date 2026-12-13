@@ -26,6 +26,34 @@ internal enum class BookKind { MUSIC, MATH, BRAILLE, DOCUMENT }
 internal enum class BookSource { FILE, CONTENT, OTHER }
 
 /**
+ * 书名（`ShelfBook.title`）是从哪来的，以及「谁可以盖掉谁」。
+ *
+ * 优先级从低到高：正文首行 < 元数据（MusicXML `<work-title>`）< 用户改名。
+ * 新来源只有比原来更高才写得进去，所以用户改过的名字永不被后两者覆盖。
+ */
+internal enum class TitleSource(val weight: Int) {
+    /** 还没记过：书名仍取文件名。 */
+    NONE(0),
+
+    /** 正文首行（普通文档）。 */
+    FIRST_LINE(1),
+
+    /** 文件元数据里的标题（MusicXML 的 `<work-title>`）。 */
+    METADATA(2),
+
+    /** 用户在书架里改的名字。 */
+    USER(3),
+}
+
+/**
+ * 新来源 [next] 能不能盖掉已有来源 [current]。
+ *
+ * 同级别不覆盖：先记下的首行就留着，避免同一本书每次打开都换一次名字。
+ */
+internal fun titleSourceWins(next: TitleSource, current: TitleSource): Boolean =
+    next.weight > current.weight
+
+/**
  * 书架里的一本书（渲染用快照，不持有 Context）。
  *
  * @property uri 原始 URI 字符串，是书架去重与进度键的唯一标识

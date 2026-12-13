@@ -123,13 +123,14 @@ class BookshelfControllerTest {
     // ------------------------------------------------ 八段（2026-12 起）新增字段
 
     @Test
-    fun encodeRoundTripsSizeKindAndTitle() {
-        // 大小 / 类型 / 标题三样以前没存：重开一次书架不能丢。
+    fun encodeRoundTripsSizeKindTitleAndTitleSource() {
+        // 大小 / 类型 / 标题来源：重开一次书架不能丢，用户改名的优先级也要一起存下来。
         val book = ShelfBook(
             "content://d.musicxml", "01.musicxml", "musicxml", 1700000000003L, 5L,
             sizeBytes = 20480L,
             kind = com.linxi.brailleback.bookshelf.BookKind.MUSIC,
             title = "月光",
+            titleSource = com.linxi.brailleback.bookshelf.TitleSource.USER,
         )
         val decoded = BookshelfController.decode(BookshelfController.encode(listOf(book)))
         assertEquals(book, decoded.single())
@@ -137,20 +138,32 @@ class BookshelfControllerTest {
 
     @Test
     fun legacySegmentsGetUnknownSizeAndNoKind() {
-        // 老五段记录没有后三样：大小按 -1（「不知道」，别念成 0 字节），类型/标题留空。
+        // 老五段记录没有后四样：大小按 -1（「不知道」，别念成 0 字节），类型/标题来源留空。
         val five = BookshelfController.decode(
             setOf(seg("content://a.txt", "甲书", "txt", "1700000000000", "7"))).single()
         assertEquals(-1L, five.sizeBytes)
         assertNull(five.kind)
         assertEquals("", five.title)
+        assertEquals(com.linxi.brailleback.bookshelf.TitleSource.NONE, five.titleSource)
     }
 
     @Test
-    fun unknownKindNameIsNotRemembered() {
-        // 以后删掉枚举值、或手工写坏的类型名，都当「没记」处理，不让整行丢掉。
-        val raw = seg("content://e.docx", "数学", "docx", "1000", "1", "-1", "GONE", "")
+    fun eightSegmentFormatHasNoTitleSource() {
+        // 上一版八段记录：标题还在、来源未知，按 NONE 处理（下次写得进来）。
+        val eight = BookshelfController.decode(
+            setOf(seg("content://f.txt", "书名", "txt", "1000", "1", "-1", "", "旧标题"))
+        ).single()
+        assertEquals("旧标题", eight.title)
+        assertEquals(com.linxi.brailleback.bookshelf.TitleSource.NONE, eight.titleSource)
+    }
+
+    @Test
+    fun unknownKindOrTitleSourceNameIsNotRemembered() {
+        // 以后删掉枚举值、或手工写坏的类型名/来源名，都当「没记」处理，不让整行丢掉。
+        val raw = seg("content://e.docx", "数学", "docx", "1000", "1", "-1", "GONE", "", "GONE")
         val book = BookshelfController.decode(setOf(raw)).single()
         assertNull(book.kind)
+        assertEquals(com.linxi.brailleback.bookshelf.TitleSource.NONE, book.titleSource)
     }
 
     // ------------------------------------------------ 百分比口径

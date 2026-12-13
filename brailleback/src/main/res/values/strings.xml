@@ -268,6 +268,12 @@
     <string name="bookshelf_meta_separator">" · "</string>
     <string name="bookshelf_name_untitled">untitled %1$s</string>
     <string name="bookshelf_name_untitled_no_ext">untitled file</string>
+    <string name="bookshelf_filter">Filter: %1$s</string>
+    <string name="bookshelf_filter_all">all</string>
+    <string name="bookshelf_filter_title">Filter by type</string>
+    <string name="bookshelf_filter_option">%1$s, %2$d books</string>
+    <string name="bookshelf_filter_empty">no %1$s yet</string>
+    <string name="bookshelf_filter_kind_math">math</string>
     <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s, last opened %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
     <string name="braille_reader_font_size">Font</string>

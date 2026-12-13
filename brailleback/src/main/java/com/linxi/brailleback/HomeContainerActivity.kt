@@ -40,6 +40,7 @@ import com.linxi.brailleback.compose.DeviceConnectionComposeActivity
 import com.linxi.brailleback.compose.DeveloperOptionsComposeActivity
 import com.linxi.brailleback.compose.HomeAction
 import com.linxi.brailleback.compose.HomeContainerScreen
+import com.linxi.brailleback.compose.ShelfFilterUi
 import com.linxi.brailleback.compose.HomeEntry
 import com.linxi.brailleback.compose.HomeRowUi
 import com.linxi.brailleback.compose.HomeSection
@@ -200,6 +201,11 @@ class HomeContainerActivity : AppCompatActivity(),
                 readingActions = bookshelfController.actions(),
                 readingSelecting = bookshelfController.selecting,
                 readingSelected = bookshelfController.selected,
+                readingFilter = ShelfFilterUi(
+                    label = bookshelfController.filterLabel,
+                    emptyText = bookshelfController.emptyText,
+                    generation = bookshelfController.filterGeneration,
+                ),
                 settingsTitle = getString(R.string.brailleback_setup_title),
                 settingsSections = homeSections(),
                 settingsOpenHint = getString(R.string.compose_settings_open_hint),

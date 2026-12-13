@@ -44,6 +44,8 @@ internal fun HomeContainerScreen(
     /** 书架是否处在批量导出的选中模式，以及已勾选的 uri。 */
     readingSelecting: Boolean = false,
     readingSelected: Set<String> = emptySet(),
+    /** 书架筛选入口的状态（按钮文案 / 空态文案 / 代数）。 */
+    readingFilter: ShelfFilterUi = ShelfFilterUi(),
     settingsTitle: String,
     settingsSections: List<HomeSectionUi>,
     settingsOpenHint: String,
@@ -101,6 +103,7 @@ internal fun HomeContainerScreen(
                     actions = readingActions,
                     selecting = readingSelecting,
                     selected = readingSelected,
+                    filter = readingFilter,
                 )
 
                 HomeTab.SETTINGS -> SettingsHomeScreen(

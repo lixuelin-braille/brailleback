@@ -240,6 +240,12 @@
     <string name="bookshelf_meta_separator">"·"</string>
     <string name="bookshelf_name_untitled">"未命名 %1$s"</string>
     <string name="bookshelf_name_untitled_no_ext">"未命名文件"</string>
+    <string name="bookshelf_filter">"筛选：%1$s"</string>
+    <string name="bookshelf_filter_all">"全部"</string>
+    <string name="bookshelf_filter_title">"按类型筛选"</string>
+    <string name="bookshelf_filter_option">"%1$s %2$d 本"</string>
+    <string name="bookshelf_filter_empty">"没有%1$s"</string>
+    <string name="bookshelf_filter_kind_math">"数理化"</string>
     <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
     <string name="braille_reader_font_size">"字号"</string>

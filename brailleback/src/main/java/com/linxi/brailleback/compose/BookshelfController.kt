@@ -46,7 +46,10 @@ import com.linxi.brailleback.bookshelf.BookKind
 import com.linxi.brailleback.bookshelf.BookKinds
 import com.linxi.brailleback.bookshelf.BookNames
 import com.linxi.brailleback.bookshelf.BookProgress
+import com.linxi.brailleback.bookshelf.DocTitles
 import com.linxi.brailleback.bookshelf.ProgressView
+import com.linxi.brailleback.bookshelf.TitleSource
+import com.linxi.brailleback.bookshelf.titleSourceWins
 import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.readProgressOffsets
 import com.linxi.brailleback.reader.OpenWithFormats
@@ -61,6 +64,9 @@ import com.linxi.brailleback.reader.OpenWithFormats
  * [sizeBytes] 在导入那一次从 provider 查（-1 = 没查到，别念成 0 字节）；
  * [kind] 记「这本书是用音乐/数学通道打开过的」，扩展名猜不出来的类型只能这样记；
  * [title] 是正文标题行或用户在书架里改的名字，显示名归一时用它兜住文件名。
+ *
+ * [titleSource] 记 [title] 的来路（首行 / 元数据 / 用户改名），决定谁能盖掉谁：
+ * 用户改过的名字优先级最高，之后重开这本书、重新读首行都改不动它。
  */
 internal data class ShelfBook(
     val uri: String,
@@ -71,8 +77,18 @@ internal data class ShelfBook(
     val sizeBytes: Long = -1L,
     val kind: BookKind? = null,
     val title: String = "",
+    val titleSource: TitleSource = TitleSource.NONE,
 )
 
+/**
+ * 书架的状态与动作控制器。
+ *
+ * 函数数超过 detekt 的 30：这里的每个函数都是「一个问题怎么答」——导入、筛选、批量、
+ * 删除确认、进度换算、卡片文案各管一摊，拆成几个类只会把状态散开。与之对照，
+ * 纯逻辑早就搬去了 `bookshelf` 包（BookInfo / BookKinds / BookNames / BookProgress /
+ * DocTitles），这里剩下的是「有 Context 才能做的事」。
+ */
+@Suppress("TooManyFunctions")
 internal class BookshelfController(private val activity: ComponentActivity) {
 
     /** 列表与对话框状态：内容来自偏好文件，onResume / 切换回来时整体刷新。 */
@@ -91,6 +107,25 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         private set
 
     private var mBooks: List<ShelfBook> = emptyList()
+
+    /** 当前类型筛选；null = 全部。列表只显示这一类，计数始终按全量算。 */
+    internal var kindFilter by mutableStateOf<BookKind?>(null)
+        private set
+
+    /** 筛选按钮自己的文案（「筛选：全部」「筛选：乐谱」），读屏念入口就知道当前筛的是什么。 */
+    internal var filterLabel by mutableStateOf("")
+
+    /** 空列表时那一行的文案：没筛选用默认「书架是空的」，筛了某一类读「没有乐谱」。 */
+    internal var emptyText by mutableStateOf("")
+
+    /**
+     * 筛选代数：每切换一次 +1。
+     *
+     * 屏幕靠它做两件事：回到列表顶部、把焦点放到第一本上并让读屏念出来。
+     * 不用「筛选值变了」当触发：从「乐谱」切回「乐谱」也要重新定位。
+     */
+    internal var filterGeneration by mutableStateOf(0)
+        private set
 
     /**
      * 导入书籍：系统文档选择器，支持一次多选；取消时回调为空表。
@@ -214,13 +249,67 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     fun refreshList() {
         mBooks = loadBooks()
         // 名字/类型/进度/时间在构造 entry 时一次算好：Compose 层不碰偏好，分层不变。
-        entries = mBooks.map { cardOf(it) }
+        entries = mBooks.map { cardOf(it) }.filter { kindFilter == null || it.info?.kind == kindFilter }
+        filterLabel = activity.getString(
+            R.string.bookshelf_filter, kindFilter?.let { filterKindLabel(it) } ?: allLabel())
+        // 空筛选不能静默：告诉用户「这一类现在一本都没有」，而不是让人以为书架坏了。
+        emptyText = if (kindFilter != null && entries.isEmpty()) {
+            activity.getString(R.string.bookshelf_filter_empty, filterKindLabel(kindFilter!!))
+        } else {
+            activity.getString(R.string.bookshelf_empty)
+        }
         // 被删掉/重导入而消失的 uri 要从勾选里剔掉：否则「已选 3 本」里有一本
         // 已经不在列表上，导出去就少一本，而用户听到的仍是 3。
         if (selected.isNotEmpty()) {
             val alive = entries.map { it.uri }.toSet()
             selected = selected.filter { it in alive }.toSet()
         }
+    }
+
+    /**
+     * 切换类型筛选（null = 全部）。
+     *
+     * 只在列表里过滤，不动存储：筛掉的书写书架上仍然在。切换后屏幕会把焦点放到第一本，
+     * 筛选为空时先念一句「没有乐谱」。
+     */
+    fun applyFilter(kind: BookKind?) {
+        kindFilter = kind
+        dialog = null
+        refreshList()
+        filterGeneration++
+        // 空筛选不能静默：告诉用户「这一类现在一本都没有」，而不是让人以为书架坏了。
+        // 有书时也要念第一本：切换后焦点会落到列表第一行，但读屏在不支持焦点跟随的
+        // 环境里（或读屏被关掉时）只会安静地停在那里，主动播报一次最稳。
+        val first = entries.firstOrNull()
+        if (first != null) {
+            activity.window?.decorView?.announceForAccessibility(first.description)
+            Log.d(TAG, "filter applied: kind=${kind?.name ?: "ALL"} entries=${entries.size} first=${first.name}")
+        } else {
+            Toast.makeText(activity, emptyText, Toast.LENGTH_SHORT).show()
+            activity.window?.decorView?.announceForAccessibility(emptyText)
+            Log.d(TAG, "filter empty: ${kind?.name ?: "ALL"} -> $emptyText")
+        }
+    }
+
+    /** 「全部」这一项的名字。 */
+    internal fun allLabel(): String = activity.getString(R.string.bookshelf_filter_all)
+
+    /** 五项筛选选项（全部 + 四类），每项后缀本数：全部 12 本、乐谱 3 本。 */
+    internal fun filterOptions(): List<FilterOption> {
+        val counts = mBooks.map { BookKinds.of(it.ext, it.kind) }.groupingBy { it }.eachCount()
+        val option = { label: String, count: Int ->
+            activity.getString(R.string.bookshelf_filter_option, label, count)
+        }
+        return listOf(FilterOption(null, option(allLabel(), mBooks.size))) +
+            listOf(BookKind.MUSIC, BookKind.MATH, BookKind.BRAILLE, BookKind.DOCUMENT).map {
+                FilterOption(it, option(filterKindLabel(it), counts[it] ?: 0))
+            }
+    }
+
+    /** 筛选里的类型名：与卡片一致，唯独「数理化文档」在筛选里说成「数理化」（用户口径）。 */
+    private fun filterKindLabel(kind: BookKind): String = when (kind) {
+        BookKind.MATH -> activity.getString(R.string.bookshelf_filter_kind_math)
+        else -> kindLabel(kind)
     }
 
     // ------------------------------------------------------------------
@@ -368,6 +457,18 @@ internal class BookshelfController(private val activity: ComponentActivity) {
                 return
             }
             activity.startActivity(BatchExportActivity.intentOf(activity, picks, format))
+        }
+
+        /** 单入口：弹出「全部 / 乐谱 / 数理化 / 盲文电子书 / 普通文档」，每项带本数。 */
+        override fun onFilterOpen() {
+            dialog = BookshelfDialog.Filter(
+                title = activity.getString(R.string.bookshelf_filter_title),
+                options = filterOptions(),
+            )
+        }
+
+        override fun onFilterPick(kind: BookKind?) {
+            applyFilter(kind)
         }
     }
 
@@ -552,10 +653,10 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     private fun renameBook(uri: String, newName: String) {
-        // 用户改的名字写进 title：显示名归一是「标题优先」，写 title 才能盖住正文标题；
-        // 也不能只写 name —— 之后重开这本书记进来的 <work-title> 会把名字顶回去。
+        // 用户改的名字写进 title 并标记为 USER：显示名归一是「标题优先」，写 title 才能盖住
+        // 正文标题；USER 优先级最高，之后重开这本书记进来的首行/元数据都改不动它。
         val books = loadBooks().map {
-            if (it.uri == uri) it.copy(title = newName) else it
+            if (it.uri == uri) it.copy(title = newName, titleSource = TitleSource.USER) else it
         }
         saveBooks(books)
         refreshList()
@@ -603,15 +704,16 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             return lastSegment.substringAfterLast('.', "").lowercase()
         }
 
-        /** 八段编码：uri, name, ext, openedAt, seq, sizeBytes, kind, title（老五段/四段/两段照旧能读）。 */
+        /** 九段编码：uri, name, ext, openedAt, seq, sizeBytes, kind, title, titleSource（老八段/五段/四段/两段照旧能读）。 */
         internal fun encode(books: List<ShelfBook>): Set<String> =
             books.map {
                 "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}$SEP${it.seq}" +
-                    "$SEP${it.sizeBytes}$SEP${it.kind?.name.orEmpty()}$SEP${it.title}"
+                    "$SEP${it.sizeBytes}$SEP${it.kind?.name.orEmpty()}$SEP${it.title}" +
+                    "$SEP${if (it.titleSource == TitleSource.NONE) "" else it.titleSource.name}"
             }.toSet()
 
         /**
-         * 解码：八段（2026-12）/ 五段 / 四段（2026-11 前）/ 两段（最早）都能读，老用户不丢书。
+         * 解码：九段（2026-12）/ 八段 / 五段 / 四段（2026-11 前）/ 两段（最早）都能读，老用户不丢书。
          * 解出来立刻按 [RECENT_FIRST] 排序并去重 —— StringSet 不保证迭代顺序，
          * 「最近打开置顶」必须在解码这一步显式成立。
          */
@@ -620,6 +722,11 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             return set.mapNotNull { s ->
                 val p = s.split(SEP)
                 when {
+                    p.size >= 9 -> ShelfBook(
+                        p[0], p[1], p[2],
+                        p[3].toLongOrNull() ?: 0L, p[4].toLongOrNull() ?: 0L,
+                        p[5].toLongOrNull() ?: -1L,
+                        bookKindOf(p[6]), p[7], titleSourceOf(p[8]))
                     p.size >= 8 -> ShelfBook(
                         p[0], p[1], p[2],
                         p[3].toLongOrNull() ?: 0L, p[4].toLongOrNull() ?: 0L,
@@ -639,6 +746,10 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         /** 存的类型名读回枚举；空串/旧数据/以后删掉的枚举值都当「没记」处理，不崩。 */
         private fun bookKindOf(text: String): BookKind? =
             BookKind.entries.firstOrNull { it.name == text }
+
+        /** 标题来源读回枚举；认不出来的按 [TitleSource.NONE]（等价「没记」）。 */
+        private fun titleSourceOf(text: String): TitleSource =
+            TitleSource.entries.firstOrNull { it.name == text } ?: TitleSource.NONE
 
         /**
          * 记录一本打开过的书进书架（阅读器解码/翻译成功后调用）。
@@ -661,6 +772,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
                 sizeBytes = existing?.sizeBytes ?: -1L,
                 kind = existing?.kind,
                 title = existing?.title.orEmpty(),
+                titleSource = existing?.titleSource ?: TitleSource.NONE,
             ))
             while (list.size > BOOK_LIMIT) list.removeAt(list.size - 1)
             prefs.edit().putStringSet(KEY_BOOKS, encode(list)).apply()
@@ -677,17 +789,33 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         }
 
         /**
-         * 记下正文标题（MusicXML 的 `<work-title>` 这类）：显示名归一时标题优先，
-         * 文件名常是「01.musicxml」这种导出来的一串数字。
+         * 记下书名标题，并记来路（首行 / 元数据 / 用户改名）。
          *
-         * 只在标题还空着时写：用户后来在书架里改的名字会顶掉它，再打开不能又被顶回去。
+         * 只有比原来优先级更高才写得进去：首行 < 元数据 < 用户改名。
+         * 因此用户改过的名字永不被 `<work-title>` 或正文首行顶回去。
          */
-        fun recordTitle(context: Activity, uri: String, title: String) {
-            if (title.isBlank()) return
+        fun recordTitle(context: Activity, uri: String, title: String, source: TitleSource) {
+            if (title.isBlank() || source == TitleSource.NONE) return
             updateBook(context, uri) {
-                if (it.title.isBlank()) it.copy(title = title.trim()) else it
+                val keep = it.title.isNotBlank() && !titleSourceWins(source, it.titleSource)
+                if (keep) it else it.copy(title = title.trim(), titleSource = source)
             }
         }
+
+        /**
+         * 普通文档：正文首行当标题（规则见 `bookshelf/DocTitles`，保守排除简谱/公式/章节号）。
+         *
+         * 只在「没有更高优先级的标题」且类型不是乐谱/数理化时启用：音乐与数学书的第一行
+         * 常是谱例或题目，拿来当书名只会误导。
+         */
+        fun recordFirstLineTitle(context: Activity, uri: String, text: String, ext: String) {
+            val existing = decode(context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+                .getStringSet(KEY_BOOKS, null)).firstOrNull { it.uri == uri } ?: return
+            if (existing.titleSource.weight >= TitleSource.METADATA.weight) return
+            val kind = BookKinds.of(existing.ext.ifEmpty { ext }, existing.kind)
+            if (kind == BookKind.MUSIC || kind == BookKind.MATH) return
+            val title = DocTitles.firstLineTitle(text) ?: return
+            recordTitle(context, uri, title, TitleSource.FIRST_LINE)        }
 
         private fun updateBook(context: Activity, uri: String, transform: (ShelfBook) -> ShelfBook) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)

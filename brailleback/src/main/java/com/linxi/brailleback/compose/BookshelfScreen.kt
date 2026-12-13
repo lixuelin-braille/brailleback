@@ -17,17 +17,19 @@
 
 package com.linxi.brailleback.compose
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,14 +42,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.linxi.brailleback.bookshelf.BookKind
 import com.linxi.brailleback.bookshelf.BookInfo
 
 /**
@@ -106,6 +113,9 @@ internal data class BookshelfLabels(
     val batch: BatchLabels,
 )
 
+/** 一个筛选项：kind 为 null 是「全部」，label 已带本数（「全部 12 本」「乐谱 3 本」）。 */
+internal data class FilterOption(val kind: BookKind?, val label: String)
+
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
     /** 单本菜单：打开 / 重命名 / 重识别 / 删除。入口是多选工具栏的「更多操作」。 */
@@ -120,6 +130,9 @@ internal sealed interface BookshelfDialog {
         val labels: List<String>,
         val descriptions: List<String>,
     ) : BookshelfDialog
+
+    /** 类型筛选：五项（全部 + 四类），每项文案已带本数。 */
+    data class Filter(val title: String, val options: List<FilterOption>) : BookshelfDialog
 }
 
 /** 屏幕要回调给 Activity 的动作。收进接口是刻意的：11 个 lambda 参数会撞 detekt 的参数上限，
@@ -146,7 +159,23 @@ internal interface BookshelfActions {
     fun onBatchStart()
     fun onBatchExit()
     fun onBatchFormatPicked(index: Int)
+
+    /** 打开类型筛选（单一入口，对话框里给五项带本数的选项）。 */
+    fun onFilterOpen()
+
+    /** 选中某一项：null = 全部。 */
+    fun onFilterPick(kind: BookKind?)
 }
+
+/**
+ * 筛选入口的三个值打成一包：按钮上「筛选：乐谱」、空态「没有乐谱」、以及每切换一次 +1
+ * 的代数（用来把焦点送回列表第一本）。合起来传是为了别把主屏参数表撑爆。
+ */
+internal data class ShelfFilterUi(
+    val label: String = "",
+    val emptyText: String = "",
+    val generation: Int = 0,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,7 +186,18 @@ internal fun BookshelfScreen(
     actions: BookshelfActions,
     selecting: Boolean = false,
     selected: Set<String> = emptySet(),
+    filter: ShelfFilterUi = ShelfFilterUi(),
 ) {
+    val listState = rememberLazyListState()
+    val firstFocus = remember { FocusRequester() }
+    // 换筛选后回到列表顶部并把焦点交给第一本：读屏用户不用自己摸回列表头，
+    // 一进来就听到「第一本是谁」。为空时列表里只有那一句「没有乐谱」，也在这里被念到。
+    LaunchedEffect(filter.generation) {
+        if (filter.generation == 0) return@LaunchedEffect
+        listState.scrollToItem(0)
+        withFrameNanos { }
+        runCatching { firstFocus.requestFocus() }
+    }
     Scaffold(
         topBar = {
             // 「清空书架」按钮已按用户要求去掉：一次抹掉全部记录不可逆，
@@ -167,14 +207,37 @@ internal fun BookshelfScreen(
             } else {
                 labels.title
             }
-            TopAppBar(title = { Text(title, maxLines = 1) })
+            TopAppBar(
+                title = { Text(title, maxLines = 1) },
+                actions = {
+                    // 筛选只有这一个入口：按钮自带当前值（「筛选：乐谱」），
+                    // 读屏用户听到入口就知道现在筛的是什么，不用先猜。
+                    TextButton(
+                        onClick = actions::onFilterOpen,
+                        modifier = Modifier.semantics {
+                            contentDescription = filter.label.ifEmpty { labels.title }
+                        },
+                    ) {
+                        Text(filter.label, maxLines = 1)
+                    }
+                },
+            )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
+            state = listState,
             contentPadding = padding,
         ) {
-            shelfItems(labels, entries, selecting, selected, actions)
+            shelfItems(
+                labels = labels,
+                entries = entries,
+                selecting = selecting,
+                selected = selected,
+                actions = actions,
+                emptyText = filter.emptyText.ifEmpty { labels.empty },
+                firstFocus = firstFocus,
+            )
         }
     }
 
@@ -193,15 +256,19 @@ private fun LazyListScope.shelfItems(
     selecting: Boolean,
     selected: Set<String>,
     actions: BookshelfActions,
+    emptyText: String,
+    firstFocus: FocusRequester,
 ) {
     if (entries.isEmpty()) {
         item(key = "empty") {
+            // 筛了某一类却一本都没有：念「没有乐谱」，不是默认的「书架是空的」。
             Text(
-                text = labels.empty,
+                text = emptyText,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
+                    .semantics { contentDescription = emptyText },
             )
         }
     }
@@ -273,13 +340,14 @@ private fun LazyListScope.shelfItems(
     }
     // key 里带下标：同一本书可能被导入两次（同一 URI 出现两行），
     // 只用 URI 作 key 会撞车，Compose 对重复 key 直接抛异常崩屏。
-    itemsIndexed(entries, key = { index, entry -> "book:$index:${entry.uri}" }) { _, entry ->
+    itemsIndexed(entries, key = { index, entry -> "book:$index:${entry.uri}" }) { index, entry ->
         BookRow(
             entry = entry,
             selecting = selecting,
             checked = entry.uri in selected,
             selectedLabel = labels.batch.selected,
             unselectedLabel = labels.batch.unselected,
+            focusRequester = if (index == 0) firstFocus else null,
             onClick = {
                 if (selecting) actions.onBatchToggle(entry) else actions.onOpen(entry)
             },
@@ -363,6 +431,26 @@ private fun ShelfDialogs(
             },
         )
 
+        is BookshelfDialog.Filter -> AlertDialog(
+            onDismissRequest = actions::onDismissDialog,
+            title = { Text(dialog.title) },
+            text = {
+                // 五项做成竖排文字按钮：读屏会念「全部 12 本」「乐谱 3 本」，
+                // 本数就在选项里，用户不必先切一遍才知道那一类有没有书。
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    dialog.options.forEach { option ->
+                        TextButton(onClick = { actions.onFilterPick(option.kind) }) {
+                            Text(option.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = actions::onDismissDialog) { Text(labels.cancel) }
+            },
+        )
+
         null -> Unit
     }
 }
@@ -387,11 +475,21 @@ private fun BookRow(
     unselectedLabel: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(
+                // 第一行挂焦点请求器：切换筛选后把无障碍/键盘焦点直接放到这一行，
+                // 读屏随即念出「书名，类型，进度，时间」，不用用户自己摸回列表头。
+                if (focusRequester != null) {
+                    Modifier.focusRequester(focusRequester).focusable()
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) {
                 contentDescription = entry.description
                 if (selecting) stateDescription = if (checked) selectedLabel else unselectedLabel
