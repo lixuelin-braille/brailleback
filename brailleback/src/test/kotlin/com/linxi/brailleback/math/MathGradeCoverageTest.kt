@@ -272,4 +272,24 @@ class MathGradeCoverageTest {
         // 没有分号还是普通花括号
         assertEquals("⠪⠰⠁⠀⠖⠰⠃⠕", braille("{a+b}"))
     }
+
+    // ------------------------------------------------------------------ 与参考实现对齐的两处口径
+
+    @Test
+    fun `单行 mtable 按普通花括号出方`() {
+        val oneRow = "<math><mrow><mo>{</mo><mtable>" +
+            "<mtr><mtd><mi>x</mi><mo>+</mo><mi>y</mi><mo>=</mo><mn>5</mn></mtd></mtr>" +
+            "</mtable></mrow></math>"
+        assertEquals("⠪⠰⠭⠀⠖⠰⠽⠀⠶⠼⠑⠕", braille(oneRow))
+    }
+
+    @Test
+    fun `矩阵每个单元各自带数字符号`() {
+        val matrix = "<math><mrow><mo>(</mo><mtable>" +
+            "<mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr>" +
+            "<mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr>" +
+            "</mtable><mo>)</mo></mrow></math>"
+        // 与 Brailix 实跑逐方一致：⠼⠃、⠼⠙ 各自重发数字符号。
+        assertEquals("⠀⠣⠼⠁⠀⠼⠃⠜⠀⠣⠼⠉⠀⠼⠙⠜⠀", braille(matrix))
+    }
 }

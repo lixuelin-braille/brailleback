@@ -469,6 +469,14 @@ internal class MathEncoder(
         val rows = elementChildren(table).filter { tagName(it) == "mtr" }
         if (rows.isEmpty()) throw IllegalArgumentException("方程组 <mtable> 没有 <mtr> 行")
 
+        // 单行 table 不是方程组：按普通左花括号出方（对齐 Brailix 的降级口径）。
+        if (rows.size == 1) {
+            emitDelim("{")
+            emitRow(rows[0])
+            emitDelim("}")
+            return
+        }
+
         emitBlank() // cases_open 哨兵
         structure("cases.first")
         structure("cases.middle")
@@ -495,6 +503,7 @@ internal class MathEncoder(
             if (!first) {
                 emitBlank()
                 breakLetterRun() // 相邻单元字母不共享 class 前缀
+                needNumberSign = true // 相邻单元数字各自带数字符号（对齐 Brailix）
             }
             first = false
             emitMrow(td)
