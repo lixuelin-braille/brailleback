@@ -75,4 +75,20 @@ class MathDocumentInlineFormulaTest {
     fun `空文档不进任何通道`() {
         assertEquals("", MathDocumentBraille.encode("", identity))
     }
+
+    @Test
+    fun `物理公式里的汉字下标留在公式通道里`() {
+        // 假的翻译服务：每个汉字一方 ⠭，这样汉字下标能整条对上点位。
+        val hanzi = ChineseBrailleProvider { text -> "⠭".repeat(text.length) }
+        val out = MathDocumentBraille.encode("浮力F浮=ρ液gV排", hanzi)
+        // 浮力 → ⠭⠭；F → ⠠⠋；下发 ⠡…收尾 ⠱；= ⠶；ρ → ⠨⠗；g → ⠰⠛；V排 同理。
+        assertTrue(out.startsWith("⠭⠭ ⠠⠋⠡⠭⠱⠀⠶⠨⠗⠡⠭⠱"))
+        assertTrue(out.endsWith("⠰⠛⠠⠧⠡⠭⠱"))
+    }
+
+    @Test
+    fun `汉字后面不是公式字符就退回文字线`() {
+        assertEquals("速度v很大", MathDocumentBraille.encode("速度v很大", identity))
+        assertEquals("用PH试纸测酸碱度", MathDocumentBraille.encode("用PH试纸测酸碱度", identity))
+    }
 }

@@ -178,4 +178,38 @@ class MathGradeCoverageTest {
             braille("30°15′20″"),
         )
     }
+
+    // ------------------------------------------------------------------ 汉字下标（220 之后补）
+
+    /** 汉字交给假的翻译服务：每字一方 ⠭，方便把结构（下标指示、收尾）单独看清楚。 */
+    private val hanzi = ChineseBrailleProvider { text -> "⠭".repeat(text.length) }
+
+    private fun chineseBraille(source: String): String =
+        MathBraille.encode(source, 6, hanzi).unicode
+
+    @Test
+    fun `汉字紧跟在字母后面就是下标`() {
+        // F 大写号+⠋、下标指示 ⠡、汉字（假翻译 ⠭）、脚本收尾 ⠱。
+        assertEquals("⠠⠋⠡⠭⠱", chineseBraille("F浮"))
+        assertEquals("⠠⠧⠡⠭⠱", chineseBraille("V排"))
+        assertEquals("⠰⠓⠡⠭⠱", chineseBraille("h深"))
+    }
+
+    @Test
+    fun `一个字母带多个汉字下标算一段`() {
+        assertEquals("⠠⠋⠡⠭⠭⠱", chineseBraille("F浮力"))
+    }
+
+    @Test
+    fun `汉字下标与数字标记混排`() {
+        // m=ρV：ρ 走小写希腊前缀 ⠨，V 走大写前缀 ⠠。
+        assertEquals("⠰⠍⠀⠶⠨⠗⠠⠧", chineseBraille("m=ρV"))
+        assertEquals("⠨⠗⠡⠭⠱⠰⠛⠠⠧⠡⠭⠱", chineseBraille("ρ液gV排"))
+    }
+
+    @Test
+    fun `没有中文翻译服务时汉字下标给出可读原因`() {
+        val error = assertThrows(IllegalArgumentException::class.java) { braille("F浮") }
+        assertTrue(error.message!!.contains("需要中文翻译服务"))
+    }
 }

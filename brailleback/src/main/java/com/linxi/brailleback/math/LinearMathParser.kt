@@ -68,6 +68,8 @@ internal object LinearMathParser {
 
     private sealed class Tok {
         data class Ident(val text: String) : Tok()
+        /** 汉字串：物理公式里的汉字下标（`F浮`、`V排`），或单独的汉字变量名。 */
+        data class Cjk(val text: String) : Tok()
         data class Number(val text: String) : Tok()
         data class Op(val text: String) : Tok()
         data class LParen(val text: String) : Tok()
@@ -89,7 +91,8 @@ internal object LinearMathParser {
      */
     private fun identAt(text: String, start: Int): IdentHead {
         var j = start
-        while (j < text.length && text[j].isLetter()) j++
+        // 汉字不并进字母串：`F浮` 是 F + 汉字下标，交给 parseScript 组 msub。
+        while (j < text.length && text[j].isLetter() && !isCjk(text[j])) j++
         val run = text.substring(start, j)
         val fn = MathTables.functions.keys
             .filter { run.length > it.length && run.startsWith(it) }
@@ -110,6 +113,12 @@ internal object LinearMathParser {
             val ch = text[i]
             i = when {
                 ch.isWhitespace() -> i + 1
+                isCjk(ch) -> {
+                    var j = i
+                    while (j < text.length && isCjk(text[j])) j++
+                    out.add(Tok.Cjk(text.substring(i, j)))
+                    j
+                }
                 ch.isLetter() -> {
                     val head = identAt(text, i)
                     out.add(Tok.Ident(head.text))
@@ -128,6 +137,9 @@ internal object LinearMathParser {
         }
         return out
     }
+
+    /** 汉字（含扩展 A 区）：初中物理公式里的汉字下标（`F浮`、`V排`、`W有`）。 */
+    private fun isCjk(ch: Char): Boolean = ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF'
 
     /**
      * 一个数到哪儿结束。整数之外还吃一段小数：`1.5`、`0.25` 要当一个数整体交给编码器
@@ -281,7 +293,8 @@ internal object LinearMathParser {
 
         /** 这个记号能不能起一个因子（隐式乘号的判定依据）。 */
         private fun startsFactor(t: Tok?): Boolean = when (t) {
-            is Tok.Number, is Tok.Ident, is Tok.LParen, is Tok.LBracket, is Tok.LBrace, Tok.Sqrt -> true
+            is Tok.Number, is Tok.Ident, is Tok.Cjk, is Tok.LParen, is Tok.LBracket,
+            is Tok.LBrace, Tok.Sqrt -> true
             else -> false
         }
 
@@ -291,6 +304,7 @@ internal object LinearMathParser {
 
         private fun parseScript(): Element {
             var base = parseFactor()
+            base = parseCjkSubscript(base)
             while (peek() is Tok.Caret || peek() is Tok.Underscore) {
                 val kind = next()
                 // 指数可以是负数或带符号（`10^-3`、`10⁻³` 展开后就是这种形态），
@@ -303,6 +317,22 @@ internal object LinearMathParser {
                 base = node
             }
             return base
+        }
+
+        /**
+         * 汉字紧跟在因子上就是汉字下标：`F浮` 读作 F 下标 浮，`V排`、`W有` 同理。
+         * 连续的汉字算一个下标（`F浮力`）；不再出现汉字就原样返回。
+         */
+        private fun parseCjkSubscript(head: Element): Element {
+            var base = head
+            while (true) {
+                val t = peek() as? Tok.Cjk ?: return base
+                next()
+                val node = doc.createElement("msub")
+                node.appendChild(base)
+                node.appendChild(leaf("mi", t.text))
+                base = node
+            }
         }
 
         private fun parseFactor(): Element = when (val t = peek()) {
@@ -333,6 +363,11 @@ internal object LinearMathParser {
             is Tok.Number -> {
                 next()
                 leaf("mn", t.text)
+            }
+            // 单独的汉字（`浮力`）当成一个汉字变量名交给编码器，由中文翻译服务出方。
+            is Tok.Cjk -> {
+                next()
+                leaf("mi", t.text)
             }
             is Tok.Ident -> {
                 next()
@@ -382,6 +417,7 @@ internal object LinearMathParser {
             is Tok.LBrace -> "左花括号“{”"
             is Tok.RBrace -> "右花括号“}”"
             is Tok.Ident -> "字母“${t.text}”"
+            is Tok.Cjk -> "汉字“${t.text}”"
             is Tok.Number -> "数字“${t.text}”"
             Tok.Sqrt -> "根号"
             Tok.Caret -> "上标符号“^”"

@@ -136,6 +136,12 @@ internal class MathEncoder(
     private fun emitMi(elem: Element) {
         val text = leafText(elem)
         if (text.isEmpty()) return
+        // 汉字（`F浮` 的浮、`ρ液` 的液）：数学表里没有汉字点位，交给中文翻译服务；
+        // 结构（下标指示、脚本收尾）由调用方照常出。
+        if (text.any { isCjk(it) }) {
+            if (emitChineseText(text)) return
+            throw IllegalArgumentException("汉字“$text”需要中文翻译服务才能出方")
+        }
         if (text.length > 1) {
             MathTables.functions[text]?.let { cells ->
                 structure("indicator.symbol")
@@ -259,17 +265,7 @@ internal class MathEncoder(
         breakLetterRun()
         val text = elem.textContent ?: ""
         val normalized = text.replace("\u00A0", " ")
-        if (normalized.trim().isNotEmpty() && chineseProvider != null) {
-            val unicode = chineseProvider.translateToUnicode(normalized)
-            if (unicode.isNotEmpty()) {
-                for (ch in unicode) {
-                    val mask = ch.code - 0x2800
-                    if (mask in 0..0xFF) emit(mask, "math_text", null)
-                }
-                needNumberSign = true
-                return
-            }
-        }
+        if (emitChineseText(normalized)) return
         // 无注入提供者：逐字符数学表回退；空格/不换行空格出空方。
         for (ch in normalized) {
             if (ch == ' ' || ch == '\u00A0') {
@@ -295,6 +291,25 @@ internal class MathEncoder(
         }
         needNumberSign = true
     }
+
+    /**
+     * 汉字整段交给中文翻译服务出方。数学表里没有汉字点位（汉字下标 `F浮`、汉字变量名
+     * 都走这里），与文档通道用的是同一个 `ChineseBrailleProvider`。
+     * 没有注入服务、或内容全是空白时返回 false，交回调用方兜底。
+     */
+    private fun emitChineseText(text: String): Boolean {
+        if (text.isBlank() || chineseProvider == null) return false
+        val unicode = chineseProvider.translateToUnicode(text)
+        if (unicode.isEmpty()) return false
+        for (ch in unicode) {
+            val mask = ch.code - 0x2800
+            if (mask in 0..0xFF) emit(mask, "math_text", null)
+        }
+        needNumberSign = true
+        return true
+    }
+
+    private fun isCjk(ch: Char): Boolean = ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF'
 
     // ------------------------------------------------------------------ 结构
 

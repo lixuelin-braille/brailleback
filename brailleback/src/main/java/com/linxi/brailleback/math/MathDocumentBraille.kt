@@ -98,7 +98,7 @@ object MathDocumentBraille {
             val end = formulaEnd(chunk, i)
             val seg = chunk.substring(i, end)
             i = end
-            val braille = inlineBraille(seg, dots)
+            val braille = inlineBraille(seg, dots, provider)
             if (braille == null) {
                 text.append(seg)
             } else {
@@ -128,25 +128,62 @@ object MathDocumentBraille {
      * 也不跨过两个以上连续空格（那是栏间距，不是公式）。
      */
     private fun formulaEnd(text: String, start: Int): Int {
-        var i = start
-        while (i < text.length && isFormulaChar(text[i])) i++
+        var i = scanFormula(text, start)
         while (i < text.length) {
             var j = i
             while (j < text.length && text[j] == ' ') j++
             if (j == i || j >= text.length || j - i > 1 || !isFormulaChar(text[j])) break
-            i = j
-            while (i < text.length && isFormulaChar(text[i])) i++
+            i = scanFormula(text, j)
         }
         return i
     }
 
+    /**
+     * 从 [start] 起吃掉一段公式字符。公式里可以夹汉字下标（`F浮=ρ液gV排`、`η=W有/W总`）：
+     * 汉字后面紧跟公式字符时算公式内部，否则到汉字为止（`速度v很大` 里的「很大」不算公式）。
+     */
+    private fun scanFormula(text: String, start: Int): Int {
+        var i = start
+        while (i < text.length) {
+            if (!isFormulaChar(text[i])) {
+                val cjkEnd = cjkSubscriptEnd(text, i)
+                if (cjkEnd == i) return i
+                i = cjkEnd
+            } else {
+                i++
+            }
+        }
+        return i
+    }
+
+    /**
+     * 汉字下标段的结束位置；不算公式就返回 [start]。
+     *
+     * 两种算：汉字后面紧跟公式字符（`F浮=`、`ρ液g`）；或汉字正好跑到段尾、紧贴在前面的
+     * 字母/数字上且不超过两个字（`…gV排` 收尾）——教材里公式常这么断句。
+     */
+    private fun cjkSubscriptEnd(text: String, start: Int): Int {
+        if (!isCjk(text[start])) return start
+        var j = start
+        while (j < text.length && isCjk(text[j])) j++
+        var k = j
+        if (k < text.length && text[k] == ' ') k++
+        if (k < text.length && isFormulaChar(text[k])) return j
+        val attached = start > 0 && (text[start - 1].isDigit() || text[start - 1].isLetter())
+        val shortRun = j - start <= 2
+        return if (j >= text.length && attached && shortRun) j else start
+    }
+
+    private fun isCjk(ch: Char): Boolean = ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF'
+
     /** 候选段 → 点位；不像公式、太短太长、转不了，一律返回 null 交回文字线。 */
-    private fun inlineBraille(seg: String, dots: Int): String? {
+    private fun inlineBraille(seg: String, dots: Int, provider: ChineseBrailleProvider?): String? {
         val trimmed = seg.trimEnd('.', ',', ':', ';', '|', '-', '(', '/')
         if (trimmed.length !in 2..MAX_INLINE_LEN) return null
         if (!looksLikeFormula(trimmed)) return null
         return try {
-            MathBraille.encode(trimmed, dots).unicode
+            // 汉字下标（`F浮`）要靠中文翻译服务出方，与文字线用同一个提供者。
+            MathBraille.encode(trimmed, dots, provider).unicode
         } catch (
             // 受理范围外的写法千奇百怪，转不了不是错误，退文字线即可；message 在
             // 这里没有可用出路（页面上不该为一个行内符号弹错），故只留返回值可辨。
