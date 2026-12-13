@@ -31437,7 +31437,7 @@ repeated ... 6-6-6-0
 repeated ## 26-26-26-26-0
 repeated ** 35-35-35-35-0
 repeated @@ 4-1-4-1-0
-repeated \x2026 6-6-6-0
+repeated \x2026 5-5-5-0
 repeated \x2014 6-36
 prepunc \x2032 6-26
 postpunc \x2032 35-3
