@@ -240,11 +240,28 @@ class MathGradeCoverageTest {
 
     @Test
     fun `离子电荷上标带正负号`() {
-        // 化学：SO4²⁻ 走化学通道，下标 4、上标 负2；Na⁺ 读作上标 正1。
-        assertEquals("⠠⠎⠕⠼⠙⠌⠣⠤⠼⠃⠜⠱", braille("SO4²⁻"))
-        assertEquals("⠠⠝⠰⠁⠌⠣⠖⠼⠁⠜⠱", braille("Na⁺"))
-        // 负指数形态不变（上一轮的对齐口径）。
+        // Unicode 上下标折成普通字符后与手打写法逐字一致：SO₄²⁻ = SO42-，Na⁺ = Na+。
+        // 化学通道：带电物种逐元素 ⠠，电荷 ⠨ + 数字号 + 符号。
+        assertEquals("⠠⠎⠠⠕⠲⠨⠼⠃⠤", braille("SO₄²⁻"))
+        assertEquals(braille("SO42-"), braille("SO₄²⁻"))
+        assertEquals("⠠⠝⠁⠨⠖", braille("Na⁺"))
+        assertEquals(braille("Na+"), braille("Na⁺"))
+        assertEquals(braille("Cl-"), braille("Cl⁻"))
+        // 负指数不算化学式（没有元素符号），仍走数学通道的上标写法。
         assertEquals("⠼⠁⠚⠌⠣⠤⠼⠉⠜⠱", braille("10⁻³"))
+    }
+
+    @Test
+    fun `单字符上下标按既有结构展开`() {
+        // 上标字母：aⁿ·aᵐ 读作 a 的 n 次方，乘 点，a 的 m 次方
+        assertEquals("⠰⠁⠌⠝⠱⠄⠰⠁⠌⠍⠱", braille("aⁿ·aᵐ"))
+        // 下标数字：x₁ 与手打 x_1 同口径（下标指示 + 低位数字）
+        assertEquals(braille("x_1"), braille("x₁"))
+        assertEquals("⠰⠭⠡⠂", braille("x₁"))
+        // 连写的下标数字只发一个下标指示：x₁₂ 是下标 12，不是下标 1 再下标 2
+        assertEquals("⠰⠭⠡⠂⠆", braille("x₁₂"))
+        // 化学式里的下标数字走化学通道：低位数字、不带下标指示
+        assertEquals("⠸⠓⠆⠕", braille("H₂O"))
     }
 
     // ------------------------------------------------------------------ 大括号方程组 / 不等式组

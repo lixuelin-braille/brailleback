@@ -91,8 +91,9 @@ internal object ChemFormula {
     /** 解析整串化学式；不是化学式时返回 null（调用方继续走数学通道）。 */
     @Suppress("SwallowedException") // 「不是化学式」正是返回 null 的语义：异常内容不写日志、不弹给用户
     fun parseOrNull(input: String): List<ChemUnit>? {
-        val text = input.trim()
-        if (text.isEmpty() || text.length > MAX_LENGTH) return null
+        val raw = input.trim()
+        if (raw.isEmpty() || raw.length > MAX_LENGTH) return null
+        val text = foldScriptDigits(raw)
         val parser = ChemParser(text)
         return try {
             val units = parser.parse()
@@ -112,6 +113,39 @@ internal object ChemFormula {
         is ChemPiece.Element -> true
         is ChemPiece.Group -> piece.inner.any { hasElement(it) }
         else -> false
+    }
+
+    /**
+     * 把 Unicode 上下标数字与电荷号折成普通字符：`H₂O` → `H2O`、`Ca²⁺` → `Ca2+`、
+     * `SO₄²⁻` → `SO42-`。
+     *
+     * 从 Word / 网页 / 教辅复制出来的化学式几乎都是这种单字符上下标，而化学通道的
+     * 下标与电荷本来是靠「数字紧跟 +/-」的规则分出来的，折成普通字符后规则原样适用：
+     * `SO42-` 就是「下标 4、电荷 2−」。折在这里而不是入口，是因为数学通道里
+     * `x₁` 必须保留下标语义，不能被折成 `x1`（那会读成 x 乘 1）。
+     */
+    private fun foldScriptDigits(text: String): String {
+        if (text.none { it in SCRIPT_CHARS }) return text
+        val out = StringBuilder(text.length)
+        for (ch in text) {
+            val mapped = SCRIPT_CHARS[ch]
+            if (mapped == null) out.append(ch) else out.append(mapped)
+        }
+        return out.toString()
+    }
+
+    private val SCRIPT_CHARS: Map<Char, Char> = buildMap {
+        "0123456789".forEachIndexed { i, c ->
+            put((0x2080 + i).toChar(), c) // 下标 ₀–₉
+            put((0x2070 + i).toChar(), c) // 上标 ⁰ ⁴–⁹
+        }
+        put('\u00B9', '1') // 上标 ¹
+        put('\u00B2', '2') // 上标 ²
+        put('\u00B3', '3') // 上标 ³
+        put('\u207A', '+')
+        put('\u207B', '-')
+        put('\u208A', '+')
+        put('\u208B', '-')
     }
 
     /** 单行化学式长度上限：再长基本是题干或表格，不在本通道范围。 */

@@ -41,6 +41,21 @@ internal object MathSymbolAliases {
         '\u2070' to "0", '\u00B9' to "1", '\u00B2' to "2", '\u00B3' to "3",
         '\u2074' to "4", '\u2075' to "5", '\u2076' to "6", '\u2077' to "7",
         '\u2078' to "8", '\u2079' to "9", '\u207A' to "+", '\u207B' to "-",
+        // 上标字母：`aⁿ·aᵐ`、`10ⁱ` 这类指数是字母而不是数字
+        '\u207F' to "n", '\u1D50' to "m", '\u2071' to "i",
+    )
+
+    /**
+     * 下标字符（`x₁`、`H₂O`、`SO₄²⁻`）→ 线性下标写法 `_1`。
+     *
+     * 从 Word/网页/教辅复制出来的公式常带单字符下标，表里没有这些字符；
+     * 展开成 `_1` 后走既有下标结构，纯数字下标出低位数字，与手打 `x_1` 同一口径。
+     */
+    private val SUBSCRIPTS: Map<Char, String> = mapOf(
+        '\u2080' to "0", '\u2081' to "1", '\u2082' to "2", '\u2083' to "3",
+        '\u2084' to "4", '\u2085' to "5", '\u2086' to "6", '\u2087' to "7",
+        '\u2088' to "8", '\u2089' to "9", '\u208A' to "+", '\u208B' to "-",
+        '\u2090' to "a", '\u2091' to "e", '\u2092' to "o", '\u2093' to "x",
     )
 
     private fun expandSuperscripts(text: String): String {
@@ -86,6 +101,29 @@ internal object MathSymbolAliases {
         for ((from, to) in replacements) {
             if (out.contains(from)) out = out.replace(from, to)
         }
-        return expandSuperscripts(out)
+        return expandSubscripts(expandSuperscripts(out))
+    }
+
+    /**
+     * 连续一段下标只发一个 `_`：`x₁₂` → `x_12`，不然会成 `x_1_2`（两个下标）。
+     */
+    private fun expandSubscripts(text: String): String {
+        if (text.none { it in SUBSCRIPTS }) return text
+        val out = StringBuilder(text.length + 8)
+        var inRun = false
+        for (ch in text) {
+            val mapped = SUBSCRIPTS[ch]
+            if (mapped == null) {
+                inRun = false
+                out.append(ch)
+            } else {
+                if (!inRun) {
+                    out.append('_')
+                    inRun = true
+                }
+                out.append(mapped)
+            }
+        }
+        return out.toString()
     }
 }
