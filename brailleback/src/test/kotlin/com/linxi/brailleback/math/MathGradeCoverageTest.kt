@@ -106,14 +106,12 @@ class MathGradeCoverageTest {
     }
 
     @Test
-    fun `圆心按同形圆符号出方 弧仍然报错`() {
-        // ⊙ 按参考表里同形圆符号 ◯（⠫⠂）取方，出处写在交付说明里；
-        // ⌒ 参考实现也没有点位，继续不编：宁可报错，也不能让读者读到错方。
+    fun `圆心按同形圆符号出方 弧号已补点位`() {
+        // ⊙ 按参考表里同形圆符号 ◯（⠫⠂）取方。
         assertEquals("⠫⠂⠠⠕", braille("<math><mo>⊙</mo><mi>O</mi></math>"))
-        val arc = assertThrows(IllegalArgumentException::class.java) {
-            braille("<math><mo>⌒</mo><mi>AB</mi></math>")
-        }
-        assertTrue(arc.message.orEmpty().contains("⌒"))
+        // ⌒ 参考实现没有点位，但彗光「数学」通道实跑有（⠫⠥，且未知字符全出空，
+        // 排除兜底），故 2026-12-13 补进表，见 docs/235。这里锁定它不再抛异常。
+        assertEquals("⠫⠥⠠⠁⠃", braille("<math><mo>⌒</mo><mi>A</mi><mi>B</mi></math>"))
     }
 
     // ------------------------------------------------------------------ 物理与化学

@@ -383,6 +383,11 @@ internal object MathTables {
         '\u22EF' to MathSymbolEntry(listOf(intArrayOf(16), intArrayOf(16), intArrayOf(16)), "op", false, false, null, null),
         '\u22F0' to MathSymbolEntry(listOf(intArrayOf(17), intArrayOf(4)), "op", false, false, null, null),
         '\u22F1' to MathSymbolEntry(listOf(intArrayOf(17), intArrayOf(4)), "op", false, false, null, null),
+        // 弧号 ⌒：裸点位 ⠥(1-4-6)，前面另发 indicator.symbol ⠫，合计 ⠫⠥ 两方。
+        // 出处是彗光「数学」通道实跑：单独 ⌒ 出 ⠫⠥、⌒AB 出 ⠫⠥⠠⠠⠁⠃；
+        // 同批 ⌓ ⍟ ⌁ 😀 全部出空，说明这不是未知字符兜底，而是真表项。
+        // 几何「弦AB所对的弧」缺了它整行会退成原文，故按 shape 收（可作前缀标记）。
+        '\u2312' to MathSymbolEntry(listOf(intArrayOf(37)), "shape", false, false, "symbol", null),
         '\u25A1' to MathSymbolEntry(listOf(intArrayOf(54)), "shape", false, false, "symbol", null),
         '\u25AD' to MathSymbolEntry(listOf(intArrayOf(63)), "shape", false, false, "symbol", null),
         '\u25B3' to MathSymbolEntry(listOf(intArrayOf(50)), "shape", false, false, "symbol", null),
