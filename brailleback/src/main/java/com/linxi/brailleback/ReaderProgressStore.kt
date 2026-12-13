@@ -76,11 +76,19 @@ internal fun readPercent(offset: Int, total: Int): Int? {
 
 /** 读某本书的百分比给书架朗读用；null = 没有可用进度。 */
 internal fun readProgressPercent(context: Context, uri: String): Int? {
+    val offsets = readProgressOffsets(context, uri)
+    return readPercent(offsets.read, offsets.total)
+}
+
+/** 一本书的原始进度（已读方数 / 总方数）；书架要念「已读 340/1200 方」就得拿到方数本身。 */
+internal data class ProgressOffsets(val read: Int, val total: Int)
+
+internal fun readProgressOffsets(context: Context, uri: String): ProgressOffsets {
     val prefs = context.getSharedPreferences(
         BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
-    return readPercent(
-        prefs.getInt(perBookOffsetKey(uri), 0),
-        prefs.getInt(perBookTotalKey(uri), 0),
+    return ProgressOffsets(
+        read = prefs.getInt(perBookOffsetKey(uri), 0),
+        total = prefs.getInt(perBookTotalKey(uri), 0),
     )
 }
 

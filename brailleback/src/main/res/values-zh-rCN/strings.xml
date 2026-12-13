@@ -231,7 +231,16 @@
     <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
     <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
     <string name="bookshelf_progress_done">"已读完"</string>
-    <string name="bookshelf_item_desc_progress">%1$s，%2$s，上次打开 %3$s，%4$s</string>
+    <string name="bookshelf_progress_unread">"未读"</string>
+    <string name="bookshelf_progress_cells">"已读 %1$d/%2$d 方"</string>
+    <string name="bookshelf_kind_music">"乐谱"</string>
+    <string name="bookshelf_kind_math">"数理化文档"</string>
+    <string name="bookshelf_kind_braille">"盲文电子书"</string>
+    <string name="bookshelf_kind_document">"普通文档"</string>
+    <string name="bookshelf_meta_separator">"·"</string>
+    <string name="bookshelf_name_untitled">"未命名 %1$s"</string>
+    <string name="bookshelf_name_untitled_no_ext">"未命名文件"</string>
+    <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
     <string name="braille_reader_font_size">"字号"</string>
     <string name="braille_reader_font_size_title">"选择字号"</string>

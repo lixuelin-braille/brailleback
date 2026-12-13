@@ -16,6 +16,8 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.math.AndroidChineseBrailleProvider
 import com.linxi.brailleback.math.ImportOutcome
 import com.linxi.brailleback.math.MathBookSource
@@ -66,6 +68,10 @@ internal fun BrailleReaderActivity.openMathDocument(uri: Uri) {
                 isTranslated = true,
                 cellSpans = CellSourceTable(book.sourceText, book.cellPositions),
             )
+            // 数学文档常是 .docx/.epub/.txt，扩展名看不出「数理化」；书架下次渲染
+            // 只能靠这里记下的类型，否则同一本书在架上一会儿是 Word 一会儿是数学。
+            // 必须放在 setBrailleStream 之后：书是那一步才记进书架的。
+            BookshelfController.recordKind(this@openMathDocument, uri.toString(), BookKind.MATH)
             if (book.emptyLines > 0) {
                 // 整行没出方（多半是表内没有的符号）：说清楚，别让用户以为书缺了一页。
                 Toast.makeText(

@@ -21,7 +21,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -46,12 +48,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.linxi.brailleback.bookshelf.BookInfo
 
-/** 一本书在列表里的展示数据：name 给眼睛看，description 给读屏念。 */
+/**
+ * 一本书在列表里的展示数据。
+ *
+ * 2026-12-13 起，卡片上每个字都来自 [book]（`BookInfo`）一张表：
+ * [name] 是归一后的书名，[meta] 是「类型 · 进度 · 时间」的视觉副行，
+ * [description] 是读屏念的那一条，顺序固定「书名 → 类型 → 进度 → 时间」。
+ * Screen 只负责显示，不再自己判断类型或拼时间——那些口径只有 Controller 一处。
+ */
 internal data class BookshelfEntry(
     val uri: String,
     val name: String,
     val description: String,
+    /** 视觉副行：类型标签 · 进度 · 时间；空串表示没有可显示的第二行。 */
+    val meta: String = "",
+    val info: BookInfo? = null,
 )
 
 /**
@@ -355,8 +368,11 @@ private fun ShelfDialogs(
 }
 
 /**
- * 条目：整行可点、可长按；朗读内容用 description 覆盖（旧实现是 contentDescription）。
- * 视觉上仍显示书名，不把「格式 + 时间」铺成三行。
+ * 条目：整行可点、可长按。
+ *
+ * 视觉两行：书名 + 副行（类型 · 进度 · 时间）；读屏只念 [BookshelfEntry.description]
+ * 一条，顺序固定「书名 → 类型 → 进度 → 时间」——盲人用户不靠图标，
+ * 进度必须进朗读文案，不能只挂在视觉元素上。
  *
  * 选中模式下额外的「已选 / 未选」放在 stateDescription：读屏念完条目信息会补一句状态，
  * 而不是把状态拼进书名里（那会让用户以为书名改了）。
@@ -372,9 +388,7 @@ private fun BookRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Text(
-        text = entry.name,
-        style = MaterialTheme.typography.bodyLarge,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -383,5 +397,18 @@ private fun BookRow(
                 if (selecting) stateDescription = if (checked) selectedLabel else unselectedLabel
             }
             .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
+    ) {
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        if (entry.meta.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = entry.meta,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }

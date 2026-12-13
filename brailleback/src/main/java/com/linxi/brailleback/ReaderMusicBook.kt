@@ -14,6 +14,8 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.music.MusicBook
 import com.linxi.brailleback.music.MusicBookSource
 import com.linxi.brailleback.music.MusicFileImport
@@ -108,6 +110,9 @@ internal fun BrailleReaderActivity.showMusicBook(book: MusicBook, uri: Uri, titl
         isTranslated = true,
         cellSpans = CellSourceTable(book.sourceText, book.cellPositions),
     )
+    // 必须在 setBrailleStream 之后：书是那一步才记进书架的，先记类型会因为
+    // 「架子上没有这本书」直接丢掉。
+    rememberMusicBook(uri, book.sourceText)
     if (book.emptyLines > 0) {
         Toast.makeText(
             this,
@@ -121,8 +126,26 @@ internal fun BrailleReaderActivity.showMusicBook(book: MusicBook, uri: Uri, titl
     )
 }
 
-/** 点位只认 UTF-8：MusicXML 是 XML，简谱是纯文本，编码错的谱没法补救，直接按字节解。 */
-private fun BrailleReaderActivity.readMusicBytes(uri: Uri): ByteArray =
+/**
+ * 把「这本书是乐谱」和它的谱面标题写回书架。
+ *
+ * 简谱是 `.txt`，扩展名猜不出类型；书架下次渲染只能靠这里记下的
+ * [BookKind.MUSIC]。[workTitleOf] 拿到 `<work-title>` 时一并记下——
+ * 显示名归一是「标题优先」，文件名常是「01.musicxml」这种导出来的一串数字。
+ */
+private fun BrailleReaderActivity.rememberMusicBook(uri: Uri, source: String) {
+    val uriText = uri.toString()
+    BookshelfController.recordKind(this, uriText, BookKind.MUSIC)
+    workTitleOf(source)?.let { BookshelfController.recordTitle(this, uriText, it) }
+}
+
+/** MusicXML 的 `<work-title>`；没有就返回 null（简谱一般没有这一段）。 */
+private val WORK_TITLE = Regex("<work-title>\\s*(.*?)\\s*</work-title>", RegexOption.DOT_MATCHES_ALL)
+
+internal fun workTitleOf(source: String): String? =
+    WORK_TITLE.find(source)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+
+/** 点位只认 UTF-8：MusicXML 是 XML，简谱是纯文本，编码错的谱没法补救，直接按字节解。 */private fun BrailleReaderActivity.readMusicBytes(uri: Uri): ByteArray =
     if (uri.scheme == "file") {
         File(uri.path ?: error("文件路径为空")).readBytes()
     } else {

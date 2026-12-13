@@ -120,13 +120,49 @@ class BookshelfControllerTest {
         assertEquals(1L, BookshelfController.nextSeq(emptyList()))
     }
 
+    // ------------------------------------------------ 八段（2026-12 起）新增字段
+
+    @Test
+    fun encodeRoundTripsSizeKindAndTitle() {
+        // 大小 / 类型 / 标题三样以前没存：重开一次书架不能丢。
+        val book = ShelfBook(
+            "content://d.musicxml", "01.musicxml", "musicxml", 1700000000003L, 5L,
+            sizeBytes = 20480L,
+            kind = com.linxi.brailleback.bookshelf.BookKind.MUSIC,
+            title = "月光",
+        )
+        val decoded = BookshelfController.decode(BookshelfController.encode(listOf(book)))
+        assertEquals(book, decoded.single())
+    }
+
+    @Test
+    fun legacySegmentsGetUnknownSizeAndNoKind() {
+        // 老五段记录没有后三样：大小按 -1（「不知道」，别念成 0 字节），类型/标题留空。
+        val five = BookshelfController.decode(
+            setOf(seg("content://a.txt", "甲书", "txt", "1700000000000", "7"))).single()
+        assertEquals(-1L, five.sizeBytes)
+        assertNull(five.kind)
+        assertEquals("", five.title)
+    }
+
+    @Test
+    fun unknownKindNameIsNotRemembered() {
+        // 以后删掉枚举值、或手工写坏的类型名，都当「没记」处理，不让整行丢掉。
+        val raw = seg("content://e.docx", "数学", "docx", "1000", "1", "-1", "GONE", "")
+        val book = BookshelfController.decode(setOf(raw)).single()
+        assertNull(book.kind)
+    }
+
     // ------------------------------------------------ 百分比口径
+    //
+    // 书架侧的换算已迁到 bookshelf/BookProgress（见 BookProgressTest：≥200 方念方数、
+    // 短书念百分比、0 偏移念「未读」）。这里只守阅读器还在用的 readPercent。
 
     @Test
     fun percentFloorsAndCapsAt99WhileUnfinished() {
         // 68% 的常规定位。
         assertEquals(68, readPercent(680, 1000))
-        // 0.5%：向下取整是 0，界面层面按「没有进度」处理（见下一个用例）。
+        // 0.5%：向下取整是 0（书架现在念「未读」，不再念「已读 0%」）。
         assertEquals(0, readPercent(1, 200))
         // 99.6% 封顶 99：没到流末尾就不许念 100%。
         assertEquals(99, readPercent(996, 1000))
@@ -137,15 +173,6 @@ class BookshelfControllerTest {
     fun onlyStreamEndCountsAsFinished() {
         assertEquals(100, readPercent(1000, 1000))
         assertEquals(100, readPercent(1500, 1000))
-        assertEquals(ProgressLabel.FINISHED, progressLabel(readPercent(1000, 1000)))
-    }
-
-    @Test
-    fun zeroPercentIsNotAnnounced() {
-        // 用户会把「已读 0%」听成进度丢了：0 一律不念。
-        assertNull(progressLabel(readPercent(1, 200)))
-        assertNull(progressLabel(readPercent(0, 1000)))
-        assertNull(progressLabel(0))
     }
 
     @Test
@@ -153,13 +180,6 @@ class BookshelfControllerTest {
         // 老数据只有偏移、没有总长：算不出比例，整段省略而不是瞎猜。
         assertNull(readPercent(500, 0))
         assertNull(readPercent(500, -1))
-        assertNull(progressLabel(readPercent(500, 0)))
-    }
-
-    @Test
-    fun percentLabelIsSpokenForMiddleProgress() {
-        assertEquals(ProgressLabel.PERCENT, progressLabel(readPercent(680, 1000)))
-        assertEquals(ProgressLabel.PERCENT, progressLabel(99))
-        assertNull(progressLabel(null))
+        assertNull(readPercent(0, 1000))
     }
 }

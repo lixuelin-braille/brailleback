@@ -41,8 +41,14 @@ import com.linxi.brailleback.batch.BatchFormats
 import com.linxi.brailleback.batch.BatchImportTally
 import com.linxi.brailleback.batch.BatchImports
 import com.linxi.brailleback.batch.BatchItem
-import com.linxi.brailleback.readProgressPercent
+import com.linxi.brailleback.bookshelf.BookInfo
+import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.bookshelf.BookKinds
+import com.linxi.brailleback.bookshelf.BookNames
+import com.linxi.brailleback.bookshelf.BookProgress
+import com.linxi.brailleback.bookshelf.ProgressView
 import com.linxi.brailleback.ocr.OcrCache
+import com.linxi.brailleback.readProgressOffsets
 import com.linxi.brailleback.reader.OpenWithFormats
 
 /**
@@ -50,6 +56,11 @@ import com.linxi.brailleback.reader.OpenWithFormats
  *
  * [openedAt] 是上次打开时间（毫秒，0 = 旧数据未知）；[seq] 是入库序号，
  * 只为「同一毫秒打开两本书」这类并列情况提供稳定次序，不参与朗读。
+ *
+ * 2026-12-13 起补三样以前没存的东西，都是「渲染时才知道就晚了」的字段：
+ * [sizeBytes] 在导入那一次从 provider 查（-1 = 没查到，别念成 0 字节）；
+ * [kind] 记「这本书是用音乐/数学通道打开过的」，扩展名猜不出来的类型只能这样记；
+ * [title] 是正文标题行或用户在书架里改的名字，显示名归一时用它兜住文件名。
  */
 internal data class ShelfBook(
     val uri: String,
@@ -57,29 +68,10 @@ internal data class ShelfBook(
     val ext: String,
     val openedAt: Long,
     val seq: Long = 0L,
+    val sizeBytes: Long = -1L,
+    val kind: BookKind? = null,
+    val title: String = "",
 )
-
-/** 百分比该念成什么；null 表示干脆不念。 */
-internal enum class ProgressLabel {
-    /** 念「已读 68%」。 */
-    PERCENT,
-
-    /** 念「已读完」：只有 offset 真的到流末尾才是这个。 */
-    FINISHED,
-}
-
-/**
- * 百分比 → 朗读口径。
- *
- * 0% 不念（[com.linxi.brailleback.readProgressPercent] 已把它判成 null），
- * 100 只有读完才会出现，其余照实念。
- */
-internal fun progressLabel(percent: Int?): ProgressLabel? = when {
-    percent == null -> null
-    percent >= 100 -> ProgressLabel.FINISHED
-    percent > 0 -> ProgressLabel.PERCENT
-    else -> null
-}
 
 internal class BookshelfController(private val activity: ComponentActivity) {
 
@@ -116,58 +108,80 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     /**
-     * 朗读文本：书名 + 类型 + 上次打开时间 + 已读百分比（缺哪段省哪段）。
+     * 一本书的句柄：显示名、类型、进度、时间、大小、来源一次算清。
      *
-     * 旧数据没有打开时间就不念时间；算不出百分比（没有总长、还在开头）就不念百分比，
-     * 绝不念「已读 0%」——盲人用户会把「0%」当成「进度丢了」。
+     * 卡片的每个字都只从这张表取——类型判定交给 `bookshelf/BookKinds`（记住的通道
+     * 优先、扩展名粗分兜底），名称归一交给 `bookshelf/BookNames`，进度换算交给
+     * `bookshelf/BookProgress`（≥200 方念方数，短书念百分比，0 偏移念「未读」）。
+     * 这里不再有第二套判断。
      */
-    private fun describe(book: ShelfBook): String {
-        val type = typeLabel(book.ext)
-        val progress = progressText(book.uri)
-        return when {
-            book.openedAt > 0 && progress != null -> activity.getString(
-                R.string.bookshelf_item_desc_progress, book.name, type,
-                relativeTime(book.openedAt), progress)
-            book.openedAt > 0 -> activity.getString(
-                R.string.bookshelf_item_desc, book.name, type, relativeTime(book.openedAt))
-            progress != null -> activity.getString(
-                R.string.bookshelf_item_desc_no_time_progress, book.name, type, progress)
-            else -> activity.getString(
-                R.string.bookshelf_item_desc_no_time, book.name, type)
-        }
+    private fun bookInfoOf(book: ShelfBook): BookInfo {
+        val offsets = readProgressOffsets(activity, book.uri)
+        return BookInfo(
+            uri = book.uri,
+            displayName = BookNames.displayName(book.name, book.ext, book.title),
+            kind = BookKinds.of(book.ext, book.kind),
+            ext = book.ext,
+            progress = BookProgress.view(offsets.read, offsets.total),
+            openedAt = book.openedAt,
+            sizeBytes = book.sizeBytes,
+            source = BookKinds.sourceOf(book.uri),
+        )
     }
+
+    /**
+     * 卡片：视觉两行（书名 / 类型 · 进度 · 时间），读屏一条。
+     *
+     * 朗读顺序固定「书名 → 类型 → 进度 → 时间」：盲人用户不靠图标，
+     * 进度必须念出来，不能只挂在视觉副行上。
+     */
+    private fun cardOf(book: ShelfBook): BookshelfEntry {
+        val info = bookInfoOf(book)
+        val name = info.displayName.ifEmpty { untitled(info.ext) }
+        val kindLabel = kindLabel(info.kind)
+        val progressLabel = progressLabel(info.progress)
+        val timeLabel = if (info.openedAt > 0) relativeTime(info.openedAt) else ""
+        val description = if (timeLabel.isNotEmpty()) activity.getString(
+            R.string.bookshelf_item_desc_progress, name, kindLabel, progressLabel, timeLabel,
+        ) else activity.getString(
+            R.string.bookshelf_item_desc_no_time_progress, name, kindLabel, progressLabel,
+        )
+        val meta = listOf(kindLabel, progressLabel, timeLabel)
+            .filter { it.isNotEmpty() }
+            .joinToString(activity.getString(R.string.bookshelf_meta_separator))
+        return BookshelfEntry(
+            uri = info.uri,
+            name = name,
+            description = description,
+            meta = meta,
+            info = info,
+        )
+    }
+
+    /** 归一后没有名字（`01.musicxml` 这类纯数字）时的占位：带上类型后缀，仍然能区分。 */
+    private fun untitled(ext: String): String =
+        if (ext.isEmpty()) activity.getString(R.string.bookshelf_name_untitled_no_ext)
+        else activity.getString(R.string.bookshelf_name_untitled, ext.uppercase())
 
     private fun relativeTime(openedAt: Long): String = DateUtils.getRelativeTimeSpanString(
         openedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
-    /** 已读百分比文案；null = 这本书没有可用进度，整段省略。 */
-    private fun progressText(uri: String): String? {
-        val percent = readProgressPercent(activity, uri) ?: return null
-        return when (progressLabel(percent)) {
-            ProgressLabel.FINISHED -> activity.getString(R.string.bookshelf_progress_done)
-            ProgressLabel.PERCENT ->
-                activity.getString(R.string.bookshelf_progress_percent, percent)
-            null -> null
-        }
+    /** 类型标签：四类，读屏念的与视觉副行的是同一份文案。 */
+    private fun kindLabel(kind: BookKind): String = when (kind) {
+        BookKind.MUSIC -> activity.getString(R.string.bookshelf_kind_music)
+        BookKind.MATH -> activity.getString(R.string.bookshelf_kind_math)
+        BookKind.BRAILLE -> activity.getString(R.string.bookshelf_kind_braille)
+        BookKind.DOCUMENT -> activity.getString(R.string.bookshelf_kind_document)
     }
 
-    private fun typeLabel(ext: String): String = when (ext) {
-        "brf" -> activity.getString(R.string.bookshelf_type_brf)
-        "bdo" -> activity.getString(R.string.bookshelf_type_bdo)
-        "txt" -> activity.getString(R.string.bookshelf_type_txt)
-        "epub" -> activity.getString(R.string.bookshelf_type_epub)
-        "html", "htm", "xhtml" -> activity.getString(R.string.bookshelf_type_html)
-        "md", "markdown" -> activity.getString(R.string.bookshelf_type_md)
-        "docx", "docm" -> activity.getString(R.string.bookshelf_type_docx)
-        "pdf" -> activity.getString(R.string.bookshelf_type_pdf)
-        "doc" -> activity.getString(R.string.bookshelf_type_doc)
-        "odt", "fodt" -> activity.getString(R.string.bookshelf_type_odt)
-        "rtf" -> activity.getString(R.string.bookshelf_type_rtf)
-        "mobi", "azw3", "prc" -> activity.getString(R.string.bookshelf_type_mobi)
-        // 图片不是「书」：点开会进拍照识字，朗读时先说清楚这一步。
-        in OpenWithFormats.IMAGE_EXT -> activity.getString(R.string.bookshelf_type_image)
-        "" -> activity.getString(R.string.bookshelf_type_unknown)
-        else -> ext.uppercase()
+    /** 进度文案：未读 / 已读 12% / 已读 340/1200 方 / 已读完。 */
+    private fun progressLabel(view: ProgressView): String = when (view) {
+        ProgressView.Unread -> activity.getString(R.string.bookshelf_progress_unread)
+        ProgressView.Finished -> activity.getString(R.string.bookshelf_progress_done)
+        is ProgressView.Percent ->
+            activity.getString(R.string.bookshelf_progress_percent, view.percent)
+        is ProgressView.Cells ->
+            activity.getString(R.string.bookshelf_progress_cells, view.read, view.total)
     }
 
     /** 一次性收集好的文案，让 Screen 不依赖 Context。 */
@@ -199,10 +213,8 @@ internal class BookshelfController(private val activity: ComponentActivity) {
 
     fun refreshList() {
         mBooks = loadBooks()
-        // 百分比在构造 entry 时一次算好：Compose 层不碰偏好，分层不变。
-        entries = mBooks.map { book ->
-            BookshelfEntry(uri = book.uri, name = book.name, description = describe(book))
-        }
+        // 名字/类型/进度/时间在构造 entry 时一次算好：Compose 层不碰偏好，分层不变。
+        entries = mBooks.map { cardOf(it) }
         // 被删掉/重导入而消失的 uri 要从勾选里剔掉：否则「已选 3 本」里有一本
         // 已经不在列表上，导出去就少一本，而用户听到的仍是 3。
         if (selected.isNotEmpty()) {
@@ -461,7 +473,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     // ------------------------------------------------------------------
-    // 存储（SharedPreferences：五段字符串集合，解码兼容四段/两段）
+    // 存储（SharedPreferences：八段字符串集合，解码兼容五段/四段/两段）
     // ------------------------------------------------------------------
 
     private fun loadBooks(): List<ShelfBook> = decode(
@@ -473,10 +485,16 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             .putStringSet(KEY_BOOKS, encode(books)).apply()
     }
 
-    /** 导入后加入书架：去重置顶、上限 [BOOK_LIMIT]。 */
+    /** 导入后加入书架：去重置顶、上限 [BOOK_LIMIT]。大小与类型在导入这一次就问清楚。 */
     private fun addBook(uri: Uri) {
+        val uriText = uri.toString()
         val name = displayNameOf(uri) ?: uri.lastPathSegment?.substringAfterLast("/") ?: "file"
-        addBook(uri.toString(), name)
+        addBook(
+            uri = uriText,
+            name = name,
+            sizeBytes = sizeOf(uri),
+            kind = BookKinds.of(extOf(uriText), null),
+        )
     }
 
     /**
@@ -496,7 +514,7 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         null
     }
 
-    private fun addBook(uri: String, name: String) {
+    private fun addBook(uri: String, name: String, sizeBytes: Long, kind: BookKind?) {
         val books = loadBooks().toMutableList()
         books.removeAll { it.uri == uri }
         books.add(0, ShelfBook(
@@ -505,9 +523,25 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             ext = extOf(uri),
             openedAt = System.currentTimeMillis(),
             seq = nextSeq(books),
+            sizeBytes = sizeBytes,
+            kind = kind,
         ))
         while (books.size > BOOK_LIMIT) books.removeAt(books.size - 1)
         saveBooks(books)
+    }
+
+    /** provider 报的字节数；查不到返回 -1（列表里就不念大小，别念成 0）。 */
+    private fun sizeOf(uri: Uri): Long = try {
+        activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+            if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx) else -1L
+        } ?: -1L
+    } catch (e: SecurityException) {
+        Log.w(TAG, "查询文件大小失败：${e.message}")
+        -1L
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "查询文件大小失败：${e.message}")
+        -1L
     }
 
     private fun removeBook(uri: String) {
@@ -518,8 +552,10 @@ internal class BookshelfController(private val activity: ComponentActivity) {
     }
 
     private fun renameBook(uri: String, newName: String) {
+        // 用户改的名字写进 title：显示名归一是「标题优先」，写 title 才能盖住正文标题；
+        // 也不能只写 name —— 之后重开这本书记进来的 <work-title> 会把名字顶回去。
         val books = loadBooks().map {
-            if (it.uri == uri) it.copy(name = newName) else it
+            if (it.uri == uri) it.copy(title = newName) else it
         }
         saveBooks(books)
         refreshList()
@@ -567,14 +603,15 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             return lastSegment.substringAfterLast('.', "").lowercase()
         }
 
-        /** 五段编码：uri, name, ext, openedAt, seq。 */
+        /** 八段编码：uri, name, ext, openedAt, seq, sizeBytes, kind, title（老五段/四段/两段照旧能读）。 */
         internal fun encode(books: List<ShelfBook>): Set<String> =
             books.map {
-                "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}$SEP${it.seq}"
+                "${it.uri}$SEP${it.name}$SEP${it.ext}$SEP${it.openedAt}$SEP${it.seq}" +
+                    "$SEP${it.sizeBytes}$SEP${it.kind?.name.orEmpty()}$SEP${it.title}"
             }.toSet()
 
         /**
-         * 解码：五段（新）/ 四段（2026-11 前）/ 两段（最早）都能读，老用户不丢书。
+         * 解码：八段（2026-12）/ 五段 / 四段（2026-11 前）/ 两段（最早）都能读，老用户不丢书。
          * 解出来立刻按 [RECENT_FIRST] 排序并去重 —— StringSet 不保证迭代顺序，
          * 「最近打开置顶」必须在解码这一步显式成立。
          */
@@ -583,6 +620,11 @@ internal class BookshelfController(private val activity: ComponentActivity) {
             return set.mapNotNull { s ->
                 val p = s.split(SEP)
                 when {
+                    p.size >= 8 -> ShelfBook(
+                        p[0], p[1], p[2],
+                        p[3].toLongOrNull() ?: 0L, p[4].toLongOrNull() ?: 0L,
+                        p[5].toLongOrNull() ?: -1L,
+                        bookKindOf(p[6]), p[7])
                     p.size >= 5 -> ShelfBook(
                         p[0], p[1], p[2],
                         p[3].toLongOrNull() ?: 0L, p[4].toLongOrNull() ?: 0L)
@@ -593,6 +635,10 @@ internal class BookshelfController(private val activity: ComponentActivity) {
                 }
             }.sortedWith(RECENT_FIRST).distinctBy { it.uri }
         }
+
+        /** 存的类型名读回枚举；空串/旧数据/以后删掉的枚举值都当「没记」处理，不崩。 */
+        private fun bookKindOf(text: String): BookKind? =
+            BookKind.entries.firstOrNull { it.name == text }
 
         /**
          * 记录一本打开过的书进书架（阅读器解码/翻译成功后调用）。
@@ -611,9 +657,44 @@ internal class BookshelfController(private val activity: ComponentActivity) {
                 ext = extOf(uri),
                 openedAt = System.currentTimeMillis(),
                 seq = nextSeq(list),
+                // 大小与类型是导入那一次查的，重开一本旧书不能把它们抹掉。
+                sizeBytes = existing?.sizeBytes ?: -1L,
+                kind = existing?.kind,
+                title = existing?.title.orEmpty(),
             ))
             while (list.size > BOOK_LIMIT) list.removeAt(list.size - 1)
             prefs.edit().putStringSet(KEY_BOOKS, encode(list)).apply()
+        }
+
+        /**
+         * 记下这本书的真实类型（音乐 / 数学）。
+         *
+         * 简谱是 `.txt`、数学是 `.docx`/`.epub`，扩展名都猜不出来；只有打开时走过
+         * 对应通道才知道。记事本里没这本书（用户直接打开、没导入过书架）就先不记。
+         */
+        fun recordKind(context: Activity, uri: String, kind: BookKind) {
+            updateBook(context, uri) { it.copy(kind = kind) }
+        }
+
+        /**
+         * 记下正文标题（MusicXML 的 `<work-title>` 这类）：显示名归一时标题优先，
+         * 文件名常是「01.musicxml」这种导出来的一串数字。
+         *
+         * 只在标题还空着时写：用户后来在书架里改的名字会顶掉它，再打开不能又被顶回去。
+         */
+        fun recordTitle(context: Activity, uri: String, title: String) {
+            if (title.isBlank()) return
+            updateBook(context, uri) {
+                if (it.title.isBlank()) it.copy(title = title.trim()) else it
+            }
+        }
+
+        private fun updateBook(context: Activity, uri: String, transform: (ShelfBook) -> ShelfBook) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+            val list = decode(prefs.getStringSet(KEY_BOOKS, null))
+            if (list.none { it.uri == uri }) return
+            prefs.edit().putStringSet(KEY_BOOKS, encode(list.map { if (it.uri == uri) transform(it) else it }))
+                .apply()
         }
     }
 }

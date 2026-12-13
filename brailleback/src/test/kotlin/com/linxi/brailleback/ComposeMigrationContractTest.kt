@@ -471,14 +471,18 @@ class ComposeMigrationContractTest {
 
     @Test
     fun bookshelfRowsReadNameTypeAndTime() {
-        // 读屏念的是「书名 + 格式 + 上次打开时间」，不是只有书名。
+        // 读屏念的是「书名 → 类型 → 进度 → 时间」，不是只有书名；进度必须进朗读文案。
         val screen = compose("BookshelfScreen.kt")
         assertTrue("条目必须用 description 覆盖朗读内容", screen.contains("contentDescription = entry.description"))
         val controller = text(bookshelfControllerPath)
         listOf(
-            "R.string.bookshelf_item_desc,",
-            "R.string.bookshelf_item_desc_no_time,",
+            // 2026-12-13 起两个模板的参数顺序固定为 书名、类型、进度、（时间）。
+            "R.string.bookshelf_item_desc_progress,",
+            "R.string.bookshelf_item_desc_no_time_progress,",
             "DateUtils.getRelativeTimeSpanString(",
+            // 卡片只吃统一句柄：类型/名称/进度都从 BookInfo 那张表来。
+            "bookInfoOf(",
+            "com.linxi.brailleback.bookshelf.BookProgress",
         ).forEach { fragment ->
             assertTrue("朗读文案装配缺：$fragment", controller.contains(fragment))
         }
