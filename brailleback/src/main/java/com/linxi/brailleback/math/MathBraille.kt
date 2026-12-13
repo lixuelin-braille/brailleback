@@ -20,7 +20,10 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** 一段数学公式的编码结果。 */
 data class MathBrailleResult(
-    /** U+2800..U+28FF 盲文字符串，空方为 U+2800 字间隔。 */
+    /**
+     * U+2800..U+28FF 盲文字符串，空方为 U+2800 字间隔。
+     * 展示布局（`block = true`）下，方程组每行、矩阵每行之间是换行符 `\n`。
+     */
     val unicode: String,
     /** 每方一个字节的点位掩码；dot1=bit0 … dot8=bit7，与既有 displayDots 契约一致。 */
     val cells: IntArray,
@@ -54,6 +57,11 @@ object MathBraille {
         input: String,
         dotsPerCell: Int = 6,
         chineseProvider: ChineseBrailleProvider? = null,
+        /**
+         * 展示布局：方程组的每个方程、矩阵的每一行各自成行（`unicode` 里是换行符）。
+         * 默认 false —— 文档正文里的行内公式必须留在同一行，不能把一段话劈开。
+         */
+        block: Boolean = false,
     ): MathBrailleResult {
         require(dotsPerCell == 6 || dotsPerCell == 8) { "dotsPerCell 只支持 6 或 8：$dotsPerCell" }
         val trimmed = input.trim()
@@ -69,7 +77,7 @@ object MathBraille {
             // 线性通道先做同义展开，℃ / ″ / µ 这类字符才能进到受控字符集里。
             LinearMathParser.parse(MathSymbolAliases.normalize(trimmed))
         }
-        val encoder = MathEncoder(dotsPerCell, chineseProvider)
+        val encoder = MathEncoder(dotsPerCell, chineseProvider, block)
         return encoder.encode(root)
     }
 

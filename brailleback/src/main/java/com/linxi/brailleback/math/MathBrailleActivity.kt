@@ -188,7 +188,7 @@ class MathBrailleActivity : AppCompatActivity() {
         status = getString(R.string.math_converting)
         lifecycleScope.launch(Dispatchers.IO) {
             val outcome = try {
-                MathBraille.encode(text, dotsPerCell, chineseProvider) to null
+                MathBraille.encode(text, dotsPerCell, chineseProvider, block = true) to null
             } catch (e: Exception) {
                 null to e.message
             }

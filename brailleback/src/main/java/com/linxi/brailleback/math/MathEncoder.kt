@@ -43,6 +43,8 @@ private val MATRIX_CLOSE = setOf(")", "]", "|")
 internal class MathEncoder(
     private val dotsPerCell: Int,
     private val chineseProvider: ChineseBrailleProvider?,
+    /** 展示（block）布局：方程组 / 矩阵每行独立成行，行间出 [LINE_BREAK] 单元。 */
+    private val blockLayout: Boolean = false,
 ) {
     private val out = mutableListOf<Int>()
     private val roles = mutableListOf<String?>()
@@ -59,13 +61,18 @@ internal class MathEncoder(
 
     fun encode(root: Element): MathBrailleResult {
         visit(root)
-        val cells = out.toIntArray()
+        // 排版单元不进点位数组：换行只在 unicode 里体现，cells 仍是纯点位串。
+        val cells = out.filter { it != LINE_BREAK }.toIntArray()
         if (dotsPerCell == 6) {
             cells.forEach { mask ->
                 require(mask and 0xC0 == 0) { "6 点位第 7/8 点必须为 0：$mask" }
             }
         }
-        val unicode = cells.joinToString("") { (0x2800 + it).toChar().toString() }
+        val unicode = buildString(out.size) {
+            for (mask in out) {
+                if (mask == LINE_BREAK) append('\n') else append((0x2800 + mask).toChar())
+            }
+        }
         return MathBrailleResult(unicode = unicode, cells = cells, dotsPerCell = dotsPerCell)
     }
 
@@ -454,7 +461,7 @@ internal class MathEncoder(
         // hang_open 零宽哨兵：直出路径渲染为空方（对齐 Brailix Unicode 直出）。
         emitBlank()
         rows.forEachIndexed { idx, row ->
-            if (idx > 0) emitBlank() // 行间 line_break 哨兵
+            if (idx > 0) emitLineBreak() // 行间：展示布局换行，内联退化成空方
             emitDelim(open)
             inMatrixCell = true
             emitRow(row)
@@ -483,7 +490,7 @@ internal class MathEncoder(
         structure("cases.last")
 
         rows.forEachIndexed { idx, row ->
-            if (idx > 0) emitBlank()
+            if (idx > 0) emitLineBreak()
             val segment = when {
                 idx == 0 -> "cases.first"
                 idx == rows.lastIndex -> "cases.last"
@@ -634,6 +641,24 @@ internal class MathEncoder(
 
     private fun emitBlank() = emit(0, "space", null)
 
+    /**
+     * 行间排版单元（对齐 Brailix 的 line_break）。
+     *
+     * 展示布局下每行方程/每行矩阵独立成行，块间不靠空方糊在一起；内联（文档正文）布局
+     * 仍退化成空方，避免一段话中间被拆行。换行同时断字母连写、重置数字符号。
+     */
+    private fun emitLineBreak() {
+        if (!blockLayout) {
+            emitBlank()
+            return
+        }
+        breakLetterRun()
+        needNumberSign = true
+        out.add(LINE_BREAK)
+        roles.add("line_break")
+        sources.add(null)
+    }
+
     private fun emitCells(cells: List<IntArray>, role: String?, source: String?) {
         for (cell in cells) emit(cell[0], role, source)
     }
@@ -652,7 +677,11 @@ internal class MathEncoder(
         letterRunClass = null
     }
 
-    private fun lastMask(): Int = out.lastOrNull() ?: 0
+    /** 上一方点位；换行单元算作「行首」，不再往上算前空方。 */
+    private fun lastMask(): Int {
+        val last = out.lastOrNull() ?: 0
+        return if (last == LINE_BREAK) 0 else last
+    }
 
     private fun previousSuppressesSpaceBefore(): Boolean {
         val lastRole = roles.lastOrNull()
@@ -684,6 +713,9 @@ internal class MathEncoder(
         )
     }
 }
+
+/** 排版单元哨兵：不进点位数组，`unicode` 里落成换行符。 */
+private const val LINE_BREAK = -1
 
 private fun tagName(elem: Element): String =
     elem.tagName.substringAfter(':').lowercase()

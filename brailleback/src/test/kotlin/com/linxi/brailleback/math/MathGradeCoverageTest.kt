@@ -292,4 +292,35 @@ class MathGradeCoverageTest {
         // 与 Brailix 实跑逐方一致：⠼⠃、⠼⠙ 各自重发数字符号。
         assertEquals("⠀⠣⠼⠁⠀⠼⠃⠜⠀⠣⠼⠉⠀⠼⠙⠜⠀", braille(matrix))
     }
+
+    // ------------------------------------------------------------------ 展示布局：方程组/矩阵每行成行
+
+    @Test
+    fun `展示布局下方程组每个方程单独成行`() {
+        val linear = "{x+y=5; x-y=1}"
+        // 内联口径不变：仍是空方分隔的一行。
+        assertEquals(
+            "⠀⠎⠇⠣⠎⠀⠰⠭⠀⠖⠰⠽⠀⠶⠼⠑⠀⠣⠀⠰⠭⠀⠤⠰⠽⠀⠶⠼⠁⠀",
+            braille(linear),
+        )
+        val block = MathBraille.encode(linear, 6, null, block = true)
+        assertEquals(
+            "⠀⠎⠇⠣⠎⠀⠰⠭⠀⠖⠰⠽⠀⠶⠼⠑\n⠣⠀⠰⠭⠀⠤⠰⠽⠀⠶⠼⠁⠀",
+            block.unicode,
+        )
+        // 换行不是点位：cells 数量 = 可视方数，换行处不占方。
+        assertEquals(block.unicode.count { it != '\n' }, block.cells.size)
+    }
+
+    @Test
+    fun `展示布局下矩阵每行单独成行且行首重发数字符号`() {
+        // 线性矩阵入口还没做，用 MathML 直接验证。
+        val matrix = "<math><mrow><mo>(</mo><mtable>" +
+            "<mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr>" +
+            "<mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr>" +
+            "</mtable><mo>)</mo></mrow></math>"
+        val block = MathBraille.encode(matrix, 6, null, block = true)
+        assertEquals("⠀⠣⠼⠁⠀⠼⠃⠜\n⠣⠼⠉⠀⠼⠙⠜⠀", block.unicode)
+        assertEquals(block.unicode.count { it != '\n' }, block.cells.size)
+    }
 }
