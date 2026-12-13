@@ -32,7 +32,7 @@ internal fun BrailleReaderActivity.showToc() {
         }
         val table = mCellSpans as? CellPositionSource
         if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
-            val chapters = ReaderChapters.detect(mSourceText)
+            val chapters = ReaderChapters.detect(mSourceText, itemNumbering = mMathBook)
             if (chapters.size >= 2) {
                 val targets = mapChaptersToStream(chapters, table)
                 if (targets.size == chapters.size) {

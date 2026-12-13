@@ -193,6 +193,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 当前屏显来源类型：TEXT 回显原文，其余回显点字。 */
     internal var mSourceKind = ReaderSourceKind.BRAILLE
 
+    /**
+     * 这本是题目文档（虚拟书）：目录按题号分（`1.`、`一、`），不按「第X章」。
+     * 普通书里的 `1.` 多半是步骤或图注，不能当章节。
+     */
+    internal var mMathBook = false
+
     /** 最近一屏视图模型结果，供页码行与无障碍播报取用。 */
     internal var mLastView: ReaderPageView? = null
 

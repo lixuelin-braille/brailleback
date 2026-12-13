@@ -56,6 +56,7 @@ internal fun BrailleReaderActivity.openMathDocument(uri: Uri) {
             // 屏幕这一侧按「文本源」走：显示原文，翻译结果只推进点显器。
             mSourceKind = ReaderSourceKind.TEXT
             mSourceText = book.sourceText
+            mMathBook = true
             setReaderTitle(title)
             setBrailleStream(
                 brailleText = book.brailleText,

@@ -58,6 +58,18 @@ object ReaderChapters {
     /** 目录页相邻条目之间最多隔几行（允许空行或单独一行的页码）。 */
     private const val TOC_RUN_GAP = 3
 
+    /** 题号：`1.` `2．` `3、` `4)` —— 题目文档、试卷的一题一行。 */
+    private val ITEM_NUMBER = Regex("^\\s*(\\d{1,3})\\s*[.．、)）]\\s*(\\S.*)$")
+
+    /** 大题号：`一、` `二、` —— 试卷里的题型分组。 */
+    private val ITEM_SECTION = Regex("^\\s*([一二三四五六七八九十]{1,3})\\s*[、.．]\\s*(\\S.*)$")
+
+    /** 题号目录至少要有这么多条才当真：零散编号（选项 1)、图注 2.）不当目录。 */
+    private const val MIN_ITEM_CHAPTERS = 3
+
+    /** 其中「连号递增」至少这么多条：一题一行才递增，正文条目通常不递增。 */
+    private const val MIN_ITEM_ASCENDING = 3
+
     /** 目录页条目之间允许出现的「非标题行」：空行或只有页码 / 罗马数字。 */
     private val PAGE_NUMBER_LINE = Regex(
         "^[0-9０-９ivxlcdmIVXLCDM\\s\\-—.．、,，]+$")
@@ -138,12 +150,59 @@ object ReaderChapters {
      *
      * @param text 明眼原文（翻译前的文本）
      */
-    fun detect(text: String): List<Chapter> {
+    fun detect(text: String, itemNumbering: Boolean = false): List<Chapter> {
         if (text.isEmpty()) return emptyList()
         val lines = text.split('\n')
+        if (itemNumbering) {
+            val items = itemChapters(lines)
+            if (items.size >= MIN_ITEM_CHAPTERS) return items
+        }
         val candidates = collectCandidates(lines)
         val out = buildChapters(dropTocPageEntries(candidates, lines))
         return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
+    }
+
+    /**
+     * 题号目录：只给「题目文档 / 试卷」这种一份题单用（`1.`、`2．`、`一、`）。
+     *
+     * 与正文章节目录分开：正文里的 `1.` 多半是步骤或图注，认成章节就成了假目录。
+     * 这里要求题号大体连号递增，达不到条数就返回空，让调用方回落到章节目录。
+     */
+    private fun itemChapters(lines: List<String>): List<Chapter> {
+        val out = ArrayList<Chapter>()
+        var offset = 0
+        var lastNumber = 0
+        var ascending = 0
+        for (line in lines) {
+            val start = offset
+            offset += line.length + 1
+            val raw = line.trim().trim('\r')
+            val chapter = itemChapterAt(raw, start, lastNumber) ?: continue
+            if (chapter.level == LEVEL_VOLUME) {
+                lastNumber = 0
+            } else {
+                val number = ITEM_NUMBER.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                if (number == lastNumber + 1) ascending++
+                lastNumber = number
+            }
+            out.add(chapter)
+            if (out.size >= MAX_ENTRIES) break
+        }
+        return if (ascending >= MIN_ITEM_ASCENDING) out else emptyList()
+    }
+
+    /**
+     * 一行能否成为题号条目：先试大题（`一、`），再试题号（`1.`）。
+     *
+     * 题号必须比上一题大（[lastNumber]）——试卷里 `1) 2)` 这种选项编号会回头，不算。
+     */
+    private fun itemChapterAt(raw: String, start: Int, lastNumber: Int): Chapter? {
+        if (raw.isEmpty() || raw.length > MAX_TITLE_CHARS) return null
+        if (ITEM_SECTION.containsMatchIn(raw)) return Chapter(raw, start, LEVEL_VOLUME)
+        val match = ITEM_NUMBER.find(raw) ?: return null
+        val number = match.groupValues[1].toIntOrNull() ?: return null
+        if (number <= lastNumber) return null
+        return Chapter(raw, start, LEVEL_CHAPTER)
     }
 
     /** 逐行扫描，挑出可能是标题的行；最多收 [MAX_RAW_CANDIDATES] 条。 */
