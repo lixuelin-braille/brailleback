@@ -319,6 +319,63 @@ class EbookTextExtractorTest {
     }
 
     @Test
+    fun `html 里的 MathML 走公式通道出盲文`() {
+        val html = """
+            <html><body>
+              <p>已知 <math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac>
+                <mn>1</mn><mn>2</mn></mfrac></math> 米，求面积 S</p>
+              <p><math><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn>
+                <mi>x</mi><mo>+</mo><mn>1</mn><mo>=</mo><mn>0</mn></math></p>
+            </body></html>
+        """.trimIndent()
+
+        val text = (EbookTextExtractor.extract(html.toByteArray(), "page.html")
+            as EbookTextExtractor.Result.Success).text
+
+        assertTrue("分数未出盲文: $text", text.contains("⠼⠁⠆"))
+        assertTrue("上标未出盲文: $text", text.contains("⠰⠭⠌⠆"))
+        assertTrue("标签残留: $text", !text.contains("<math"))
+        assertTrue("正文丢失: $text", text.contains("已知"))
+        assertTrue("正文丢失: $text", text.contains("米，求面积 S"))
+    }
+
+    @Test
+    fun `epub 章节里的 MathML 也走公式通道`() {
+        val chapter = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml"><body>
+              <p>面积公式</p>
+              <p><math xmlns="http://www.w3.org/1998/Math/MathML">
+                <mi>S</mi><mo>=</mo><mi>π</mi><msup><mi>r</mi><mn>2</mn></msup>
+              </math></p>
+            </body></html>
+        """.trimIndent()
+        val book = zip(
+            "META-INF/container.xml" to container("OEBPS/content.opf"),
+            "OEBPS/content.opf" to opf("c1" to "ch1.xhtml"),
+            "OEBPS/ch1.xhtml" to chapter,
+        )
+
+        val text = (EbookTextExtractor.extract(book, "book.epub")
+            as EbookTextExtractor.Result.Success).text
+
+        assertTrue("公式未出盲文: $text", text.contains("⠠⠎⠀⠶⠨⠏"))
+        assertTrue("上标未出盲文: $text", text.contains("⠰⠗⠌⠆"))
+        assertTrue("标签残留: $text", !text.contains("<math"))
+        assertTrue("正文丢失: $text", text.contains("面积公式"))
+    }
+
+    @Test
+    fun `MathML 转不了时保留可见文字而不是丢掉`() {
+        val html = """<p>前<math><mtext>见附件</mtext></math>后</p>"""
+
+        val text = (EbookTextExtractor.extract(html.toByteArray(), "page.htm")
+            as EbookTextExtractor.Result.Success).text
+
+        assertTrue("可见文字丢失: $text", text.contains("见附件"))
+    }
+
+    @Test
     fun `支持的后缀`() {
         assertTrue(EbookTextExtractor.supports("book.EPUB"))
         assertTrue(EbookTextExtractor.supports("page.html"))

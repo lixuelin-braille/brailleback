@@ -422,21 +422,47 @@ object EbookTextExtractor {
      *
      * 不做 HTML 解析器级别的严格校验：EPUB 里的 XHTML 与网页 HTML 都能过，
      * 目标只是给翻译链路一段文字，不还原排版。
+     *
+     * XHTML/EPUB 里的 `<math>` 走公式通道：整段 MathML 先换成占位符，剥完标签再
+     * 换成盲文点位（与 DOCX 的 OMML 同一套做法），否则分数线、上下标会被当成
+     * 一串平铺文字读出来（`1/2` 读作「12」）。
      */
     internal fun htmlToText(html: String): String {
-        var text = html
+        val mathFragments = ArrayList<String>()
+        var text = HTML_MATH.replace(html) { match ->
+            val index = mathFragments.size
+            mathFragments.add(match.value)
+            "$MATH_MARK_OPEN$index$MATH_MARK_CLOSE"
+        }
         text = COMMENT.replace(text, "")
         text = SCRIPT_STYLE_HEAD.replace(text, "")
         text = BLOCK_TAG.replace(text, "\n")
         text = ANY_TAG.replace(text, "")
         text = decodeEntities(text)
         text = text.replace("\r\n", "\n").replace('\r', '\n')
+        for (index in mathFragments.indices) {
+            val braille = mathmlToBraille(mathFragments[index])
+            text = text.replace("$MATH_MARK_OPEN$index$MATH_MARK_CLOSE", " $braille ")
+        }
         text = text.lineSequence()
             .joinToString("\n") { it.trimEnd() }
             .replace(THREE_NEWLINES, "\n\n")
             .trim()
         return text
     }
+
+    /** MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。 */
+    private fun mathmlToBraille(mathml: String): String = try {
+        MathBraille.encode(mathml).unicode
+    } catch (_: Exception) {
+        val visible = ANY_TAG.replace(mathml, "")
+        decodeEntities(visible).trim().ifEmpty { "〔公式〕" }
+    }
+
+    private val HTML_MATH = Regex(
+        """<math\b[^>]*>.*?</math>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    )
 
     private val COMMENT = Regex("(?is)<!--.*?-->")
     private val SCRIPT_STYLE_HEAD = Regex("(?is)<(script|style|head)[^>]*>.*?</\\1>")
