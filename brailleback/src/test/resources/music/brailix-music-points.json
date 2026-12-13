@@ -1,0 +1,925 @@
+{
+  "source": "brailix backend/music translate_tree (BANA 2015)",
+  "brailix_root": "D:\\软件\\brailix-test\\brailix-repo-src",
+  "generated_at": "2026-12-13",
+  "cell_format": "dot-numbers string per cell, blank cell is empty string",
+  "cases": [
+    {
+      "id": "note_whole_1",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole C4",
+      "cells": [
+        "5",
+        "13456"
+      ]
+    },
+    {
+      "id": "note_whole_2",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>D</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole D4",
+      "cells": [
+        "5",
+        "1356"
+      ]
+    },
+    {
+      "id": "note_whole_3",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole E4",
+      "cells": [
+        "5",
+        "12346"
+      ]
+    },
+    {
+      "id": "note_whole_4",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>F</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole F4",
+      "cells": [
+        "5",
+        "123456"
+      ]
+    },
+    {
+      "id": "note_whole_5",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>G</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole G4",
+      "cells": [
+        "5",
+        "12356"
+      ]
+    },
+    {
+      "id": "note_whole_6",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>A</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole A4",
+      "cells": [
+        "5",
+        "2346"
+      ]
+    },
+    {
+      "id": "note_whole_7",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>B</step><octave>4</octave></pitch><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole B4",
+      "cells": [
+        "5",
+        "23456"
+      ]
+    },
+    {
+      "id": "note_half_1",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half C4",
+      "cells": [
+        "5",
+        "1345"
+      ]
+    },
+    {
+      "id": "note_half_2",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half D4",
+      "cells": [
+        "5",
+        "135"
+      ]
+    },
+    {
+      "id": "note_half_3",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>E</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half E4",
+      "cells": [
+        "5",
+        "1234"
+      ]
+    },
+    {
+      "id": "note_half_4",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half F4",
+      "cells": [
+        "5",
+        "12345"
+      ]
+    },
+    {
+      "id": "note_half_5",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half G4",
+      "cells": [
+        "5",
+        "1235"
+      ]
+    },
+    {
+      "id": "note_half_6",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half A4",
+      "cells": [
+        "5",
+        "234"
+      ]
+    },
+    {
+      "id": "note_half_7",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>B</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half B4",
+      "cells": [
+        "5",
+        "2345"
+      ]
+    },
+    {
+      "id": "note_quarter_1",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C4",
+      "cells": [
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "note_quarter_2",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter D4",
+      "cells": [
+        "5",
+        "156"
+      ]
+    },
+    {
+      "id": "note_quarter_3",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter E4",
+      "cells": [
+        "5",
+        "1246"
+      ]
+    },
+    {
+      "id": "note_quarter_4",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter F4",
+      "cells": [
+        "5",
+        "12456"
+      ]
+    },
+    {
+      "id": "note_quarter_5",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter G4",
+      "cells": [
+        "5",
+        "1256"
+      ]
+    },
+    {
+      "id": "note_quarter_6",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter A4",
+      "cells": [
+        "5",
+        "246"
+      ]
+    },
+    {
+      "id": "note_quarter_7",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter B4",
+      "cells": [
+        "5",
+        "2456"
+      ]
+    },
+    {
+      "id": "note_eighth_1",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth C4",
+      "cells": [
+        "5",
+        "145"
+      ]
+    },
+    {
+      "id": "note_eighth_2",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth D4",
+      "cells": [
+        "5",
+        "15"
+      ]
+    },
+    {
+      "id": "note_eighth_3",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth E4",
+      "cells": [
+        "5",
+        "124"
+      ]
+    },
+    {
+      "id": "note_eighth_4",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth F4",
+      "cells": [
+        "5",
+        "1245"
+      ]
+    },
+    {
+      "id": "note_eighth_5",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth G4",
+      "cells": [
+        "5",
+        "125"
+      ]
+    },
+    {
+      "id": "note_eighth_6",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth A4",
+      "cells": [
+        "5",
+        "24"
+      ]
+    },
+    {
+      "id": "note_eighth_7",
+      "kind": "note",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth B4",
+      "cells": [
+        "5",
+        "245"
+      ]
+    },
+    {
+      "id": "rest_whole",
+      "kind": "rest",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><rest/><duration>16</duration><type>whole</type></note></measure></part></score-partwise>",
+      "note": "whole rest",
+      "cells": [
+        "134"
+      ]
+    },
+    {
+      "id": "rest_half",
+      "kind": "rest",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><rest/><duration>8</duration><type>half</type></note></measure></part></score-partwise>",
+      "note": "half rest",
+      "cells": [
+        "136"
+      ]
+    },
+    {
+      "id": "rest_quarter",
+      "kind": "rest",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><rest/><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter rest",
+      "cells": [
+        "1236"
+      ]
+    },
+    {
+      "id": "rest_eighth",
+      "kind": "rest",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><rest/><duration>2</duration><type>eighth</type></note></measure></part></score-partwise>",
+      "note": "eighth rest",
+      "cells": [
+        "1346"
+      ]
+    },
+    {
+      "id": "octave_sign_0",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>0</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C0",
+      "cells": [
+        "4",
+        "4",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_1",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>1</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C1",
+      "cells": [
+        "4",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_2",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C2",
+      "cells": [
+        "45",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_3",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C3",
+      "cells": [
+        "456",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_4",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C4",
+      "cells": [
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_5",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C5",
+      "cells": [
+        "46",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_6",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>6</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C6",
+      "cells": [
+        "56",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_7",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>7</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C7",
+      "cells": [
+        "6",
+        "1456"
+      ]
+    },
+    {
+      "id": "octave_sign_8",
+      "kind": "octave",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>8</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "quarter C8",
+      "cells": [
+        "6",
+        "6",
+        "1456"
+      ]
+    },
+    {
+      "id": "note_dotted_quarter",
+      "kind": "dot",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><dot/></note></measure></part></score-partwise>",
+      "note": "dotted quarter C4",
+      "cells": [
+        "5",
+        "1456",
+        "3"
+      ]
+    },
+    {
+      "id": "note_double_dotted_quarter",
+      "kind": "dot",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><dot/><dot/></note></measure></part></score-partwise>",
+      "note": "double-dotted quarter C4",
+      "cells": [
+        "5",
+        "1456",
+        "3",
+        "3"
+      ]
+    },
+    {
+      "id": "accidental_sharp",
+      "kind": "accidental",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><accidental>sharp</accidental></note></measure></part></score-partwise>",
+      "note": "sharp C4",
+      "cells": [
+        "146",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "accidental_flat",
+      "kind": "accidental",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><alter>-1</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><accidental>flat</accidental></note></measure></part></score-partwise>",
+      "note": "flat C4",
+      "cells": [
+        "126",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "accidental_natural",
+      "kind": "accidental",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><alter>0</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><accidental>natural</accidental></note></measure></part></score-partwise>",
+      "note": "natural C4",
+      "cells": [
+        "16",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "accidental_double_sharp",
+      "kind": "accidental",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><alter>2</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><accidental>double-sharp</accidental></note></measure></part></score-partwise>",
+      "note": "double-sharp C4",
+      "cells": [
+        "146",
+        "146",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "accidental_double_flat",
+      "kind": "accidental",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><alter>-2</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><accidental>double-flat</accidental></note></measure></part></score-partwise>",
+      "note": "double-flat C4",
+      "cells": [
+        "126",
+        "126",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "meter_4_4",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time><beats>4</beats><beat-type>4</beat-type></time></measure></part></score-partwise>",
+      "note": "4/4",
+      "cells": [
+        "3456",
+        "145",
+        "256"
+      ]
+    },
+    {
+      "id": "meter_6_8",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time><beats>6</beats><beat-type>8</beat-type></time></measure></part></score-partwise>",
+      "note": "6/8",
+      "cells": [
+        "3456",
+        "124",
+        "236"
+      ]
+    },
+    {
+      "id": "meter_common",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time symbol=\"common\"></time></measure></part></score-partwise>",
+      "note": "common",
+      "cells": [
+        "46",
+        "14"
+      ]
+    },
+    {
+      "id": "meter_cut",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time symbol=\"cut\"></time></measure></part></score-partwise>",
+      "note": "cut",
+      "cells": [
+        "456",
+        "14"
+      ]
+    },
+    {
+      "id": "meter_2_4",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time><beats>2</beats><beat-type>4</beat-type></time></measure></part></score-partwise>",
+      "note": "2/4",
+      "cells": [
+        "3456",
+        "12",
+        "256"
+      ]
+    },
+    {
+      "id": "meter_3_4",
+      "kind": "meter",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><time><beats>3</beats><beat-type>4</beat-type></time></measure></part></score-partwise>",
+      "note": "3/4",
+      "cells": [
+        "3456",
+        "14",
+        "256"
+      ]
+    },
+    {
+      "id": "key_fifths_1",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>1</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 1",
+      "cells": [
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_2",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>2</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 2",
+      "cells": [
+        "146",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_3",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>3</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 3",
+      "cells": [
+        "146",
+        "146",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_4",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>4</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 4",
+      "cells": [
+        "3456",
+        "145",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_5",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>5</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 5",
+      "cells": [
+        "3456",
+        "15",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_6",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>6</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 6",
+      "cells": [
+        "3456",
+        "124",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_7",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>7</fifths></key></measure></part></score-partwise>",
+      "note": "fifths 7",
+      "cells": [
+        "3456",
+        "1245",
+        "146"
+      ]
+    },
+    {
+      "id": "key_fifths_m7",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-7</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -7",
+      "cells": [
+        "3456",
+        "1245",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m6",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-6</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -6",
+      "cells": [
+        "3456",
+        "124",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m5",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-5</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -5",
+      "cells": [
+        "3456",
+        "15",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m4",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-4</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -4",
+      "cells": [
+        "3456",
+        "145",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m3",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-3</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -3",
+      "cells": [
+        "126",
+        "126",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m2",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-2</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -2",
+      "cells": [
+        "126",
+        "126"
+      ]
+    },
+    {
+      "id": "key_fifths_m1",
+      "kind": "key",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><key><fifths>-1</fifths></key></measure></part></score-partwise>",
+      "note": "fifths -1",
+      "cells": [
+        "126"
+      ]
+    },
+    {
+      "id": "barline_regular",
+      "kind": "barline",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"></measure></part></score-partwise>",
+      "note": "backend emitted no cells",
+      "cells": []
+    },
+    {
+      "id": "barline_light_heavy",
+      "kind": "barline",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><barline location=\"right\"><bar-style>light-heavy</bar-style></barline></measure></part></score-partwise>",
+      "note": "final double bar light-heavy",
+      "cells": [
+        "126",
+        "13"
+      ]
+    },
+    {
+      "id": "barline_light_light",
+      "kind": "barline",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><barline><bar-style>light-light</bar-style></barline></measure></part></score-partwise>",
+      "note": "sectional double bar light-light",
+      "cells": [
+        "126",
+        "13",
+        "3"
+      ]
+    },
+    {
+      "id": "barline_two_measures",
+      "kind": "barline",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure><measure number=\"2\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "two measures, no barline element",
+      "cells": [
+        "5",
+        "1456",
+        "",
+        "1456"
+      ]
+    },
+    {
+      "id": "barline_two_measures_final",
+      "kind": "barline",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure><measure number=\"2\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><barline location=\"right\"><bar-style>light-heavy</bar-style></barline></measure></part></score-partwise>",
+      "note": "two measures, final light-heavy barline",
+      "cells": [
+        "5",
+        "1456",
+        "",
+        "1456",
+        "126",
+        "13"
+      ]
+    },
+    {
+      "id": "tie_start",
+      "kind": "tie",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><notations><tied type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "tie start",
+      "cells": [
+        "5",
+        "1456",
+        "4",
+        "14"
+      ]
+    },
+    {
+      "id": "slur_start",
+      "kind": "slur",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><notations><slur type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "slur start",
+      "cells": [
+        "5",
+        "1456",
+        "14"
+      ]
+    },
+    {
+      "id": "tuplet_2",
+      "kind": "tuplet",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><time-modification><actual-notes>2</actual-notes><normal-notes>3</normal-notes></time-modification><notations><tuplet type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "2-tuplet",
+      "cells": [
+        "456",
+        "23",
+        "3",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "tuplet_3",
+      "kind": "tuplet",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><notations><tuplet type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "3-tuplet",
+      "cells": [
+        "23",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "tuplet_5",
+      "kind": "tuplet",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><time-modification><actual-notes>5</actual-notes><normal-notes>4</normal-notes></time-modification><notations><tuplet type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "5-tuplet",
+      "cells": [
+        "456",
+        "26",
+        "3",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "tuplet_6",
+      "kind": "tuplet",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><time-modification><actual-notes>6</actual-notes><normal-notes>4</normal-notes></time-modification><notations><tuplet type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "6-tuplet",
+      "cells": [
+        "456",
+        "235",
+        "3",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "tuplet_7",
+      "kind": "tuplet",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes></time-modification><notations><tuplet type=\"start\"/></notations></note></measure></part></score-partwise>",
+      "note": "7-tuplet",
+      "cells": [
+        "456",
+        "2356",
+        "3",
+        "5",
+        "1456"
+      ]
+    },
+    {
+      "id": "interval_2",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 2 C4-D4",
+      "cells": [
+        "5",
+        "1456",
+        "34"
+      ]
+    },
+    {
+      "id": "interval_3",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 3 C4-E4",
+      "cells": [
+        "5",
+        "1456",
+        "346"
+      ]
+    },
+    {
+      "id": "interval_4",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 4 C4-F4",
+      "cells": [
+        "5",
+        "1456",
+        "3456"
+      ]
+    },
+    {
+      "id": "interval_5",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 5 C4-G4",
+      "cells": [
+        "5",
+        "1456",
+        "35"
+      ]
+    },
+    {
+      "id": "interval_6",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 6 C4-A4",
+      "cells": [
+        "5",
+        "1456",
+        "356"
+      ]
+    },
+    {
+      "id": "interval_7",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 7 C4-B4",
+      "cells": [
+        "5",
+        "1456",
+        "25"
+      ]
+    },
+    {
+      "id": "interval_8",
+      "kind": "interval",
+      "xml": "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><note><chord/><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>quarter</type></note></measure></part></score-partwise>",
+      "note": "interval 8 C4-C5",
+      "cells": [
+        "5",
+        "1456",
+        "36"
+      ]
+    }
+  ]
+}

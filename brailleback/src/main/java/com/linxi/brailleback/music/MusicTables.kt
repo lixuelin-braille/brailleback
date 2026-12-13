@@ -1,14 +1,12 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 中文盲文音乐表（GB/T 16431-2008《中国盲文音乐符号》，6 点）。
+ * 中文盲文音乐表（6 点）。
  *
- * 表源与出处：本标准正文 5.1.1–5.1.10、5.5.1 各条，逐条注明条款号；
- * 凡本表没有的符号，不是漏抄，是本轮实现范围之外（见 docs/237 第 6 节）。
+ * 判定基准：**参考实现 Brailix（Music Braille Code 2015 / BANA）**。见 `docs/237` 第 0 节决议。
+ * 第二参考：GB/T 16431-2008《中国盲文音乐符号》，但本轮手上只有 OCR 文本，点位不可靠，
+ * 只在 Brailix 完全没有对应写法时按它补（本表目前没有这种条目）。
  * 点位口径：点序号 d 对应位掩码 1 shl (d-1)，即 dot1=bit0 … dot6=bit5，第 7/8 点恒 0。
- *
- * 与参考实现（Brailix 后端 BANA 2015 体系）的逐条对照见 docs/237 的四栏表；
- * 本文件只收国标点位，参考实现只在国标写法未定的地方提供写法参考（此处没有这种条目）。
  */
 
 package com.linxi.brailleback.music
@@ -17,9 +15,9 @@ package com.linxi.brailleback.music
 internal enum class MusicShape { WHOLE, HALF, QUARTER, EIGHTH }
 
 /**
- * 音符与休止的书写形状，与「实际时值」是一对多的关系：
- * 全音符=十六分音符、二分=三十二分、四分=六十四分、八分=一百二十八分（5.1.1.1）。
- * 同形不同值时用 [MusicTables.noteValueDistinct] 区分（5.1.1.2）。
+ * 音符与休止的书写形状，与「实际时值」是一对多的关系：四种形状每四个时值一循环，
+ * 十六分=全音符形、三十二分=二分形、六十四分=四分形、一百二十八分=八分形（5.1.1.1、5.1.2）。
+ * 同形不同值靠大/小值号区分（[MusicTables.largeValueSign]、[MusicTables.smallValueSign]）。
  */
 internal object MusicTables {
 
@@ -121,22 +119,26 @@ internal object MusicTables {
 
     // ------------------------------------------------------------ 5.1.5 小节号与终止号
 
-    /** 小节线号（逐节记谱法用；普通乐谱的小节线是空一方，见 [measureGap]）。 */
+    /** 小节线号 ⠇（123），逐节记谱法用（参考实现 `barline.bar_line_unusual`）；普通乐谱用空方，见 [measureGap]。 */
     val measureLine: IntArray = mask(123)
 
-    /** 小节未完号（乐谱连接号）：一小节未完需换行时写在行末。 */
+    /** 小节未完号（乐谱连接号）⠐：一小节未完需换行时写在行末（参考实现行末续接）。 */
     val measureContinued: IntArray = mask(5)
 
-    /** 虚小节线号（自由拍乐谱）。 */
+    /** 虚小节线号 ⠉（13），自由拍乐谱用。 */
     val virtualBarLine: IntArray = mask(13)
 
-    /** 全曲终止号。 */
+    /** 全曲终止号 ⠲⠉（126，13）（参考实现 `barline.final_double_bar`）。 */
     val pieceEnd: List<IntArray> = cells(mask(126), mask(13))
 
-    /** 乐段终止号（半终止号）。 */
+    /** 乐段终止号（半终止号）⠲⠉⠄（126，13，3）（参考实现 `barline.sectional_double_bar`）。 */
     val sectionEnd: List<IntArray> = cells(mask(126), mask(13), mask(3))
 
-    /** 普通小节线：一个空方（5.1.5.2「一般用空一方表示小节线」）。 */
+    /**
+     * 普通小节线：一个空方，写在**下一个**小节/声部之前，末尾小节之后不补。
+     * 出处：参考实现 Brailix（BANA 2015）`handlers/barline.py:87-89`（regular 样式不发点位）
+     * 与 `containers.py:178-190`（`music_measure_sep` 空方）。
+     */
     val measureGap: IntArray = IntArray(1)
 
     // ------------------------------------------------------------ 5.1.7 变化音记号
@@ -158,23 +160,24 @@ internal object MusicTables {
 
     // ------------------------------------------------------------ 5.1.1.2 音符时值区分号
 
-    /** 音符时值区分号（分点号）：同形不同值的音符相遇时发。 */
-    val noteValueDistinct: List<IntArray> = cells(mask(126), mask(2))
+    /**
+     * 大音符值号 ⠰⠲⠂：音符值从「小值」切到「大值」时发。
+     * 出处：参考实现 Brailix（BANA 2015）`notes.json` `large_value_sign`、`handlers/notes.py:78-107`。
+     */
+    val largeValueSign: List<IntArray> = cells(mask(45), mask(126), mask(2))
 
     /**
-     * 长时值区分号（自由拍乐谱用）。
-     * 点位与参考实现的 large_value_sign 相同，国标用法限定在自由拍，见 docs/237。
+     * 小音符值号 ⠰⠲⠂（点位与上式只差首格 ⠠）：从「大值」切到「小值」时发。
+     * 出处：参考实现 Brailix（BANA 2015）`notes.json` `small_value_sign`。
      */
-    val longerValueDistinct: List<IntArray> = cells(mask(45), mask(126), mask(2))
-
-    /** 短时值区分号（自由拍乐谱用）。 */
-    val shorterValueDistinct: List<IntArray> = cells(mask(6), mask(126), mask(2))
+    val smallValueSign: List<IntArray> = cells(mask(6), mask(126), mask(2))
 
     // ------------------------------------------------------------ 5.5.1 音程号
 
     /**
      * 音程号 2..8 度（和弦上方各音用，直线记谱法 3.7）。
-     * 1 度（同度号）国标写法在 OCR 里粘连不清，本轮不实现，见 docs/237。
+     * 同度（1 度）没有专用点位：BANA 无同度格，参考实现用二度格 ⠌ 占位（`notes.py:478-491`），
+     * 我们也照它占位，见 [MusicEncoder.emitInterval]。八度用 ⠶ 并可为九度以上再叠一个余数格。
      */
     val intervals: Map<Int, IntArray> = mapOf(
         2 to mask(34),
@@ -213,18 +216,13 @@ internal object MusicTables {
         9 to mask(35),
     )
 
-    // ------------------------------------------------------------ 5.1.1.1 音名
+    // ------------------------------------------------------------ 音名
 
-    /** 音名（大写号 ⠠ + 拉丁字母）：C(6,14) D(6,145) E(6,15) F(6,124) G(6,1245) A(6,1) B(6,12)。 */
-    val noteNames: Map<Char, List<IntArray>> = mapOf(
-        'C' to cells(mask(6), mask(14)),
-        'D' to cells(mask(6), mask(145)),
-        'E' to cells(mask(6), mask(15)),
-        'F' to cells(mask(6), mask(124)),
-        'G' to cells(mask(6), mask(1245)),
-        'A' to cells(mask(6), mask(1)),
-        'B' to cells(mask(6), mask(12)),
-    )
+    /**
+     * 音名（大写号 + 拉丁字母）曾按 OCR 国标抄过一版，但参考实现 Brailix 里根本没有独立音名路径
+     * （音符只查 notes 表出形状，裸字母只经 `profile.bare_letter` 用于术语合成，`utils.py:488`）。
+     * 本轮以 Brailix 为准，不保留一张没有接线、也没有对照对象的表。
+     */
 
     /** MusicXML 音名 step → 音级 1..7（C=1 … B=7）。 */
     fun degreeOf(step: Char): Int = when (step.uppercaseChar()) {
@@ -237,4 +235,64 @@ internal object MusicTables {
         'B' -> 7
         else -> throw IllegalArgumentException("不是七声音级里的音名：$step")
     }
+
+    // ============================================================
+    // 以下五组点位按参考实现（Brailix，BANA 2015）的写法补齐。
+    // 出处：参考实现 Brailix（BANA 2015），其 resources/music/*.json 表标 unchecked；
+    // 表名与行号见 docs/237 第 7 节。GB/T 16431-2008 原文为 OCR 文本，此节不可靠，只作第二参考。
+    // ============================================================
+
+    // -------------------------------------------------------- 5.1.6 拍号（参考实现 meter.json）
+
+    /** 数字号 ⠼（3456）。拍号、大调号前缀都用它。 */
+    val numberSign: IntArray = mask(3456)
+
+    /** 上行数字（即普通盲文数字）：数字号之后写拍号的上方数。 */
+    val digitUpper: Map<Char, IntArray> = mapOf(
+        '0' to mask(245), '1' to mask(1), '2' to mask(12), '3' to mask(14), '4' to mask(145),
+        '5' to mask(15), '6' to mask(124), '7' to mask(1245), '8' to mask(125), '9' to mask(24),
+    )
+
+    /** 降位数字（整体下移一行）：拍号的下方数、连音符序号都用它。 */
+    val digitLower: Map<Char, IntArray> = mapOf(
+        '0' to mask(356), '1' to mask(2), '2' to mask(23), '3' to mask(25), '4' to mask(256),
+        '5' to mask(26), '6' to mask(235), '7' to mask(2356), '8' to mask(236), '9' to mask(35),
+    )
+
+    /** 4/4 拍：⠼⠙⠢（参考实现 `meter.four_four_time`）。 */
+    val timeFourFour: List<IntArray> = cells(mask(3456), mask(145), mask(256))
+
+    /** 6/8 拍：⠼⠣⠦（参考实现 `meter.six_eight_time`）。 */
+    val timeSixEight: List<IntArray> = cells(mask(3456), mask(124), mask(236))
+
+    /** 普通拍号符号 C：⠨⠂（参考实现 `meter.common_time`）。 */
+    val timeCommon: List<IntArray> = cells(mask(46), mask(14))
+
+    /** 二全拍号符号 ¢：⠸⠂（参考实现 `meter.alla_breve_cut_time`）。 */
+    val timeCut: List<IntArray> = cells(mask(456), mask(14))
+
+    // -------------------------------------------------------- 5.1.8 调号（参考实现 accidentals_key.json）
+
+    /** 四个升号的调号：⠼⠙⠩（参考实现 `four_sharp_signature`）。 */
+    val keyFourSharp: List<IntArray> = cells(mask(3456), mask(145), mask(146))
+
+    /** 四个降号的调号：⠼⠙⠢（参考实现 `four_flat_signature`）。 */
+    val keyFourFlat: List<IntArray> = cells(mask(3456), mask(145), mask(126))
+
+    // -------------------------------------------------------- 5.1.9 连线（参考实现 slur.json / tie.json）
+
+    /** 短弧线 ⠉（1-4）：写在起连音符之后（参考实现 `slur.simple_short_slur`）。
+
+     * 出处：参考实现 Brailix（BANA 2015，表标 unchecked）。 */
+    val slur: IntArray = mask(14)
+
+    /** 单音符间同音连线 ⠄⠉（4，1-4）：写在起连音符之后（参考实现 `tie.tie_between_single_notes`）。
+
+     * 出处：参考实现 Brailix（BANA 2015，表标 unchecked）。 */
+    val tieSamePitch: List<IntArray> = cells(mask(4), mask(14))
+
+    /** 和弦上的连线/同音连线 ⠨⠉（46，1-4）：压在所有音程号之后（参考实现 `tie.tie_between_chords`）。
+
+     * 出处：参考实现 Brailix（BANA 2015，表标 unchecked）。 */
+    val chordConnection: List<IntArray> = cells(mask(46), mask(14))
 }

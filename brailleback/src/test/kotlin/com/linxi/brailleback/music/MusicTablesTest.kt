@@ -82,10 +82,10 @@ class MusicTablesTest {
     }
 
     @Test
-    fun `5_1_1_2 音符时值区分号`() {
-        assertRow("5.1.1.2 音符时值区分号(分点号)", "126,2", MusicTables.noteValueDistinct)
-        assertRow("5.1.1.2 长时值区分号", "45,126,2", MusicTables.longerValueDistinct)
-        assertRow("5.1.1.2 短时值区分号", "6,126,2", MusicTables.shorterValueDistinct)
+    fun `音符值号大号与小号`() {
+        // 出处：参考实现 Brailix（BANA 2015）notes.json large_value_sign / small_value_sign。
+        assertRow("大音符值号", "45,126,2", MusicTables.largeValueSign)
+        assertRow("小音符值号", "6,126,2", MusicTables.smallValueSign)
     }
 
     @Test
@@ -113,14 +113,33 @@ class MusicTablesTest {
     }
 
     @Test
-    fun `5_1_1_1 音名大写号加拉丁字母`() {
-        assertRow("5.1.1.1 音名 C", "6,14", MusicTables.noteNames.getValue('C'))
-        assertRow("5.1.1.1 音名 D", "6,145", MusicTables.noteNames.getValue('D'))
-        assertRow("5.1.1.1 音名 E", "6,15", MusicTables.noteNames.getValue('E'))
-        assertRow("5.1.1.1 音名 F", "6,124", MusicTables.noteNames.getValue('F'))
-        assertRow("5.1.1.1 音名 G", "6,1245", MusicTables.noteNames.getValue('G'))
-        assertRow("5.1.1.1 音名 A", "6,1", MusicTables.noteNames.getValue('A'))
-        assertRow("5.1.1.1 音名 B", "6,12", MusicTables.noteNames.getValue('B'))
+    fun `拍号与调号点位`() {
+        // 出处：参考实现 Brailix（BANA 2015）meter.json / accidentals_key.json。
+        assertCells("数字号", "3456", MusicTables.numberSign)
+        assertRow("四四拍", "3456,145,256", MusicTables.timeFourFour)
+        assertRow("六八拍", "3456,124,236", MusicTables.timeSixEight)
+        assertRow("普通拍号 C", "46,14", MusicTables.timeCommon)
+        assertRow("二全拍号 ¢", "456,14", MusicTables.timeCut)
+        assertRow("四个升号调号", "3456,145,146", MusicTables.keyFourSharp)
+        assertRow("四个降号调号", "3456,145,126", MusicTables.keyFourFlat)
+    }
+
+    @Test
+    fun `上行数字与降位数字`() {
+        assertCells("上行 2", "12", MusicTables.digitUpper.getValue('2'))
+        assertCells("上行 4", "145", MusicTables.digitUpper.getValue('4'))
+        assertCells("降位 4", "256", MusicTables.digitLower.getValue('4'))
+        assertCells("降位 8", "236", MusicTables.digitLower.getValue('8'))
+        assertEquals("上行数字 10 档", 10, MusicTables.digitUpper.size)
+        assertEquals("降位数字 10 档", 10, MusicTables.digitLower.size)
+    }
+
+    @Test
+    fun `连线点位`() {
+        // 出处：参考实现 Brailix（BANA 2015）slur.json / tie.json。
+        assertCells("弧线", "14", MusicTables.slur)
+        assertRow("同音连线", "4,14", MusicTables.tieSamePitch)
+        assertRow("和弦连线", "46,14", MusicTables.chordConnection)
     }
 
     @Test

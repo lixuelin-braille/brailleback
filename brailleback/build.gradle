@@ -114,6 +114,9 @@ dependencies {
     // 主源码直接使用协程（界面层 lifecycleScope、服务桥接层的取消作用域），按「直接用就直接声明」写。
     implementation libs.kotlinx.coroutines.android
     testImplementation libs.junit
+    // 音乐通道的 Brailix 点位夹具是 JSON（test/resources/music/brailix-music-points.json），
+    // 单测用 gson 解析后逐格断言；不引入 kotlinx.serialization（改编译器插件太重）。
+    testImplementation libs.gson
     // 虚拟时间验证定时器（空闲清屏 / 运动去抖 / 闪烁），不用真等三分钟。
     testImplementation libs.kotlinx.coroutines.test
     // 仪器测试：只做「真机/模拟器上真的能起来」的冒烟。版本锁在本机离线缓存已有的组合，

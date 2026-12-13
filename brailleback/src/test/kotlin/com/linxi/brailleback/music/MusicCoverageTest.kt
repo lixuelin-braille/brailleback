@@ -6,10 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 中文盲文音乐通道的覆盖回归（GB/T 16431-2008 第 5.1、5.5.1 条）。
+ * 音乐通道行为回归。
  *
- * 每条用例对应一条条款；期望值按「点序号」逐方写出来，和表测试互为交叉：
- * 表测试管「点位对不对」，本文件管「什么时候发、发在哪、发几方」。
+ * 判定基准是**参考实现 Brailix（BANA 2015）**，不是 OCR 国标（见 docs/237 决议）。
+ * 本文件的期望值按点序号逐方写死；与 `brailix-music-points.json` 夹具互为交叉：
+ * 夹具管「Brailix 实际发什么」，这里管「同一个输入我们也发同样的东西」。
  */
 class MusicCoverageTest {
 
@@ -27,7 +28,8 @@ class MusicCoverageTest {
         append("</part></score-partwise>")
     }
 
-    private fun measure(vararg notes: String): String = "<measure number=\"1\">" + notes.joinToString("") + "</measure>"
+    private fun measure(vararg notes: String): String =
+        "<measure number=\"1\">" + notes.joinToString("") + "</measure>"
 
     private fun note(
         step: String,
@@ -44,89 +46,87 @@ class MusicCoverageTest {
     private fun braille(xml: String, cellsPerLine: Int = MusicBraille.DEFAULT_CELLS_PER_LINE): String =
         MusicBraille.encode(xml, cellsPerLine = cellsPerLine).unicode
 
-    // ---------------------------------------------------------------- 5.1.4 音组号
+    private val finalBar = "<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>"
+    private val sectionBar = "<barline location=\"right\"><bar-style>light-light</bar-style></barline>"
+
+    // ---------------------------------------------------------------- 音组号（参考实现 utils.py:190-207）
 
     @Test
-    fun `5_1_4_2 首音必发音组号，同组五度以内不再发`() {
-        // C4 D4 E4：音级差 1、2，都在五度以内，只有第一个音带 ⠢ 小字一组号。
-        assertEquals(u("5", "1456", "156", "1246", "0"), braille(score(measure(
-            note("C", 4, "quarter"), note("D", 4, "quarter"), note("E", 4, "quarter"),
+    fun `首音必发音组号，同组五度以内不再发`() {
+        assertEquals(
+            u("5", "1456", "156", "1246"),
+            braille(score(measure(note("C", 4, "quarter"), note("D", 4, "quarter"), note("E", 4, "quarter")))),
+        )
+    }
+
+    @Test
+    fun `同音组六度以上补音组号`() {
+        assertEquals(u("5", "1456", "5", "2456"), braille(score(measure(note("C", 4, "quarter"), note("B", 4, "quarter")))))
+    }
+
+    @Test
+    fun `跨音组三度以内不补音组号`() {
+        assertEquals(u("456", "2456", "1456"), braille(score(measure(note("B", 3, "quarter"), note("C", 4, "quarter")))))
+    }
+
+    @Test
+    fun `跨音组四度以上补音组号`() {
+        assertEquals(u("456", "2456", "5", "1246"), braille(score(measure(note("B", 3, "quarter"), note("E", 4, "quarter")))))
+    }
+
+    // ---------------------------------------------------------------- 音符值号（参考实现 notes.py:78-107）
+
+    @Test
+    fun `值大类由大转小发小值号`() {
+        // 四分（大值）→ 十六分（小值）：小值号 ⠰⠲⠂ 在前，十六分仍用全音符形。
+        assertEquals(u("5", "1456", "6", "126", "2", "13456"), braille(score(measure(
+            note("C", 4, "quarter"), note("C", 4, "16th"),
         ))))
     }
 
     @Test
-    fun `5_1_4_2 同音组六度以上补音组号`() {
-        // C4 → B4 是七度，超过五度，补 ⠢。
-        assertEquals(u("5", "1456", "5", "2456", "0"), braille(score(measure(
-            note("C", 4, "quarter"), note("B", 4, "quarter"),
+    fun `值大类由小转大发大值号`() {
+        // 十六分（小值）→ 二分（大值）：大值号 ⠰⠂⠲⠂ 在前。
+        assertEquals(u("5", "13456", "45", "126", "2", "1345"), braille(score(measure(
+            note("C", 4, "16th"), note("C", 4, "half"),
         ))))
     }
 
     @Test
-    fun `5_1_4_2 跨音组三度以内不补音组号`() {
-        // B3 → C4 跨音组，但只差二度，三度以内，不补。
-        assertEquals(u("456", "2456", "1456", "0"), braille(score(measure(
-            note("B", 3, "quarter"), note("C", 4, "quarter"),
+    fun `同一值大类内换形状不发值号`() {
+        // 四分 → 八分都在大值类，换形状也不发号（这一点与 OCR 国标口径不同，以 Brailix 为准）。
+        // 第二个音是八分音符的 D4，按八分形状的写法是 ⠑（点 1-5）。
+        assertEquals(u("5", "1456", "15"), braille(score(measure(
+            note("C", 4, "quarter"), note("D", 4, "eighth"),
         ))))
     }
 
     @Test
-    fun `5_1_4_2 跨音组四度以上补音组号`() {
-        // B3 → E4 跨音组且是四度，补 ⠢。
-        assertEquals(u("456", "2456", "5", "1246", "0"), braille(score(measure(
-            note("B", 3, "quarter"), note("E", 4, "quarter"),
-        ))))
+    fun `首音不发值号`() {
+        assertEquals(u("5", "145"), braille(score(measure(note("C", 4, "eighth")))))
     }
 
-    // ---------------------------------------------------------------- 5.1.1 音符 / 5.1.1.2 时值区分号
+    // ---------------------------------------------------------------- 附点 / 休止
 
     @Test
-    fun `5_1_1_2 同形不同值补音符时值区分号`() {
-        // 全音符 C4 后接十六分音符 C4：盲文同形，必须补 ⠲⠂。
-        assertEquals(u("5", "13456", "126", "2", "13456", "0"), braille(score(measure(
-            note("C", 4, "whole"), note("C", 4, "16th"),
-        ))))
+    fun `附点与复附点`() {
+        assertEquals(u("5", "1456", "3"), braille(score(measure(note("C", 4, "quarter", dots = 1)))))
+        assertEquals(u("5", "1456", "3", "3"), braille(score(measure(note("C", 4, "quarter", dots = 2)))))
     }
 
     @Test
-    fun `5_1_1_2 同形同值不补区分号`() {
-        assertEquals(u("5", "1456", "156", "0"), braille(score(measure(
-            note("C", 4, "quarter"), note("D", 4, "quarter"),
-        ))))
+    fun `休止符与整小节休止用全休止符`() {
+        assertEquals(u("1236"), braille(score(measure(rest("quarter")))))
+        assertEquals(u("134"), braille(score(measure(rest("quarter", measureRest = true)))))
     }
 
-    @Test
-    fun `5_1_1_1 三十二分与二分音符同形`() {
-        // D4 二分 = ⠂⠙；D4 三十二分同形，补时值区分号。
-        assertEquals(u("5", "135", "126", "2", "135", "0"), braille(score(measure(
-            note("D", 4, "half"), note("D", 4, "32nd"),
-        ))))
-    }
-
-    // ---------------------------------------------------------------- 5.1.3 附点
+    // ---------------------------------------------------------------- 变音
 
     @Test
-    fun `5_1_3 附点与复附点`() {
-        assertEquals(u("5", "1456", "3", "0"), braille(score(measure(note("C", 4, "quarter", dots = 1)))))
-        assertEquals(u("5", "1456", "3", "3", "0"), braille(score(measure(note("C", 4, "quarter", dots = 2)))))
-    }
-
-    // ---------------------------------------------------------------- 5.1.2 休止符
-
-    @Test
-    fun `5_1_2 休止符与整小节休止用全休止符`() {
-        assertEquals(u("1236", "0"), braille(score(measure(rest("quarter")))))
-        assertEquals(u("134", "0"), braille(score(measure(rest("quarter", measureRest = true)))))
-    }
-
-    // ---------------------------------------------------------------- 5.1.7 变化音
-
-    @Test
-    fun `5_1_7_2 升号写音符前，一小节内同音名只发一次，还原要补记号`() {
+    fun `变音写音符前，音组号紧随音符`() {
         val sharp = "<accidental>sharp</accidental>"
         assertEquals(
-            // 变音在音组号前：音组号与音符之间不许夹别的符号（5.1.4.2）。
-            u("146", "5", "1456", "1456", "16", "1456", "0"),
+            u("146", "5", "1456", "1456", "16", "1456"),
             braille(score(measure(
                 note("C", 4, "quarter", extra = sharp),
                 note("C", 4, "quarter", extra = sharp),
@@ -136,83 +136,146 @@ class MusicCoverageTest {
     }
 
     @Test
-    fun `5_1_7_2 换小节后同一音名重新发记号`() {
+    fun `换小节后同一音名重新发记号`() {
         val sharp = "<accidental>sharp</accidental>"
         assertEquals(
-            u("146", "5", "1456", "0", "146", "1456", "0"),
-            braille(score(
-                measure(note("C", 4, "quarter", extra = sharp)),
-                measure(note("C", 4, "quarter", extra = sharp)),
-            )),
+            u("146", "5", "1456", "0", "146", "1456"),
+            braille(score(measure(note("C", 4, "quarter", extra = sharp)), measure(note("C", 4, "quarter", extra = sharp)))),
         )
     }
 
-    // ---------------------------------------------------------------- 5.1.5 小节线
+    @Test
+    fun `只有 alter 没有 accidental 时也要出升降号`() {
+        // 参考实现故意不读 <alter>（utils.py:121-123），这是它漏掉的功能，我们补上并锁在这里。
+        val alterSharp = "<pitch><step>C</step><octave>4</octave><alter>1</alter></pitch><type>quarter</type>"
+        val alterFlat = "<pitch><step>C</step><octave>4</octave><alter>-1</alter></pitch><type>quarter</type>"
+        assertEquals(
+            u("146", "5", "1456", "126", "1456"),
+            braille(score(measure("<note>$alterSharp</note>", "<note>$alterFlat</note>"))),
+        )
+    }
 
     @Test
-    fun `5_1_5_2 普通小节线是空一方，全曲终止换成终止号`() {
-        val finalBar = "<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>"
+    fun `alter 为零不发还原号`() {
+        // 导出工具常写 <alter>0</alter>；那不是「还原」，不该乱发还原号。
+        val alterZero = "<pitch><step>C</step><octave>4</octave><alter>0</alter></pitch><type>quarter</type>"
+        assertEquals(u("5", "1456"), braille(score(measure("<note>$alterZero</note>"))))
+    }
+
+    // ---------------------------------------------------------------- 小节线与终止线（参考实现 barline.py）
+
+    @Test
+    fun `普通小节线只在小节之间隔一个空方，末尾不补`() {
+        assertEquals(
+            u("5", "1456", "0", "156"),
+            braille(score(measure(note("C", 4, "quarter")), measure(note("D", 4, "quarter")))),
+        )
+    }
+
+    @Test
+    fun `全曲终止号在末小节`() {
         assertEquals(
             u("5", "1456", "0", "156", "126", "13"),
-            braille(score(
-                measure(note("C", 4, "quarter")),
-                measure(note("D", 4, "quarter") + finalBar),
-            )),
+            braille(score(measure(note("C", 4, "quarter")), measure(note("D", 4, "quarter") + finalBar))),
         )
     }
 
     @Test
-    fun `5_1_5_2 乐段终止用半终止号`() {
-        val sectionBar = "<barline location=\"right\"><bar-style>light-light</bar-style></barline>"
-        assertEquals(
-            u("5", "1456", "126", "13", "3"),
-            braille(score(measure(note("C", 4, "quarter") + sectionBar))),
-        )
+    fun `乐段终止号在末小节`() {
+        assertEquals(u("5", "1456", "126", "13", "3"), braille(score(measure(note("C", 4, "quarter") + sectionBar))))
+    }
+
+    // ---------------------------------------------------------------- 拍号 / 调号（参考实现 meter.json / accidentals_key.json）
+
+    @Test
+    fun `四四拍与二四拍`() {
+        val fourFour = "<attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>"
+        val twoFour = "<attributes><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+        assertEquals(u("3456", "145", "256", "5", "1456"), braille(score(measure(fourFour + note("C", 4, "quarter")))))
+        assertEquals(u("3456", "12", "256", "5", "1456"), braille(score(measure(twoFour + note("C", 4, "quarter")))))
     }
 
     @Test
-    fun `5_1_5_2 一小节未完折行，行末补小节未完号`() {
-        // 每行 3 方：⠢⠹ 占两方，⠱ 加进来会挤掉行末的小节未完号，所以在 ⠱ 前折行。
-        assertEquals(
-            u("5", "1456", "5") + "\n" + u("156", "1246", "0"),
-            braille(score(measure(
-                note("C", 4, "quarter"), note("D", 4, "quarter"), note("E", 4, "quarter"),
-            )), cellsPerLine = 3),
-        )
+    fun `普通拍号与二全拍号符号`() {
+        val common = "<attributes><time symbol=\"common\"><beats>4</beats><beat-type>4</beat-type></time></attributes>"
+        val cut = "<attributes><time symbol=\"cut\"><beats>2</beats><beat-type>2</beat-type></time></attributes>"
+        assertEquals(u("46", "14", "5", "1456"), braille(score(measure(common + note("C", 4, "quarter")))))
+        assertEquals(u("456", "14", "5", "1456"), braille(score(measure(cut + note("C", 4, "quarter")))))
     }
 
     @Test
-    fun `小节边界折行不补小节未完号`() {
-        assertEquals(
-            u("5", "1456", "0") + "\n" + u("156", "0"),
-            braille(score(
-                measure(note("C", 4, "quarter")),
-                measure(note("D", 4, "quarter")),
-            ), cellsPerLine = 3),
-        )
+    fun `六个降号的调号用数字号加数字加降号`() {
+        val sixFlats = "<attributes><key><fifths>-6</fifths></key></attributes>"
+        assertEquals(u("3456", "124", "126", "5", "1456"), braille(score(measure(sixFlats + note("C", 4, "quarter")))))
     }
 
-    // ---------------------------------------------------------------- 和弦与音程号
+    @Test
+    fun `三个升号的调号重复三次记号`() {
+        val threeSharps = "<attributes><key><fifths>3</fifths></key></attributes>"
+        assertEquals(u("146", "146", "146", "5", "1456"), braille(score(measure(threeSharps + note("C", 4, "quarter")))))
+    }
 
     @Test
-    fun `5_5_1 和弦最低音按音符写，上方各音用音程号`() {
+    fun `四个升号的调号用数字号加数字加记号`() {
+        val fourSharps = "<attributes><key><fifths>4</fifths></key></attributes>"
+        assertEquals(u("3456", "145", "146", "5", "1456"), braille(score(measure(fourSharps + note("C", 4, "quarter")))))
+    }
+
+    @Test
+    fun `C 大调不发调号`() {
+        val natural = "<attributes><key><fifths>0</fifths></key></attributes>"
+        assertEquals(u("5", "1456"), braille(score(measure(natural + note("C", 4, "quarter")))))
+    }
+
+    // ---------------------------------------------------------------- 连线（参考实现 slur.json / tie.json）
+
+    @Test
+    fun `同音连线写在起连音符之后`() {
+        val xml = score(measure(note("C", 4, "quarter", extra = "<tie type=\"start\"/>"), note("C", 4, "quarter")))
+        assertEquals(u("5", "1456", "4", "14", "1456"), braille(xml))
+    }
+
+    @Test
+    fun `弧线写在起连音符之后`() {
+        val slur = "<notations><slur type=\"start\" number=\"1\"/></notations>"
+        val xml = score(measure(note("C", 4, "quarter", extra = slur), note("D", 4, "quarter")))
+        assertEquals(u("5", "1456", "14", "156"), braille(xml))
+    }
+
+    // ---------------------------------------------------------------- 和弦与音程号（参考实现 notes.py:462-520）
+
+    @Test
+    fun `和弦最低音按音符写，上方各音用音程号`() {
         val chordNote = { step: String ->
             "<note><chord/><pitch><step>$step</step><octave>4</octave></pitch><type>quarter</type></note>"
         }
-        val chordXml = score(measure(note("C", 4, "quarter") + chordNote("E") + chordNote("G")))
-        assertEquals(
-            u("5", "1456", "346", "35", "0"),
-            braille(chordXml),
-        )
+        val xml = score(measure(note("C", 4, "quarter") + chordNote("E") + chordNote("G")))
+        assertEquals(u("5", "1456", "346", "35"), braille(xml))
     }
 
-    // ---------------------------------------------------------------- 5.1.10 连音符
+    @Test
+    fun `八度用八度音程格，九度先八度格再加二度`() {
+        val chordNote = { step: String, octave: Int ->
+            "<note><chord/><pitch><step>$step</step><octave>$octave</octave></pitch><type>quarter</type></note>"
+        }
+        assertEquals(u("5", "1456", "36"), braille(score(measure(note("C", 4, "quarter") + chordNote("C", 5)))))
+        assertEquals(u("5", "1456", "36", "34"), braille(score(measure(note("C", 4, "quarter") + chordNote("D", 5)))))
+    }
 
     @Test
-    fun `5_1_10 三连音只发一次简写号`() {
+    fun `和弦同音按二度格占位`() {
+        // 参考实现的做法（BANA 无同度格，用二度格占位并告警，notes.py:478-491）；本轮按它执行。
+        val chordNote = "<note><chord/><pitch><step>C</step><octave>4</octave></pitch><type>quarter</type></note>"
+        assertEquals(u("5", "1456", "34"), braille(score(measure(note("C", 4, "quarter") + chordNote))))
+    }
+
+    // ---------------------------------------------------------------- 连音符（参考实现 utils.py:496-516）
+
+    @Test
+    fun `三连音只发一次简写号`() {
         val tuplet = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
         assertEquals(
-            u("23", "5", "145", "124", "125", "0"),
+            u("23", "5", "145", "124", "125"),
             braille(score(measure(
                 note("C", 4, "eighth", extra = tuplet),
                 note("E", 4, "eighth", extra = tuplet),
@@ -222,11 +285,26 @@ class MusicCoverageTest {
     }
 
     @Test
-    fun `5_1_10 五连音用起始格加降位数字加末尾格`() {
+    fun `五连音用起始格加降位数字加末尾格`() {
         val tuplet = "<time-modification><actual-notes>5</actual-notes><normal-notes>4</normal-notes></time-modification>"
+        assertEquals(u("456", "26", "3", "5", "145"), braille(score(measure(note("C", 4, "eighth", extra = tuplet)))))
+    }
+
+    // ---------------------------------------------------------------- 折行
+
+    @Test
+    fun `一小节未完折行，行末补小节未完号`() {
         assertEquals(
-            u("456", "26", "3", "5", "145", "0"),
-            braille(score(measure(note("C", 4, "eighth", extra = tuplet)))),
+            u("5", "1456", "5") + "\n" + u("156", "1246"),
+            braille(score(measure(note("C", 4, "quarter"), note("D", 4, "quarter"), note("E", 4, "quarter"))), cellsPerLine = 3),
+        )
+    }
+
+    @Test
+    fun `小节边界折行不补小节未完号`() {
+        assertEquals(
+            u("5", "1456", "0") + "\n" + u("156"),
+            braille(score(measure(note("C", 4, "quarter")), measure(note("D", 4, "quarter"))), cellsPerLine = 3),
         )
     }
 
@@ -239,9 +317,7 @@ class MusicCoverageTest {
         )))
         val chars = result.unicode.filter { it != '\n' }
         assertEquals(result.cells.size, chars.length)
-        chars.forEachIndexed { index, ch ->
-            assertEquals("第 $index 方", result.cells[index], ch.code - 0x2800)
-        }
+        chars.forEachIndexed { index, ch -> assertEquals("第 $index 方", result.cells[index], ch.code - 0x2800) }
     }
 
     @Test
@@ -262,9 +338,7 @@ class MusicCoverageTest {
 
     @Test
     fun `缺少 type 的音符按四分音符兜底`() {
-        val result = MusicBraille.encode(score(measure(
-            "<note><pitch><step>C</step><octave>4</octave></pitch></note>",
-        )))
-        assertEquals(u("5", "1456", "0"), result.unicode)
+        val result = MusicBraille.encode(score(measure("<note><pitch><step>C</step><octave>4</octave></pitch></note>")))
+        assertEquals(u("5", "1456"), result.unicode)
     }
 }
