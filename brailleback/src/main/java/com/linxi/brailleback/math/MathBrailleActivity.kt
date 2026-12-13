@@ -310,7 +310,7 @@ class MathBrailleActivity : AppCompatActivity() {
         }
         if (text.isBlank()) return DocumentOutcome.Empty
         // 整篇翻译放到调用方的 IO 线程里做（这里一定跑在 IO），主线程只负责显示。
-        return DocumentOutcome.Ok(MathDocumentBraille.encode(text, chineseProvider))
+        return DocumentOutcome.Ok(MathDocumentBraille.encode(text, chineseProvider, dotsPerCell))
     }
 
     /** 带 16 MB 上限的流式读取；超过就直接判过大，不把整份文档塞进内存。 */
