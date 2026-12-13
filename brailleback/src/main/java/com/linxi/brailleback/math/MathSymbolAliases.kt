@@ -22,13 +22,52 @@ package com.linxi.brailleback.math
 
 internal object MathSymbolAliases {
 
-    /** 长度有序不重要：三条互不重叠，逐个替换不会互相触发。 */
+    /** 长度有序不重要：各条互不重叠，逐个替换不会互相触发。 */
     private val replacements: List<Pair<String, String>> = listOf(
         "\u2103" to "\u00B0C",
         "\u2033" to "\u2032\u2032",
         "\u00B5" to "\u03BC",
         "\u00B7" to "\u22C5",
     )
+
+    /**
+     * 上标字符（`x²`、`m³`、`10⁻³`）→ 线性上标写法。
+     *
+     * 教材里这些是直接打的单个字符，表里没有；展开成 `^2` 这种线性写法后走同一套
+     * 上标结构。连续一段上标只发一个 `^`；带正负号的（`10⁻³`）整体加括号，
+     * 读作「10 的 负3 次方」，不然 `10^-^3` 会被解析器当成两个上标。
+     */
+    private val SUPERSCRIPTS: Map<Char, String> = mapOf(
+        '\u2070' to "0", '\u00B9' to "1", '\u00B2' to "2", '\u00B3' to "3",
+        '\u2074' to "4", '\u2075' to "5", '\u2076' to "6", '\u2077' to "7",
+        '\u2078' to "8", '\u2079' to "9", '\u207A' to "+", '\u207B' to "-",
+    )
+
+    private fun expandSuperscripts(text: String): String {
+        if (text.none { it in SUPERSCRIPTS }) return text
+        val out = StringBuilder(text.length + 8)
+        val run = StringBuilder()
+        for (ch in text) {
+            val mapped = SUPERSCRIPTS[ch]
+            if (mapped == null) {
+                appendRun(out, run)
+                out.append(ch)
+            } else {
+                run.append(mapped)
+            }
+        }
+        appendRun(out, run)
+        return out.toString()
+    }
+
+    private fun appendRun(out: StringBuilder, run: StringBuilder) {
+        if (run.isEmpty()) return
+        val body = run.toString()
+        run.setLength(0)
+        val needsParens = body.length > 1 && (body.contains('+') || body.contains('-'))
+        out.append('^')
+        if (needsParens) out.append('(').append(body).append(')') else out.append(body)
+    }
 
     /** 数理化里表内没有、但能同义展开的字符，统一在这里换成有表项的写法。 */
     fun normalize(text: String): String {
@@ -37,6 +76,6 @@ internal object MathSymbolAliases {
         for ((from, to) in replacements) {
             if (out.contains(from)) out = out.replace(from, to)
         }
-        return out
+        return expandSuperscripts(out)
     }
 }

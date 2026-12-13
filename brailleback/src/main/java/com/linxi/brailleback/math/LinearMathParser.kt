@@ -82,6 +82,23 @@ internal object LinearMathParser {
         object Slash : Tok()
     }
 
+    /**
+     * 切一段标识符。标志符开头如果是已登记的函数名（sin、cos、arcsin…），先把它单独
+     * 切出来：`sinA` 是两个记号 sin / A，读作函数符 + 字母，而不是 s i n A 逐个字母。
+     * 只切「函数名 + 后面还有字母」的形态，单独一个 `sin` 也照常切出，等价不变。
+     */
+    private fun identAt(text: String, start: Int): IdentHead {
+        var j = start
+        while (j < text.length && text[j].isLetter()) j++
+        val run = text.substring(start, j)
+        val fn = MathTables.functions.keys
+            .filter { run.length > it.length && run.startsWith(it) }
+            .maxByOrNull { it.length }
+        return if (fn == null) IdentHead(run, j) else IdentHead(fn, start + fn.length)
+    }
+
+    private data class IdentHead(val text: String, val end: Int)
+
     /** 中文输入法常把半角符号转成全角/Unicode 变体；先归一到线性子集识别的字符。 */
     private fun normalize(input: String): String = MathFullwidth.normalize(input)
 
@@ -91,37 +108,55 @@ internal object LinearMathParser {
         var i = 0
         while (i < text.length) {
             val ch = text[i]
-            when {
-                ch.isWhitespace() -> i++
+            i = when {
+                ch.isWhitespace() -> i + 1
                 ch.isLetter() -> {
-                    var j = i
-                    while (j < text.length && text[j].isLetter()) j++
-                    out.add(Tok.Ident(text.substring(i, j)))
-                    i = j
+                    val head = identAt(text, i)
+                    out.add(Tok.Ident(head.text))
+                    head.end
                 }
                 ch.isDigit() -> {
-                    var j = i
-                    while (j < text.length && text[j].isDigit()) j++
-                    out.add(Tok.Number(text.substring(i, j)))
-                    i = j
+                    val end = numberEnd(text, i)
+                    out.add(Tok.Number(text.substring(i, end)))
+                    end
                 }
-                ch == '√' -> { out.add(Tok.Sqrt); i++ }
-                ch == '^' -> { out.add(Tok.Caret); i++ }
-                ch == '_' -> { out.add(Tok.Underscore); i++ }
-                ch == '/' -> { out.add(Tok.Slash); i++ }
-                ch == '(' -> { out.add(Tok.LParen("(")); i++ }
-                ch == ')' -> { out.add(Tok.RParen(")")); i++ }
-                ch == '[' -> { out.add(Tok.LBracket("[")); i++ }
-                ch == ']' -> { out.add(Tok.RBracket("]")); i++ }
-                ch == '{' -> { out.add(Tok.LBrace("{")); i++ }
-                ch == '}' -> { out.add(Tok.RBrace("}")); i++ }
-                ch in LINEAR_OPERATORS -> {
-                    out.add(Tok.Op(ch.toString())); i++
+                else -> {
+                    out.add(singleCharToken(ch))
+                    i + 1
                 }
-                else -> throw IllegalArgumentException("线性写法含无法识别的字符：'$ch'")
             }
         }
         return out
+    }
+
+    /**
+     * 一个数到哪儿结束。整数之外还吃一段小数：`1.5`、`0.25` 要当一个数整体交给编码器
+     * （数字内部小数点、不再补发数字号）。以前小数点被当成二元运算符，读成「1 . 5」。
+     */
+    private fun numberEnd(text: String, start: Int): Int {
+        var j = start
+        while (j < text.length && text[j].isDigit()) j++
+        val hasFraction = j + 1 < text.length && text[j] == '.' && text[j + 1].isDigit()
+        if (!hasFraction) return j
+        j++
+        while (j < text.length && text[j].isDigit()) j++
+        return j
+    }
+
+    /** 单字符记号；不在子集里的字符直接报可读原因。 */
+    private fun singleCharToken(ch: Char): Tok = when (ch) {
+        '√' -> Tok.Sqrt
+        '^' -> Tok.Caret
+        '_' -> Tok.Underscore
+        '/' -> Tok.Slash
+        '(' -> Tok.LParen("(")
+        ')' -> Tok.RParen(")")
+        '[' -> Tok.LBracket("[")
+        ']' -> Tok.RBracket("]")
+        '{' -> Tok.LBrace("{")
+        '}' -> Tok.RBrace("}")
+        in LINEAR_OPERATORS -> Tok.Op(ch.toString())
+        else -> throw IllegalArgumentException("线性写法含无法识别的字符：'$ch'")
     }
 
     /**
@@ -129,17 +164,21 @@ internal object LinearMathParser {
      *
      * 前一段是四则/关系/单位符号；后一段是初中几何、代数必用的几个单字符号，
      * 它们本来就在符号表里，只是夹在算式里时被当成「无法识别的字符」挡住了：
-     * 比号 `:` `∶`、圆心 `⊙`、角 `∠`、垂直 `⊥`、平行 `∥`、因为所以 `∵∴`、
-     * 全等相似 `≅∽≌`、约等不等 `≈≠`、集合 `∪∩∈`、无穷 `∞`、箭头 `→⇌`、
-     * 气体/沉淀 `↑↓`。表里没有的（⌒ 弧）仍然不列，照旧报无表项。
+     * 比号 `:` `∶`、圆心 `⊙`、角 `∠`、垂直 `⊥`、平行 `∥`、三角形 `△`、因为所以
+     * `∵∴`、全等相似 `≅∽≌`、约等不等 `≈≠`、集合 `∪∩∈`、无穷 `∞`、箭头 `→⇌`、
+     * 气体/沉淀 `↑↓`、教材乘点 `⋅`（别名把 `·` 换成它）、绝对值竖线 `|`。
+     * 表里没有的（⌒ 弧）仍然不列，照旧报无表项。
      */
     private val LINEAR_OPERATORS: Set<Char> = (
-        "+-=<>≤≥±×÷·.,°′%" +
-            ":∶⊙∠⊥∥∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓"
+        "+-=<>≤≥±×÷·⋅.,°′%" +
+            ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓|"
         ).toSet()
 
-    /** 可以悬空收尾的单位性符号：`45°`、`30′`、`25%`、`CO2↑` 后面不需要再跟操作数。 */
-    private val TRAILING_UNIT_OPS = setOf("°", "′", "%", "↑", "↓")
+    /**
+     * 可以悬空收尾的后置符号：`45°`、`30′`、`25%`、`CO2↑`、`|x|` 结尾的竖线，
+     * 后面不需要再跟操作数。`20′′`（秒）是两个后置符号连着写，也允许。
+     */
+    private val POSTFIX_OPS = setOf("°", "′", "%", "↑", "↓", "|")
 
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
@@ -181,17 +220,29 @@ internal object LinearMathParser {
         private fun appendNext(children: MutableList<Element>, stopOnComma: Boolean): Boolean {
             val t = peek() ?: return false
             if (t is Tok.Op && stopOnComma && t.text == ",") return false
-            if (t is Tok.Op) {
-                next()
-                val mo = doc.createElement("mo")
-                mo.textContent = t.text
-                children.add(mo)
-                // 单位性符号（° ′ %）可以只有左边：`45°`、`25%` 说到这儿就完了。
-                if (peek() == null && t.text in TRAILING_UNIT_OPS) return false
-                children.add(parseTerm())
-                return true
-            }
+            if (t is Tok.Op) return appendOperator(children, t)
             if (!startsFactor(t)) return false
+            children.add(parseTerm())
+            return true
+        }
+
+        /**
+         * 追加一个运算符及其右操作数。后置符号（° ′ % ↑ ↓ |）可以没有右操作数：
+         * `45°`、`25%`、`|x|` 说到这儿就完了；`20′′`（秒）是两个后置符号连着写，
+         * 也照此放过。
+         */
+        private fun appendOperator(children: MutableList<Element>, t: Tok.Op): Boolean {
+            next()
+            val mo = doc.createElement("mo")
+            mo.textContent = t.text
+            children.add(mo)
+            if (t.text in POSTFIX_OPS) {
+                val after = peek()
+                if (after == null) return false
+                // 后置符号后面是另一个运算符（`|x|=5`、`20′′`、`45°` 后接 `+`）时，
+                // 说明这里已经说完了：不再向下要操作数，交给下一轮把运算符接上。
+                if (after is Tok.Op) return true
+            }
             children.add(parseTerm())
             return true
         }
@@ -242,7 +293,9 @@ internal object LinearMathParser {
             var base = parseFactor()
             while (peek() is Tok.Caret || peek() is Tok.Underscore) {
                 val kind = next()
-                val child = parseFactor()
+                // 指数可以是负数或带符号（`10^-3`、`10⁻³` 展开后就是这种形态），
+                // 所以按一元表达式解析，不能只认单个因子。
+                val child = parseUnary()
                 val tag = if (kind is Tok.Caret) "msup" else "msub"
                 val node = doc.createElement(tag)
                 node.appendChild(base)
@@ -291,16 +344,18 @@ internal object LinearMathParser {
                 }
             }
             // 形状类符号（⊙ 圆心、∠ 角、△ 三角）是「前缀标记」：`⊙O`、`∠A` 里它前面
-            // 没有左操作数，按二元运算符处理会报「前后缺少操作数」。这里把标记与紧随
-            // 的一个因子并成一元组合，点位仍由符号表出（⠫⠂ / ⠫⠪）。
+            // 没有左操作数，按二元运算符处理会报「前后缺少操作数」。垂直竖线 `|` 同理
+            // 按前缀开绝对值（`|x|` 的收尾由 appendNext 的后置放行处理）。
             is Tok.Op -> {
-                if (!isShapeSymbol(t.text)) throw IllegalArgumentException(unexpectedFactor(t))
+                if (!isShapeSymbol(t.text) && t.text != "|") throw IllegalArgumentException(unexpectedFactor(t))
                 next()
                 val mo = doc.createElement("mo")
                 mo.textContent = t.text
                 val row = doc.createElement("mrow")
                 row.appendChild(mo)
-                row.appendChild(parseFactor())
+                // 绝对值里可以直接是负数（`|-5|`），所以这里按一元表达式解析，
+                // 形状类符号（⊙O、∠A）也走同一条路，行为不变。
+                row.appendChild(parseUnary())
                 row
             }
             // 说人话：读屏用户听到「Op(text=-)」无从判断怎么改。

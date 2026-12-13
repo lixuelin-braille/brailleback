@@ -131,4 +131,51 @@ class MathGradeCoverageTest {
             braille("<math><mn>2</mn><msub><mi>H</mi><mn>2</mn></msub><mo>+</mo><msub><mi>O</mi><mn>2</mn></msub><mo>→</mo><mn>2</mn><msub><mi>H</mi><mn>2</mn></msub><mi>O</mi></math>"),
         )
     }
+
+    // ------------------------------------------------------------------ 线性入口的缺口（219 之后补）
+
+    @Test
+    fun `线性小数当一个数读 不再补发数字号`() {
+        // 参考实现：1.5 → ⠼⠁⠂⠑；以前小数点被当二元运算符，读成「1 . 5」。
+        assertEquals("⠼⠁⠂⠑", braille("1.5"))
+        assertEquals("⠼⠚⠂⠃⠑", braille("0.25"))
+        assertEquals("⠼⠁⠂⠑⠀⠖⠼⠃", braille("1.5+2"))
+    }
+
+    @Test
+    fun `函数名后的字母不再逐个拼读`() {
+        assertEquals("⠫⠎⠠⠁", braille("sinA"))
+        assertEquals("⠫⠉⠠⠁", braille("cosA"))
+        assertEquals("⠫⠞⠠⠁", braille("tanA"))
+    }
+
+    @Test
+    fun `绝对值竖线走表里的 delim 点位`() {
+        assertEquals("⠸⠰⠭⠸", braille("|x|"))
+    }
+
+    @Test
+    fun `三角形与全等 教材几何写法`() {
+        assertEquals("⠫⠲⠠⠁⠃⠉⠀⠢⠶⠫⠲⠠⠙⠑⠋", braille("△ABC≌△DEF"))
+        assertEquals("⠫⠲⠠⠁⠃⠉", braille("△ABC"))
+    }
+
+    @Test
+    fun `教材乘点 线性入口也认`() {
+        assertEquals("⠰⠁⠄⠰⠃", braille("a·b"))
+    }
+
+    @Test
+    fun `上标字符展开为线性上标`() {
+        assertEquals(braille("x^2"), braille("x²"))
+        assertEquals("⠰⠭⠌⠆", braille("x²"))
+    }
+
+    @Test
+    fun `度分秒 线性入口与标记入口一致`() {
+        assertEquals(
+            braille("<math><mn>30</mn><mo>°</mo><mn>15</mn><mo>′</mo><mn>20</mn><mo>″</mo></math>"),
+            braille("30°15′20″"),
+        )
+    }
 }

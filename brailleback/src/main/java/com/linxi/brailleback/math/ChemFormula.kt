@@ -96,10 +96,22 @@ internal object ChemFormula {
         val parser = ChemParser(text)
         return try {
             val units = parser.parse()
-            if (parser.triggers.isEmpty()) null else units
+            // 只有「化学特征」还不够：`1.5` 会被读成「系数 1 + 结晶水 .5」，一个元素
+            // 都没有。必须至少出现一个元素符号才算化学式，否则退回数学通道。
+            if (parser.triggers.isEmpty() || !hasElement(units)) null else units
         } catch (e: NotChemFormulaException) {
             null
         }
+    }
+
+    /** 整串里有没有元素符号（括号组要递归看）。 */
+    private fun hasElement(units: List<ChemUnit>): Boolean =
+        units.any { unit -> unit is ChemUnit.Species && unit.pieces.any { hasElement(it) } }
+
+    private fun hasElement(piece: ChemPiece): Boolean = when (piece) {
+        is ChemPiece.Element -> true
+        is ChemPiece.Group -> piece.inner.any { hasElement(it) }
+        else -> false
     }
 
     /** 单行化学式长度上限：再长基本是题干或表格，不在本通道范围。 */
@@ -174,7 +186,9 @@ internal class ChemParser(private val src: String) {
         val ch = src[pos]
         return when {
             ch == '(' || ch == '[' -> parseGroup(ch)
-            ch == '.' -> parseHydrate()
+            // 结晶水点：`.` 是标准写法，教材排版常用中点 `·`（U+00B7）或数学点乘 `⋅`
+            // （U+22C5），三种都按结晶水读（`CuSO4·5H2O`）。
+            ch == '.' || ch == '·' || ch == '⋅' -> parseHydrate()
             ch == '↑' || ch == '↓' -> {
                 pos++
                 triggers.add("gas")

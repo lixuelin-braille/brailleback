@@ -33,8 +33,8 @@ private val SUPPORTED_TAGS = setOf(
 /** 一元上下文角色：上一个单元是运算符/关系符/大算子时，下一个 space_before 符号按负号处理，不发前空方。 */
 private val UNARY_CONTEXT_ROLES = setOf("math_op", "math_rel", "math_big_op")
 
-/** 开括号：其后紧跟的二元运算符不发前空方。 */
-private val OPEN_DELIMS = setOf("(", "[", "{")
+/** 开括号：其后紧跟的二元运算符不发前空方。`|` 同时是绝对值开界符，`|-5|` 里不发空方。 */
+private val OPEN_DELIMS = setOf("(", "[", "{", "|")
 
 /** 矩阵开界符 / 闭界符（对齐 Brailix _MATRIX_FENCE_*）。 */
 private val MATRIX_OPEN = setOf("(", "[", "|")

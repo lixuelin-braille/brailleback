@@ -31,7 +31,7 @@ object MathDocumentBraille {
     private const val MAX_INLINE_LEN = 60
 
     /** 明确的数学标记，命中其一才考虑走公式通道。宁可少转，不可乱转。 */
-    private const val STRONG_MARKS = "=<>^_−×÷·±°℃%√≤≥≠≈∞→←⇌↑↓∠⊥∥∪∩∈∑∫"
+    private const val STRONG_MARKS = "=<>^_−×÷·±°℃%√≤≥≠≈∞→←⇌↑↓∠⊥∥△≌∽∪∩∈∑∫"
 
     /** 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。 */
     private const val FORMULA_SIGNS = "+-*/().,:|[]{}'′″"
