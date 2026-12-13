@@ -994,7 +994,9 @@ object BrailleFileDecoder {
      * - 再按 [linesPerPage] 行切页，并做孤行控制
      *
      * 排版优化（针对真实 bdo 文档实测，见 BdoCArchiveParserTest）：
-     * - **连续空行折叠为 1 个**：实测封面区存在连续 10 个空行，直接占掉半屏
+     * - **连续空行最多保留 [MAX_BLANK_ROWS] 行**：原书用空行做段落间隔与页面填充，
+     *   全折成 1 行会把竖式、图形、表格的纵向位置抹平；实测封面区最多 10 个空行，
+     *   全留又占掉半屏，所以只留 2 行
      * - **去除文档开头/结尾的空行**：首页不再空白
      * - **widow 控制**：段落首行不孤立在页尾（该段还有后续行时，推到下一页）
      */
@@ -1032,12 +1034,21 @@ object BrailleFileDecoder {
     )
 
     /**
-     * 把正文整理为段落块列表：连续空行折叠为 1 个、去掉首尾空行、
+     * 连续空行最多保留几行。
+     *
+     * 原版盲文教材用空行做段落间隔与页面填充（实测必修一单本 5381 行里有 1340 行空行，
+     * 最长连续 9 行）。全留会让翻页遇到成片空行；全折成 1 行又会把数学书里靠纵向位置
+     * 表达的竖式、图形、表格与原书对不上。所以取中间：最多留 2 行。
+     */
+    private const val MAX_BLANK_ROWS = 2
+
+    /**
+     * 把正文整理为段落块列表：连续空行最多保留 [MAX_BLANK_ROWS] 行、去掉首尾空行、
      * 标记 BRF 换页符产生的强制分页点。供 [buildRows] 与 [toReadingStream] 共用。
      */
     private fun collapseBlocks(text: String): List<Block> {
         val out = ArrayList<Block>()
-        var pendingBlank = false
+        var pendingBlanks = 0
         val sections = text.split(FORM_FEED)
         for (sectionIndex in sections.indices) {
             // 换页符之后另起一段（首个分段除外）
@@ -1045,16 +1056,16 @@ object BrailleFileDecoder {
             for (rawLine in sections[sectionIndex].split('\n')) {
                 val line = toUnicodeBraille(rawLine.trimEnd('\r'))
                 if (line.isEmpty()) {
-                    // 连续空行只记一次，等到遇到实际内容时才落到结果里，
+                    // 连续空行只记到 [MAX_BLANK_ROWS] 为止，等到遇到实际内容时才落到结果里，
                     // 由此自然实现「折叠 + 不产生开头空行」。
-                    pendingBlank = true
+                    if (pendingBlanks < MAX_BLANK_ROWS) pendingBlanks++
                     continue
                 }
-                if (pendingBlank) {
+                if (pendingBlanks > 0) {
                     if (out.isNotEmpty()) {
-                        out.add(Block("", false))
+                        repeat(pendingBlanks) { out.add(Block("", false)) }
                     }
-                    pendingBlank = false
+                    pendingBlanks = 0
                 }
                 out.add(Block(line, pendingBreak))
                 pendingBreak = false

@@ -59,6 +59,12 @@ internal object BrfSplit {
     /** 阅读流里由「块与块之间的换行」造出来的字符：它不对应原文任何字节。 */
     const val NO_SOURCE = -1
 
+    /**
+     * 阅读流里连续空行最多保留几行。必须与 `BrailleFileDecoder.collapseBlocks`
+     * 的 [MAX_BLANK_ROWS] 同值，否则 [readingMap] 与阅读流对不上，书签会漂。
+     */
+    const val MAX_BLANK_ROWS = 2
+
     /** 原件里有没有换页符。有就按页拆，没有只能按行拆。 */
     fun unitOf(bytes: ByteArray): BrfSplitUnit =
         if (bytes.any { (it.toInt() and 0xFF) == FORM_FEED }) BrfSplitUnit.PAGE else BrfSplitUnit.LINE
@@ -157,13 +163,14 @@ internal object BrfSplit {
      * 阅读流每个字符 → 原文下标；[NO_SOURCE] 表示这个字符是块间换行。
      *
      * 口径必须和 `BrailleFileDecoder.toReadingStream` 一致：**每一行**是一个块，
-     * 块与块之间各插一个换行；空行折叠成**一个**空块，于是那两行之间会多出
-     * 一个换行（空块自己也占一次连接）。开头空行丢掉、结尾空块与结尾换行去掉。
+     * 块与块之间各插一个换行；连续空行最多保留**两行**空块（原书用空行做段落间隔
+     * 与页面填充，全折成 1 行会把竖式、图形的纵向位置抹平），每多一个空块就多一个
+     * 换行（空块自己也占一次连接）。开头空行丢掉、结尾空块与结尾换行去掉。
      * 只有口径一致，书签下标才换算得回去（见 BrfSplitModelTest）。
      */
     fun readingMap(text: String): IntArray {
         val out = ArrayList<Int>(text.length)
-        var pendingBlank = false
+        var pendingBlanks = 0
         var inLine = false
         for (i in text.indices) {
             val c = text[i]
@@ -175,14 +182,16 @@ internal object BrfSplit {
                     // 行末：这一行与下一块之间有一个换行
                     out.add(NO_SOURCE)
                     inLine = false
-                } else {
-                    pendingBlank = true
+                } else if (pendingBlanks < MAX_BLANK_ROWS) {
+                    pendingBlanks++
                 }
             } else {
                 if (!inLine) {
-                    // 空行折出来的那个空块，自己也要占一个换行
-                    if (pendingBlank && out.isNotEmpty()) out.add(NO_SOURCE)
-                    pendingBlank = false
+                    // 空行折出来的空块：每个都占一个换行，最多 [MAX_BLANK_ROWS] 个
+                    if (out.isNotEmpty()) {
+                        repeat(pendingBlanks) { out.add(NO_SOURCE) }
+                    }
+                    pendingBlanks = 0
                     inLine = true
                 }
                 out.add(i)

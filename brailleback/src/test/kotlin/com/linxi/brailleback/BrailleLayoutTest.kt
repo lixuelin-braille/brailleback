@@ -9,7 +9,7 @@ import org.junit.Test
  *
  * 针对真实 bdo 文档实测发现的问题（见 BdoCArchiveParserTest）：
  * 封面区存在连续 10 个空行、文档首尾有空行、段落开头会被孤零零甩在页尾。
- * 本测试固化空行折叠、首尾空行去除、widow 控制与页面预览的行为。
+ * 本测试固化空行保留上限、首尾空行去除、widow 控制与页面预览的行为。
  */
 class BrailleLayoutTest {
 
@@ -20,19 +20,30 @@ class BrailleLayoutTest {
     private fun line(n: Int, ch: String = A) = ch.repeat(n)
 
     @Test
-    fun `consecutive blank lines collapse to one`() {
+    fun `consecutive blank lines keep at most two`() {
+        // 原书用空行做段落间隔与页面填充：全折成 1 行会抹平竖式、图形的纵向位置，
+        // 全留又会遇到成片空行。口径：最多保留 2 行。
         val text = listOf(line(5), "", "", "", "", line(5)).joinToString("\n")
         val pages = BrailleFileDecoder.buildPages(text, 40, 20)
         val lines = pages.joinToString("\n").lines()
         val blankRuns = lines.fold(listOf(0)) { acc, l ->
             if (l.isEmpty()) acc.dropLast(1) + (acc.last() + 1) else acc + 0
         }
-        assertTrue("连续空行应折叠为 1 个，实际: $lines", blankRuns.all { it <= 1 })
+        assertTrue("连续空行应最多保留 2 行，实际: $lines", blankRuns.all { it <= 2 })
+        assertEquals("四行连续空行应保留两行", 2, blankRuns.max())
     }
 
     @Test
-    fun `leading and trailing blank lines are removed`() {
-        val text = listOf("", "", "", line(5), "", "", "").joinToString("\n")
+    fun `reading stream keeps two blank rows between paragraphs`() {
+        // 点显器是单行的：段落之间的空行在流里就是若干个换行，展平后是几个空方。
+        // 保留两行才能让段落间隔与原书对得上。
+        val text = listOf(line(4), "", "", "", line(4)).joinToString("\n")
+        val stream = BrailleFileDecoder.toReadingStream(text)
+        assertEquals(listOf(line(4), "", "", line(4)), stream.split('\n'))
+    }
+
+    @Test
+    fun `leading and trailing blank lines are removed`() {        val text = listOf("", "", "", line(5), "", "", "").joinToString("\n")
         val joined = BrailleFileDecoder.buildPages(text, 40, 20).joinToString("\n")
         val lines = joined.lines()
         assertTrue("开头不应有空行", lines.first().isNotEmpty())
