@@ -4,44 +4,31 @@
  * 中文数学盲文通道入口页（工作流 A）。
  *
  * 边界（与阅读器 / 图片点显流程互不影响）：
- * - 只接受 MathML 文本（`<math>…</math>`）或受控线性写法（见 [MathBraille] /
- *   [LinearMathParser]）；不做公式 OCR、不读图片公式。
- * - 点位下发复用既有 [com.linxi.brailleback.tactile.TactileStripDisplay] 薄封装，
- *   只依赖 client 模块 DisplayClient，不经过 DisplayManager。
- * - 中文 <mtext> 走既有 TranslatorService 桥；数学表全部在本模块内，不碰 service 模块、
- *   liblouis 表与 tablelist.xml。
+ * - 只接受 MathML 文本（`<math>…</math>`）、受控线性写法或化学式（见 [MathBraille] /
+ *   [LinearMathParser] / [ChemBraille]）；不做公式 OCR、不读图片公式。
+ * - 中文 <mtext> 走既有 TranslatorService 桥；数学表全部在本模块内，不碰 service 模块。
  *
- * 交互口径（2026-12 改版）：本页只做「解析 → 展示」，不提供公式编辑。
- * 手机软键盘打 MathML 不现实，读屏用户在文本框上也只是空转，因此不设输入框、
- * 不设模板按钮、不设「转换」按钮：入口只有「从文件导入」和「解析剪贴板」两条，
- * 载入后立即解析并播报结果；切换 6/8 点时按同一份源文本立刻重算。
- *
- * 无障碍：结果文案直接进 TalkBack 朗读；状态行走 live region；6/8 点可切换。
- * 本页尚未在真实点显器上验证连接与落屏，仅完成代码层接线（见交付说明状态分层）。
+ * 交互口径（2026-12 第二次改版）：本页只展示正文，和阅读页一致。
+ * 页面上不再有「从文件导入公式」「解析剪贴板」「推到点显」「复制盲文」按钮，
+ * 也没有 6 点 / 8 点单选——留下的只有一段正文（盲文结果）和一行状态。
+ * 内容由外部送进来：DEBUG 构建的 `formula_file` / `formula_text` / `document_file`，
+ * 以及页面保留的唯一入口「导入题目文档」（整份试卷一次出盲文）。
+ * 点档默认 6 点，DEBUG 可用 `dots` 覆盖。
  */
 
 package com.linxi.brailleback.math
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,32 +36,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.Composable
 import androidx.lifecycle.lifecycleScope
-import androidx.compose.ui.res.stringResource
-import com.googlecode.eyesfree.braille.display.Display
-import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BuildConfig
 import com.linxi.brailleback.EbookTextExtractor
 import com.linxi.brailleback.R
-import com.linxi.brailleback.tactile.TactileStripDisplay
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -83,22 +60,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-class MathBrailleActivity : AppCompatActivity(),
-    Display.OnConnectionStateChangeListener {
-
-    /** 点显薄封装：持有真正下发点位的 DisplayClient；关闭时统一解绑。 */
-    private var display: TactileStripDisplay? = null
-
-    /** 只读连接状态观察客户端：只听状态、不发点位。 */
-    private var observeClient: DisplayClient? = null
+class MathBrailleActivity : AppCompatActivity() {
 
     /** 中文 <mtext> 提供者；懒建，销毁切回 IO 线程。 */
     private var chineseProvider: AndroidChineseBrailleProvider? = null
 
-    /**
-     * 当前待解析的源文本：只由「导入文件」「解析剪贴板」写入，页面上不再有可编辑控件。
-     * 切换 6/8 点时用它重算，因此解析完成后仍保留。
-     */
+    /** 当前待解析的源文本：只由外部送进来（Intent extra 或题目文档入口写入）。 */
     private var sourceText by mutableStateOf<String?>(null)
     private var result by mutableStateOf<MathBrailleResult?>(null)
 
@@ -106,14 +73,8 @@ class MathBrailleActivity : AppCompatActivity(),
     private var document by mutableStateOf<String?>(null)
     private var status by mutableStateOf<String?>(null)
     private var dotsPerCell by mutableStateOf(6)
-    private var displayConnected by mutableStateOf(false)
 
-    /** 选文件：系统文档选择器（文本 / XML / XHTML），取消时静默。 */
-    private val openFormulaLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) readFormulaUri(uri) }
-
-    /** 选题目文档：Word / EPUB / HTML / Markdown / 纯文本，走阅读器同一套抽取器。 */
+    /** 唯一保留的入口：选题目文档，走阅读器同一套抽取器。 */
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) readDocumentUri(uri) }
@@ -122,23 +83,21 @@ class MathBrailleActivity : AppCompatActivity(),
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
 
-        display = TactileStripDisplay(this)
-        observeClient = DisplayClient(this).apply {
-            setOnConnectionStateChangeListener(this@MathBrailleActivity)
-        }
         chineseProvider = AndroidChineseBrailleProvider(this)
 
-        // [DEBUG-HOOK] 仅 DEBUG 构建：Intent extra `formula_file`（绝对路径）直接载入公式文件，
-        // 绕过软键盘注入受限的测试 harness；release 构建 BuildConfig.DEBUG=false，此段不可达。
+        // [DEBUG-HOOK] 仅 DEBUG 构建：Intent extra 直接送内容，release 构建 BuildConfig.DEBUG=false，
+        // 这一段不可达（页面在 release 里只靠「导入题目文档」获得正文）。
         if (BuildConfig.DEBUG) {
             intent.getStringExtra("formula_file")?.takeIf { it.isNotBlank() }?.let { path ->
                 readFormulaFile(path)
             }
-            // [DEBUG-HOOK] 同上，但走题目文档通道：按文件名判类型，全流程与选文件一致。
+            intent.getStringExtra("formula_text")?.takeIf { it.isNotBlank() }?.let { text ->
+                applySource(MathFileImport.fromText(text))
+            }
             intent.getStringExtra("document_file")?.takeIf { it.isNotBlank() }?.let { path ->
                 readDocumentFile(path)
             }
-            // [DEBUG-HOOK] `dots`（6/8）覆盖初始点档位；非法值回落默认 6 点。
+            // `dots`（6/8）覆盖点档位；非法值回落默认 6 点。
             val dotsRaw = intent.getStringExtra("dots")
                 ?: intent.getIntExtra("dots", -1).takeIf { it >= 0 }?.toString()
             MathDebugParams.parseDots(dotsRaw)?.let { dotsPerCell = it }
@@ -147,9 +106,6 @@ class MathBrailleActivity : AppCompatActivity(),
         setContent {
             Scaffold(
                 topBar = {
-                    // 返回按钮：本页现在由主屏「工具」Tab 进入，要和另两个工具页
-                    // （图片转点显、触觉图导出）保持一致——标题栏左侧一个带朗读标签的
-                    // 返回键，读屏用户不必依赖系统返回手势退出。
                     TopAppBar(
                         title = { Text(getString(R.string.math_title), maxLines = 1) },
                         navigationIcon = {
@@ -171,47 +127,14 @@ class MathBrailleActivity : AppCompatActivity(),
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // 两个入口都直接出结果，没有「填完再点转换」这一步。
+                    // 唯一入口：一份试卷整篇进来。其余入口（导入公式、剪贴板、点档、推点显、
+                    // 复制）按「只展示正文」的口径全部去掉。
                     Button(
-                        onClick = { openFormulaLauncher.launch(FORMULA_MIMES) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics {
-                                contentDescription = getString(R.string.math_bs_import_file)
-                            },
-                    ) { Text(getString(R.string.math_bs_import_file)) }
-
-                    TextButton(
-                        onClick = ::parseClipboard,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics {
-                                contentDescription = getString(R.string.math_bs_parse_clipboard)
-                            },
-                    ) { Text(getString(R.string.math_bs_parse_clipboard)) }
-
-                    TextButton(
                         onClick = { openDocumentLauncher.launch(DOCUMENT_MIMES) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics {
-                                contentDescription = getString(R.string.math_bs_import_document)
-                            },
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text(getString(R.string.math_bs_import_document)) }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DotRadioRow(
-                            title = getString(R.string.tactile_strip_dots_6),
-                            selected = dotsPerCell == 6,
-                            onClick = { switchDots(6) },
-                        )
-                        DotRadioRow(
-                            title = getString(R.string.tactile_strip_dots_8),
-                            selected = dotsPerCell == 8,
-                            onClick = { switchDots(8) },
-                        )
-                    }
-
+                    // 正文：先盲文点位，后状态；两者都进 live region，读屏会直接念。
                     result?.let { braille ->
                         Text(
                             text = braille.unicode,
@@ -232,22 +155,6 @@ class MathBrailleActivity : AppCompatActivity(),
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            onClick = ::pushToDisplay,
-                            enabled = document != null || result != null,
-                            modifier = Modifier.weight(1f),
-                        ) { Text(getString(R.string.math_push)) }
-                        TextButton(
-                            onClick = ::copyResult,
-                            enabled = document != null || result != null,
-                            modifier = Modifier.weight(1f),
-                        ) { Text(getString(R.string.math_copy)) }
-                    }
-
                     status?.let { message ->
                         Text(
                             text = message,
@@ -263,10 +170,6 @@ class MathBrailleActivity : AppCompatActivity(),
     }
 
     override fun onDestroy() {
-        display?.close()
-        display = null
-        observeClient?.shutdown()
-        observeClient = null
         // 桥的创建/销毁要在同一后台线程：切回 IO 再关。
         lifecycleScope.launch(Dispatchers.IO) { chineseProvider?.close() }
         chineseProvider = null
@@ -275,7 +178,7 @@ class MathBrailleActivity : AppCompatActivity(),
 
     // ------------------------------------------------------------------ 解析
 
-    /** 用当前 6/8 点档位解析 [sourceText]；没有源文本时只提示，不清空既有结果。 */
+    /** 解析 [sourceText]；空内容只提示，不清空既有结果。 */
     private fun convert() {
         val text = sourceText?.trim()
         if (text.isNullOrEmpty()) {
@@ -302,54 +205,7 @@ class MathBrailleActivity : AppCompatActivity(),
         }
     }
 
-    /** 切换点档位：改档后按同一份源文本重算，读屏用户不用再走一遍导入。 */
-    private fun switchDots(dots: Int) {
-        if (dots == dotsPerCell) return
-        dotsPerCell = dots
-        if (sourceText != null) convert()
-    }
-
-    // ------------------------------------------------------------------ 出口
-
-    private fun pushToDisplay() {
-        val unicode = document ?: result?.unicode ?: return
-        val bytes = document?.let { documentCells(it) }
-            ?: result?.let { r -> ByteArray(r.cells.size) { r.cells[it].toByte() } }
-            ?: return
-        display?.show(bytes, unicode)
-        val note = if (displayConnected) {
-            getString(R.string.math_connected)
-        } else {
-            getString(R.string.math_not_connected)
-        }
-        showStatus(getString(R.string.math_push_done, note))
-    }
-
-    private fun copyResult() {
-        val unicode = document ?: result?.unicode ?: return
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("braille", unicode))
-        Toast.makeText(this, R.string.math_copied, Toast.LENGTH_SHORT).show()
-    }
-
-    override fun onConnectionStateChanged(state: Int) {
-        displayConnected = state == Display.STATE_CONNECTED
-    }
-
-    // ------------------------------------------------------------------ 入口：文件 / 剪贴板
-
-    /** SAF Uri 受限读字节，IO 线程解码后回主线程直接解析。 */
-    private fun readFormulaUri(uri: Uri) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val outcome = try {
-                contentResolver.openInputStream(uri)?.use { readCapped(it) }
-                    ?: ImportOutcome.Failed("无法打开文件")
-            } catch (e: Exception) {
-                ImportOutcome.Failed(e.message ?: "读取异常")
-            }
-            withContext(Dispatchers.Main) { applySource(outcome) }
-        }
-    }
+    // ------------------------------------------------------------------ 入口：公式文本
 
     /** DEBUG 钩子：按绝对路径读本地公式文件（仅 BuildConfig.DEBUG 分支可达）。 */
     private fun readFormulaFile(path: String) {
@@ -395,28 +251,6 @@ class MathBrailleActivity : AppCompatActivity(),
         }
     }
 
-    /** 解析剪贴板里的公式：替代手机软键盘输入，复制比打字快。 */
-    private fun parseClipboard() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = clipboard.primaryClip
-        val text = if (clip != null && clip.itemCount > 0) {
-            clip.getItemAt(0).coerceToText(this)?.toString()
-        } else {
-            null
-        }
-        if (text.isNullOrBlank()) {
-            showStatus(getString(R.string.math_bs_clipboard_empty))
-            return
-        }
-        if (text.toByteArray(Charsets.UTF_8).size > MathFileImport.MAX_FILE_BYTES) {
-            showStatus(getString(R.string.math_bs_clipboard_too_large))
-            return
-        }
-        sourceText = text
-        document = null
-        convert()
-    }
-
     // ------------------------------------------------------------------ 入口：题目文档
 
     /**
@@ -460,7 +294,8 @@ class MathBrailleActivity : AppCompatActivity(),
         }
     }
 
-    /** 文档中没走阅读器抽取器的那几种（纯文本 / Markdown 之外），统一按文本解码。 */    private fun buildDocumentOutcome(bytes: ByteArray, name: String): DocumentOutcome {
+    /** 文档一律按文本解码，Word / EPUB / HTML 走阅读器抽取器。 */
+    private fun buildDocumentOutcome(bytes: ByteArray, name: String): DocumentOutcome {
         val text = when {
             EbookTextExtractor.supports(name) -> when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                 is EbookTextExtractor.Result.Success -> extracted.text
@@ -507,7 +342,7 @@ class MathBrailleActivity : AppCompatActivity(),
         EbookTextExtractor.Result.Failure.TooLarge -> "文档过大，未读取"
     }
 
-    /** 文档结果落页面：整篇转盲文后替换掉上一条公式结果，两者不同时显示。 */
+    /** 文档结果落页面：整篇盲文替换掉上一条公式结果，两者不同时显示。 */
     private fun applyDocument(outcome: DocumentOutcome) {
         when (outcome) {
             is DocumentOutcome.Ok -> {
@@ -528,15 +363,6 @@ class MathBrailleActivity : AppCompatActivity(),
         }
     }
 
-    /** 整篇盲文里的方按出现顺序摊成点位字节；换行等非盲文字符跳过。 */
-    private fun documentCells(text: String): ByteArray {
-        val cells = ByteArrayOutputStream()
-        for (ch in text) {
-            if (ch.code in 0x2800..0x28FF) cells.write(ch.code - 0x2800)
-        }
-        return cells.toByteArray()
-    }
-
     // ------------------------------------------------------------------ 状态
 
     private fun showStatus(message: String) {
@@ -544,12 +370,6 @@ class MathBrailleActivity : AppCompatActivity(),
         window.decorView.announceForAccessibility(message)
     }
 }
-
-/**
- * 文件选择 MIME 组合：纯文本、XML、XHTML。`.mathml` 无独立注册 MIME，设备 provider
- * 通常按 `text/plain` 或 `application/xml` 暴露，已被前两类覆盖。
- */
-private val FORMULA_MIMES = arrayOf("text/*", "application/xml", "application/xhtml+xml")
 
 /** 题目文档选择的 MIME：Word、EPUB、HTML、Markdown、纯文本。 */
 private val DOCUMENT_MIMES = arrayOf(
@@ -570,38 +390,4 @@ private sealed class DocumentOutcome {
     data object Empty : DocumentOutcome()
     data object TooLarge : DocumentOutcome()
     class Failed(val reason: String) : DocumentOutcome()
-}
-
-/**
- * 6/8 点单选行：整行 `selectable` + `Role.RadioButton`，选中态用 stateDescription 播报，
- * TalkBack 可读当前档位（对齐触觉页单选行做法，仅作用于数学页，不改触觉页）。
- */
-@Composable
-private fun DotRadioRow(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val stateDesc = MathAccessibility.dotStateDescription(
-        selected,
-        stringResource(R.string.math_bs_selected),
-        stringResource(R.string.math_bs_unselected),
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) { stateDescription = stateDesc }
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(12.dp))
-        Text(title)
-    }
 }

@@ -816,14 +816,8 @@
     <!-- 数学公式转盲文（工作流 A） -->
     <string name="math_title">数学公式转盲文</string>
     <string name="math_entry">数学公式转盲文</string>
-    <string name="math_push">推到点显</string>
-    <string name="math_copy">复制盲文</string>
     <string name="math_converting">转换中…</string>
     <string name="math_converted">转换完成</string>
-    <string name="math_push_done">已推送到点显器：%1$s</string>
-    <string name="math_copied">盲文已复制到剪贴板</string>
-    <string name="math_connected">点显已连接</string>
-    <string name="math_not_connected">点显未连接</string>
     <string name="math_error">转换失败：%1$s</string>
 
     <!-- 连接诊断页 -->

@@ -5,12 +5,6 @@
   2026-12 改版：页面只做「解析 → 展示」，模板与输入框文案随控件一并删除。
 -->
 <resources>
-    <string name="math_bs_selected">已选中</string>
-    <string name="math_bs_unselected">未选中</string>
-    <string name="math_bs_import_file">从文件导入公式</string>
-    <string name="math_bs_parse_clipboard">解析剪贴板里的公式</string>
-    <string name="math_bs_clipboard_empty">剪贴板里没有公式</string>
-    <string name="math_bs_clipboard_too_large">剪贴板内容过大（上限 256 KB），未读取</string>
     <string name="math_bs_nothing_loaded">先导入一个公式文件</string>
     <string name="math_bs_file_empty">文件为空</string>
     <string name="math_bs_file_too_large">文件过大（上限 256 KB），未读取</string>

@@ -110,16 +110,4 @@ class LinearParserFixTest {
         val e = assertThrows(IllegalArgumentException::class.java) { encode("(x))") }
         assertTrue(e.message!!, e.message!!.contains("右括号"))
     }
-
-    // ------------------------------------------------------------- P2-3 选中态映射
-
-    @Test
-    fun `选中态描述映射：选中返回已选标签`() {
-        assertEquals("已选中", MathAccessibility.dotStateDescription(true, "已选中", "未选中"))
-    }
-
-    @Test
-    fun `选中态描述映射：未选返回未选标签`() {
-        assertEquals("未选中", MathAccessibility.dotStateDescription(false, "已选中", "未选中"))
-    }
 }
