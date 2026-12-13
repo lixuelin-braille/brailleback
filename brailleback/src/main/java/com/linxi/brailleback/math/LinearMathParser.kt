@@ -298,6 +298,11 @@ internal object LinearMathParser {
          */
         private fun parseUnary(): Element {
             val t = peek()
+            // 无穷是独立常量，后面不带操作数：区间 `(1,+∞)`、`-∞` 都靠这条。
+            if (t is Tok.Op && t.text == "∞") {
+                next()
+                return leaf("mo", t.text)
+            }
             if (t is Tok.Op && (t.text == "-" || t.text == "+")) {
                 next()
                 val mo = doc.createElement("mo")
@@ -358,14 +363,14 @@ internal object LinearMathParser {
             is Tok.LParen -> {
                 next()
                 val inner = parseRow()
-                expectClose(")")
-                fenced("(", ")", inner)
+                // 区间写法允许右端是方括号：`(1,2]`。
+                val close = if (peek() is Tok.RBracket) "]" else ")"
+                expectClose(close)
+                fenced("(", close, inner)
             }
             is Tok.LBracket -> {
                 next()
-                val inner = parseRow()
-                expectClose("]")
-                fenced("[", "]", inner)
+                bracketGroup()
             }
             is Tok.LBrace -> {
                 next()
@@ -420,6 +425,47 @@ internal object LinearMathParser {
             }
             // 说人话：读屏用户听到「Op(text=-)」无从判断怎么改。
             else -> throw IllegalArgumentException(unexpectedFactor(t))
+        }
+
+        /**
+         * 方括号。里面没有分号就是普通方括号（`[x+1]`），右端可以是圆括号（区间 `[1,2)`）；
+         * 有分号就是矩阵 `[1,2;3,4]`，分号分行、逗号分列，交给编码器的矩阵通道。
+         * 用方括号是因为圆括号的 `(1,2)` 在教材里是坐标/区间，语义不唯一。
+         */
+        private fun bracketGroup(): Element {
+            if (!hasRowSeparator()) {
+                val inner = parseRow()
+                val close = if (peek() is Tok.RParen) ")" else "]"
+                expectClose(close)
+                return fenced("[", close, inner)
+            }
+            val table = doc.createElement("mtable")
+            var more = true
+            while (more) {
+                table.appendChild(matrixRow())
+                more = peek() is Tok.Op && (peek() as Tok.Op).text == ";"
+                if (more) next()
+            }
+            expectClose("]")
+            val group = doc.createElement("mrow")
+            group.appendChild(leaf("mo", "["))
+            group.appendChild(table)
+            group.appendChild(leaf("mo", "]"))
+            return group
+        }
+
+        /** 矩阵的一行：逗号分列，每列一个 `<mtd>`。 */
+        private fun matrixRow(): Element {
+            val row = doc.createElement("mtr")
+            var more = true
+            while (more) {
+                val cell = doc.createElement("mtd")
+                cell.appendChild(parseRow(stopOnComma = true))
+                row.appendChild(cell)
+                more = peek() is Tok.Op && (peek() as Tok.Op).text == ","
+                if (more) next()
+            }
+            return row
         }
 
         /**
