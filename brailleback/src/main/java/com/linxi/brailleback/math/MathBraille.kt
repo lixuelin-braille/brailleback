@@ -62,6 +62,10 @@ object MathBraille {
             normalizeTextNodes(mathml)
             mathml
         } else {
+            // 化学式先走化学通道（下标不带符号、大小写与电荷另有口径）；
+            // 不是化学式时 [ChemBraille.encode] 返回 null，落回受控线性写法。
+            val chem = ChemBraille.encode(trimmed, dotsPerCell)
+            if (chem != null) return chem
             // 线性通道先做同义展开，℃ / ″ / µ 这类字符才能进到受控字符集里。
             LinearMathParser.parse(MathSymbolAliases.normalize(trimmed))
         }

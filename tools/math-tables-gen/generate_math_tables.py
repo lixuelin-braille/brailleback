@@ -119,6 +119,28 @@ def main() -> None:
             "accent_mark": entry.get("accent_mark"),
         }
 
+    # 教材要有、参考数学符号表却没有的三个字符：按已确认的出处补，不编点位。
+    # - 比号「:」「∶」：参考实现的中文标点表 punct.json 里「：」/「:」= c_25（⠒），
+    #   实跑 3:4 → ⠼⠉⠒⠼⠙，该表在数学通道里同样生效。
+    # - 圆心「⊙」：参考符号表只有同形圆符号 xcirc（◯ = ⠫⠂）；教材用 ⊙ 标圆心，
+    #   取同一方，这属于「同形取同方」的推断，交付说明里单独标注。
+    # 三个都不带前后空方：比号要贴着数字读，圆形标记要贴着字母。
+    extra_symbols: dict[str, dict] = {
+        ":": {"cells": ["c_25"], "role": "rel", "source": "punct.json 冒号"},
+        "\u2236": {"cells": ["c_25"], "role": "rel", "source": "punct.json 冒号（比号）"},
+        "\u2299": {"cells": ["c_2"], "role": "shape", "indicator": "symbol",
+                   "source": "symbols.json xcirc ◯"},
+    }
+    for ch, extra in extra_symbols.items():
+        symbols[ch] = {
+            "cells": [cells[ref] for ref in extra["cells"]],
+            "role": extra["role"],
+            "space_before": False,
+            "space_after": False,
+            "indicator": extra.get("indicator"),
+            "accent_mark": None,
+        }
+
     # 函数表：cells 引用 c_* 或另一个函数键名
     func_resolved: dict[str, list[int]] = {}
 
@@ -286,6 +308,7 @@ def main() -> None:
         (MATH / "digits_lower.json", "digits_lower.json"),
         (REPO / "cells.json", "cells.json"),
         (REPO / "numbers.json", "numbers.json"),
+        (REPO / "cn" / "current" / "punct.json", "punct.json"),
         (REPO / "latin" / "letters.json", "letters_latin.json"),
         (REPO / "greek" / "letters.json", "letters_greek.json"),
     ]
@@ -309,6 +332,12 @@ def main() -> None:
         assert s in structures, s
     for ch in ["α", "π", "Ω"]:
         assert ch in greek_lower or ch in greek_upper, ch
+    for ch in [":", "\u2236", "\u2299"]:
+        assert ch in symbols, ch
+    for name in ["chem.indicator", "chem.charge", "chem.charge_plus_guard",
+                 "chem.bond_double", "chem.bond_triple", "chem.heat",
+                 "chem.arrow_reverse"]:
+        assert name in structures, name
     print("self-check ok")
 
 

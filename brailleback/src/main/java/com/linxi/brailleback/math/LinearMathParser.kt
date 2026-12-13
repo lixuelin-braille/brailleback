@@ -115,7 +115,7 @@ internal object LinearMathParser {
                 ch == ']' -> { out.add(Tok.RBracket("]")); i++ }
                 ch == '{' -> { out.add(Tok.LBrace("{")); i++ }
                 ch == '}' -> { out.add(Tok.RBrace("}")); i++ }
-                ch in "+-=<>≤≥±×÷·.,°′%" -> {
+                ch in LINEAR_OPERATORS -> {
                     out.add(Tok.Op(ch.toString())); i++
                 }
                 else -> throw IllegalArgumentException("线性写法含无法识别的字符：'$ch'")
@@ -124,8 +124,22 @@ internal object LinearMathParser {
         return out
     }
 
-    /** 可以悬空收尾的单位性符号：`45°`、`30′`、`25%` 后面不需要再跟操作数。 */
-    private val TRAILING_UNIT_OPS = setOf("°", "′", "%")
+    /**
+     * 线性写法里的运算符字符集。
+     *
+     * 前一段是四则/关系/单位符号；后一段是初中几何、代数必用的几个单字符号，
+     * 它们本来就在符号表里，只是夹在算式里时被当成「无法识别的字符」挡住了：
+     * 比号 `:` `∶`、圆心 `⊙`、角 `∠`、垂直 `⊥`、平行 `∥`、因为所以 `∵∴`、
+     * 全等相似 `≅∽≌`、约等不等 `≈≠`、集合 `∪∩∈`、无穷 `∞`、箭头 `→⇌`、
+     * 气体/沉淀 `↑↓`。表里没有的（⌒ 弧）仍然不列，照旧报无表项。
+     */
+    private val LINEAR_OPERATORS: Set<Char> = (
+        "+-=<>≤≥±×÷·.,°′%" +
+            ":∶⊙∠⊥∥∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓"
+        ).toSet()
+
+    /** 可以悬空收尾的单位性符号：`45°`、`30′`、`25%`、`CO2↑` 后面不需要再跟操作数。 */
+    private val TRAILING_UNIT_OPS = setOf("°", "′", "%", "↑", "↓")
 
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
@@ -220,6 +234,10 @@ internal object LinearMathParser {
             else -> false
         }
 
+        /** 形状类符号（role=shape）：可以出现在因子位当前缀标记，不需要左操作数。 */
+        private fun isShapeSymbol(text: String): Boolean =
+            text.length == 1 && MathTables.symbols[text[0]]?.role == "shape"
+
         private fun parseScript(): Element {
             var base = parseFactor()
             while (peek() is Tok.Caret || peek() is Tok.Underscore) {
@@ -271,6 +289,19 @@ internal object LinearMathParser {
                     // 已登记函数名走 mi 函数路径；未登记的多字母词也进 mi，由编码器逐字母回退。
                     else -> leaf("mi", t.text)
                 }
+            }
+            // 形状类符号（⊙ 圆心、∠ 角、△ 三角）是「前缀标记」：`⊙O`、`∠A` 里它前面
+            // 没有左操作数，按二元运算符处理会报「前后缺少操作数」。这里把标记与紧随
+            // 的一个因子并成一元组合，点位仍由符号表出（⠫⠂ / ⠫⠪）。
+            is Tok.Op -> {
+                if (!isShapeSymbol(t.text)) throw IllegalArgumentException(unexpectedFactor(t))
+                next()
+                val mo = doc.createElement("mo")
+                mo.textContent = t.text
+                val row = doc.createElement("mrow")
+                row.appendChild(mo)
+                row.appendChild(parseFactor())
+                row
             }
             // 说人话：读屏用户听到「Op(text=-)」无从判断怎么改。
             else -> throw IllegalArgumentException(unexpectedFactor(t))

@@ -106,12 +106,10 @@ class MathGradeCoverageTest {
     }
 
     @Test
-    fun `没有表项的圆心与弧仍然报错`() {
-        // 中国盲文表里没有 ⊙ / ⌒，这里不编点位：宁可报错，也不能让读者读到错方。
-        val circle = assertThrows(IllegalArgumentException::class.java) {
-            braille("<math><mo>⊙</mo><mi>O</mi></math>")
-        }
-        assertTrue(circle.message.orEmpty().contains("⊙"))
+    fun `圆心按同形圆符号出方 弧仍然报错`() {
+        // ⊙ 按参考表里同形圆符号 ◯（⠫⠂）取方，出处写在交付说明里；
+        // ⌒ 参考实现也没有点位，继续不编：宁可报错，也不能让读者读到错方。
+        assertEquals("⠫⠂⠠⠕", braille("<math><mo>⊙</mo><mi>O</mi></math>"))
         val arc = assertThrows(IllegalArgumentException::class.java) {
             braille("<math><mo>⌒</mo><mi>AB</mi></math>")
         }

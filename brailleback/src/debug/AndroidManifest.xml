@@ -21,5 +21,11 @@
             android:exported="true"
             tools:replace="android:exported"
             tools:ignore="ExportedActivity" />
+        <!-- 数学页同样放开：化学式 / 公式通道要用 formula_file 直接喂输入做冒烟。 -->
+        <activity
+            android:name=".math.MathBrailleActivity"
+            android:exported="true"
+            tools:replace="android:exported"
+            tools:ignore="ExportedActivity" />
     </application>
 </manifest>
