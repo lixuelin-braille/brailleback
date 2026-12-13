@@ -488,6 +488,13 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             } catch (e: Exception) {
                 Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
             }
+        } else if (!intent.getStringExtra(EXTRA_MUSIC_DOC).isNullOrBlank()) {
+            // 乐谱：同样按「虚拟书」打开，翻页/目录/进度/书签全用阅读器这一套
+            try {
+                openMusicDocument(Uri.parse(intent.getStringExtra(EXTRA_MUSIC_DOC)))
+            } catch (e: Exception) {
+                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+            }
         } else intent.getStringExtra(EXTRA_URI)?.let { uriStr ->
             try {
                 val uri = Uri.parse(uriStr)
@@ -519,6 +526,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         setIntent(intent)
         intent.getStringExtra(EXTRA_MATH_DOC)?.takeIf { it.isNotBlank() }?.let { doc ->
             openMathDocument(Uri.parse(doc))
+        } ?: intent.getStringExtra(EXTRA_MUSIC_DOC)?.takeIf { it.isNotBlank() }?.let { doc ->
+            openMusicDocument(Uri.parse(doc))
         }
     }
 
@@ -942,6 +951,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
          * 屏幕显示原文、点显器只吃盲文（见 [openMathDocument]）。
          */
         const val EXTRA_MATH_DOC = "com.linxi.brailleback.extra.MATH_DOC"
+
+        /**
+         * 乐谱按「虚拟书」打开：uri 指向 .musicxml/.xml（MusicXML）或简谱 .txt，
+         * 进来后整篇出点位，屏幕显示正文、点显器只吃盲文（见 [openMusicDocument]）。
+         */
+        const val EXTRA_MUSIC_DOC = "com.linxi.brailleback.extra.MUSIC_DOC"
 
         internal const val DEFAULT_CELLS = 40
         internal const val LINES_PER_PAGE = 20

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  音乐通道的阅读页文案（中文）。
+  独立于 strings.xml，键前缀 music_book_，与数学通道 strings_math_ext.xml 分开维护。
+-->
+<resources>
+    <string name="music_book_title_default">乐谱</string>
+    <string name="music_book_not_music">不是音乐文件：需要 MusicXML（.musicxml/.xml）或简谱文本（.txt）</string>
+    <string name="music_book_empty">乐谱里没有可出的音符</string>
+    <string name="music_book_lines_untranslated">有 %1$d 行没有可译内容，留空未出方</string>
+</resources>

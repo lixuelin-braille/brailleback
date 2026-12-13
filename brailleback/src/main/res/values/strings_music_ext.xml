@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reader strings for the music channel. Kept apart from strings.xml, keys prefixed music_book_.
+-->
+<resources>
+    <string name="music_book_title_default">Score</string>
+    <string name="music_book_not_music">Not a music file: expected MusicXML (.musicxml/.xml) or numbered notation (.txt)</string>
+    <string name="music_book_empty">The score has no playable notes</string>
+    <string name="music_book_lines_untranslated">%1$d lines had nothing to translate and were left blank</string>
+</resources>

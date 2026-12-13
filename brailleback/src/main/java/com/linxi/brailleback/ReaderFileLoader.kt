@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import com.linxi.brailleback.ocr.EmbeddedImageOcr
+import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.OcrReaderText
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_AUTO
@@ -266,6 +267,15 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             val name = decoded.second
             Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
             runOnUiThread {
+                // 音乐文档：.musicxml/.xml 认文件名，.txt 认内容（正文像简谱才算），
+                // 判出来就按「乐谱虚拟书」打开，不再走通用翻译路径。
+                val musicKind = MusicFileImport.classify(name, text)
+                if (musicKind != null) {
+                    mFileUri = uri
+                    mFileName = name
+                    openMusicText(text, name, uri)
+                    return@runOnUiThread
+                }
                 // 记住这本书的 uri 与文件名：书签、翻译缓存、重新翻译都按它们定位。
                 mFileUri = uri
                 mFileName = name
