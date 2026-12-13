@@ -80,6 +80,8 @@ internal object LinearMathParser {
         data class RBrace(val text: String) : Tok()
         object Sqrt : Tok()
         object Cbrt : Tok()
+        /** 四次根 `∜`：与立方根同一条 mroot 路，只是次数换成 4。 */
+        object FourthRoot : Tok()
         object Caret : Tok()
         object Underscore : Tok()
         object Slash : Tok()
@@ -160,6 +162,7 @@ internal object LinearMathParser {
     private fun singleCharToken(ch: Char): Tok = when (ch) {
         '√' -> Tok.Sqrt
         '∛' -> Tok.Cbrt
+        '∜' -> Tok.FourthRoot
         '^' -> Tok.Caret
         '_' -> Tok.Underscore
         '/' -> Tok.Slash
@@ -183,19 +186,36 @@ internal object LinearMathParser {
      * 气体/沉淀 `↑↓`、教材乘点 `⋅`（别名把 `·` 换成它）、绝对值竖线 `|`。
      * 表里没有的（⌒ 弧）仍然不列，照旧报无表项。
      *
+     * 2026-12-13 补：集合与逻辑一组（∉ ⊂ ⊆ ∅ ∀ ∃）、推演与等价（⇒ ⇔ ≡ ∝）、
+     * 千分号 ‰、连乘 ∏、积分 ∫ —— 这些在表里都有点位，只是入口原先不认字符，
+     * 一到高中集合/不等式/微积分就整串失败。这里只放行，点位一律照表。
+     *
      * 上划线（平均数 `x̄`）：组合用上划线 U+0304 与独立上划线 U+00AF 都收，作为
      * 后置符号把前一个因子包成 `<mover>`（读音「x 上划线」）。
      */
     private val LINEAR_OPERATORS: Set<Char> = (
-        "+-=<>≤≥±×÷·⋅.,°′%" +
-            ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∞→⇌↑↓|" +
+        "+-=<>≤≥±×÷·⋅.,°′%‰" +
+            ":∶⊙∠⊥∥△∵∴≅∽≌≈≠∪∩∈∉⊂⊆∅∞→⇌⇒⇔↑↓|≡∝∀∃∏∫□○" +
             "\u0304\u00AF;"
         ).toSet()
+
+    /**
+     * 自己就能站住、后面不必再跟操作数的符号：`∞`、空集 `∅`。
+     * `A=∅`、`x→+∞` 都在这一条上。
+     */
+    private val STANDALONE_SYMBOLS = setOf("∞", "∅")
+
+    /**
+     * 只能当前缀用的符号：正负号 `±`、因为所以 `∵∴`、任意存在 `∀∃`、
+     * 连乘 `∏`、积分 `∫`。它们前面没有左操作数（`±3`、`∵a=b`、`∀x`、`∏a_i`），
+     * 按二元运算符处理会报「前后缺少操作数」。
+     */
+    private val PREFIX_SYMBOLS = setOf("±", "∵", "∴", "∀", "∃", "∏", "∫")
     /**
      * 可以悬空收尾的后置符号：`45°`、`30′`、`25%`、`CO2↑`、`|x|` 结尾的竖线，
      * 后面不需要再跟操作数。`20′′`（秒）是两个后置符号连着写，也允许。
      */
-    private val POSTFIX_OPS = setOf("°", "′", "%", "↑", "↓", "|")
+    private val POSTFIX_OPS = setOf("°", "′", "%", "‰", "↑", "↓", "|")
 
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
@@ -298,10 +318,21 @@ internal object LinearMathParser {
          */
         private fun parseUnary(): Element {
             val t = peek()
-            // 无穷是独立常量，后面不带操作数：区间 `(1,+∞)`、`-∞` 都靠这条。
-            if (t is Tok.Op && t.text == "∞") {
+            // 无穷、空集是独立常量，后面不带操作数：区间 `(1,+∞)`、`A=∅` 都靠这条。
+            if (t is Tok.Op && t.text in STANDALONE_SYMBOLS) {
                 next()
                 return leaf("mo", t.text)
+            }
+            // 前缀符号：`±3`、`∵a=b`、`∀x`、`∏a_i`、`∫f(x)`。贴在后面那个因子上，
+            // 不补前空方（编码器按「行首运算符」处理）。
+            if (t is Tok.Op && t.text in PREFIX_SYMBOLS) {
+                next()
+                val mo = doc.createElement("mo")
+                mo.textContent = t.text
+                val row = doc.createElement("mrow")
+                row.appendChild(mo)
+                row.appendChild(parseUnary())
+                return row
             }
             if (t is Tok.Op && (t.text == "-" || t.text == "+")) {
                 next()
@@ -318,7 +349,7 @@ internal object LinearMathParser {
         /** 这个记号能不能起一个因子（隐式乘号的判定依据）。 */
         private fun startsFactor(t: Tok?): Boolean = when (t) {
             is Tok.Number, is Tok.Ident, is Tok.Cjk, is Tok.LParen, is Tok.LBracket,
-            is Tok.LBrace, Tok.Sqrt, Tok.Cbrt -> true
+            is Tok.LBrace, Tok.Sqrt, Tok.Cbrt, Tok.FourthRoot -> true
             else -> false
         }
 
@@ -388,6 +419,14 @@ internal object LinearMathParser {
                 val root = doc.createElement("mroot")
                 root.appendChild(parseFactor())
                 root.appendChild(leaf("mn", "3"))
+                root
+            }
+            // 四次根 `∜16`：同样一条 mroot，次数 4，不另造点位。
+            is Tok.FourthRoot -> {
+                next()
+                val root = doc.createElement("mroot")
+                root.appendChild(parseFactor())
+                root.appendChild(leaf("mn", "4"))
                 root
             }
             is Tok.Number -> {
@@ -541,6 +580,7 @@ internal object LinearMathParser {
             is Tok.Number -> "数字“${t.text}”"
             Tok.Sqrt -> "根号"
             Tok.Cbrt -> "立方根号"
+            Tok.FourthRoot -> "四次根号"
             Tok.Caret -> "上标符号“^”"
             Tok.Underscore -> "下标符号“_”"
             Tok.Slash -> "除号“/”"

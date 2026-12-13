@@ -347,7 +347,7 @@ class MathGradeCoverageTest {
 
     @Test
     fun `展示布局下矩阵每行单独成行且行首重发数字符号`() {
-        // 线性矩阵入口还没做，用 MathML 直接验证。
+        // 线性矩阵入口（`[1,2;3,4]`）另有专门用例，这里用 MathML 验展示布局本身。
         val matrix = "<math><mrow><mo>(</mo><mtable>" +
             "<mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr>" +
             "<mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr>" +
@@ -355,5 +355,44 @@ class MathGradeCoverageTest {
         val block = MathBraille.encode(matrix, 6, null, block = true)
         assertEquals("⠀⠣⠼⠁⠀⠼⠃⠜\n⠣⠼⠉⠀⠼⠙⠜⠀", block.unicode)
         assertEquals(block.unicode.count { it != '\n' }, block.cells.size)
+    }
+
+    // ------------------------------------------------------------------ 线性入口：集合/逻辑/前缀符号
+
+    @Test
+    fun `集合与逻辑符号在线性写法里直接出方`() {
+        // 2026-12-13：这些字符表里本来有点位，入口不认就会整串报「无法识别的字符」。
+        assertEquals("⠰⠭⠘⠪⠠⠁", braille("x∉A"))
+        assertEquals("⠠⠁⠀⠯⠀⠠⠃", braille("A⊂B"))
+        assertEquals("⠠⠁⠀⠯⠶⠠⠃", braille("A⊆B"))
+        assertEquals("⠠⠁⠀⠶⠈⠴", braille("A=∅"))
+        assertEquals("⠰⠁⠀⠶⠰⠃⠀⠶⠜⠰⠃⠀⠶⠰⠁", braille("a=b⇒b=a"))
+        assertEquals("⠰⠁⠀⠣⠶⠜⠰⠃", braille("a⇔b"))
+        assertEquals("⠰⠁⠀⠰⠶⠰⠃", braille("a≡b"))
+        assertEquals("⠰⠽⠀⠒⠶⠰⠭", braille("y∝x"))
+    }
+
+    @Test
+    fun `前缀符号不需要左操作数`() {
+        assertEquals("⠖⠤⠼⠉", braille("±3"))
+        assertEquals("⠡⠁⠰⠁⠀⠶⠰⠃", braille("∵a=b"))
+        assertEquals("⠌⠄⠰⠁⠀⠶⠰⠉", braille("∴a=c"))
+        assertEquals("⠫⠄⠰⠭", braille("∀x"))
+        assertEquals("⠫⠢⠰⠭", braille("∃x"))
+        assertEquals("⠸⠏⠰⠁⠡⠊⠱", braille("∏a_i"))
+        assertEquals("⠮⠰⠋⠣⠰⠭⠜⠰⠙⠭", braille("∫f(x)dx"))
+    }
+
+    @Test
+    fun `形状类符号当因子前缀`() {
+        assertEquals("⠫⠶⠠⠁⠃⠉⠙", braille("□ABCD"))
+        assertEquals("⠫⠂⠠⠕", braille("○O"))
+    }
+
+    @Test
+    fun `四次根与千分号`() {
+        // 四次根复用 mroot（次数 4），千分号按后置符号收尾，都不另造点位。
+        assertEquals("⠩⠼⠙⠱⠼⠁⠋⠹", braille("∜16"))
+        assertEquals("⠼⠑⠼⠚⠴⠴", braille("5‰"))
     }
 }
