@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  乐谱翻译与两页「符号帮助」的用户可见文案（中文）。
+  见 values/strings_music_help.xml 的口径说明：点名读「名称 → 点位 → 读法」，
+  点位用数字点序（点 一 四 五 六）。
+-->
+<resources>
+    <string name="music_title">乐谱翻译</string>
+    <string name="toolbox_music_summary">把 MusicXML 或整篇简谱转成盲文点位</string>
+    <string name="music_import_document">导入乐谱文件（MusicXML / 简谱）</string>
+    <string name="music_import_hint">支持 .musicxml、正文是 MusicXML 的 .xml，以及整篇都是简谱的 .txt。导入后进阅读器，翻页和目录都跟看书一样。</string>
+    <string name="math_help_button">符号帮助</string>
+    <string name="symbol_help_math_title">数理化符号帮助</string>
+    <string name="symbol_help_music_title">乐谱符号帮助</string>
+    <string name="symbol_help_jump">跳到分组</string>
+    <string name="symbol_help_jump_prompt">选择要跳到的分组</string>
+    <string name="symbol_help_empty">这份表里还没有符号</string>
+    <string name="symbol_help_row">%1$s，点位 %2$s，读法 %3$s</string>
+    <string name="symbol_help_row_braille">%1$s，点位 %2$s，读法 %3$s，盲文字符 %4$s</string>
+</resources>

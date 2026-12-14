@@ -61,7 +61,7 @@
     <string name="toolbox_title">工具箱</string>
     <string name="toolbox_open_hint">进入</string>
     <string name="toolbox_strip_summary">把图片分页送到盲文点显器上摸</string>
-    <string name="toolbox_math_summary">把数学公式转成盲文点位</string>
+    <string name="toolbox_math_summary">把数理化公式、化学式转成盲文点位</string>
     <string name="toolbox_export_summary">把图片做成可打印的触觉图（实验功能）</string>
     <string name="home_tab_switched_announce">已切换到%1$s</string>
 
@@ -828,9 +828,9 @@
     <string name="tactile_strip_action_repick">换一张图</string>
     <string name="tactile_strip_entry">图片转点显</string>
 
-    <!-- 数学公式转盲文（工作流 A） -->
-    <string name="math_title">数学公式转盲文</string>
-    <string name="math_entry">数学公式转盲文</string>
+    <!-- 数理化翻译（工作流 A；2026-12 由「数学公式转盲文」改名） -->
+    <string name="math_title">数理化翻译</string>
+    <string name="math_entry">数理化翻译</string>
     <string name="math_converting">转换中…</string>
     <string name="math_converted">转换完成</string>
     <string name="math_error">转换失败：%1$s</string>

@@ -3,11 +3,11 @@
  *
  * 工具 Tab 的目录契约（纯 JVM，无 Android 依赖）：
  *
- * 1. [ToolboxTool] 恰好八条，顺序固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 → BRF 拆分 → 点位查字 →
- *    图片转点显 → 数学公式转盲文 → 触觉图导出」，这是读屏用户的常用顺序，不许按字母或笔画重排；
- * 2. 八条分别映射到八个功能页，映射写在 [HomeContainerActivity.openTool] 的
+ * 1. [ToolboxTool] 恰好九条，顺序固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 → BRF 拆分 → 点位查字 →
+ *    图片转点显 → 数理化翻译 → 乐谱翻译 → 触觉图导出」，这是读屏用户的常用顺序，不许按字母或笔画重排；
+ * 2. 九条分别映射到九个功能页，映射写在 [HomeContainerActivity.openTool] 的
  *    when 分支里——这一层没有任何编译期约束，把 STRIP 与 MATH 对调照样能编译通过，
- *    后果是用户点「图片转点显」进了数学公式页，所以用文本断言把这几对钉死；
+ *    后果是用户点「图片转点显」进了数理化页，所以用文本断言把这几对钉死；
  * 3. [HomeTab] 的序号固定为 READING、SETTINGS、TOOLBOX——TOOLBOX 必须追加在末尾。
  *    `fromOrdinal` 按序号还原 Tab，一旦有人把 TOOLBOX 插到中间，老用户进程恢复
  *    就会静默落到错的 Tab，所以这条不变量必须由单测钉死；
@@ -39,7 +39,7 @@ class ToolboxCatalogTest {
     private val base = "brailleback/"
 
     @Test
-    fun `工具清单恰好八项且顺序固定`() {
+    fun `工具清单恰好九项且顺序固定`() {
         assertEquals(
             "工具清单只能有这几个入口",
             listOf(
@@ -50,6 +50,7 @@ class ToolboxCatalogTest {
                 ToolboxTool.DOTS,
                 ToolboxTool.STRIP,
                 ToolboxTool.MATH,
+                ToolboxTool.MUSIC,
                 ToolboxTool.EXPORT,
             ),
             ToolboxTool.entries.toList(),
@@ -85,7 +86,7 @@ class ToolboxCatalogTest {
     // ------------------------------------------------- 枚举 → Activity 映射
 
     @Test
-    fun `八个工具各自映射到对应功能页`() {
+    fun `九个工具各自映射到对应功能页`() {
         // 这层映射写在 when 的主干上（没有查表、没有反射），所以按顺序逐条对文本。
         val activity = text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")
         val expected = listOf(
@@ -96,15 +97,16 @@ class ToolboxCatalogTest {
             "ToolboxTool.DOTS -> DotQueryActivity::class.java",
             "ToolboxTool.STRIP -> TactileStripActivity::class.java",
             "ToolboxTool.MATH -> MathBrailleActivity::class.java",
+            "ToolboxTool.MUSIC -> MusicTranslateActivity::class.java",
             "ToolboxTool.EXPORT -> TactileExportActivity::class.java",
         )
         expected.forEach { branch ->
             assertTrue("工具映射缺失或写错：$branch", activity.contains(branch))
         }
-        // 八条必须是同一个 when 里连续的分支，中间不许插跳转以外的逻辑。
+        // 九条必须是同一个 when 里连续的分支，中间不许插跳转以外的逻辑。
         // 允许缩进与换行符差异（CRLF/LF），但顺序与相邻关系必须原样。
         assertTrue(
-            "八条映射必须是同一段连续 when 分支，顺序与工具清单一致",
+            "九条映射必须是同一段连续 when 分支，顺序与工具清单一致",
             Regex(
                 """ToolboxTool\.OCR -> OcrCaptureActivity::class\.java\s+"""
                     + """ToolboxTool\.TRANSLATE -> TranslateActivity::class\.java\s+"""
@@ -113,6 +115,7 @@ class ToolboxCatalogTest {
                     + """ToolboxTool\.DOTS -> DotQueryActivity::class\.java\s+"""
                     + """ToolboxTool\.STRIP -> TactileStripActivity::class\.java\s+"""
                     + """ToolboxTool\.MATH -> MathBrailleActivity::class\.java\s+"""
+                    + """ToolboxTool\.MUSIC -> MusicTranslateActivity::class\.java\s+"""
                     + """ToolboxTool\.EXPORT -> TactileExportActivity::class\.java"""
             ).containsMatchIn(activity),
         )
@@ -127,13 +130,15 @@ class ToolboxCatalogTest {
             text(base + "src/main/res/values/strings_translate.xml") +
             text(base + "src/main/res/values/strings_convert.xml") +
             text(base + "src/main/res/values/strings_brf_split.xml") +
-            text(base + "src/main/res/values/strings_dots.xml")
+            text(base + "src/main/res/values/strings_dots.xml") +
+            text(base + "src/main/res/values/strings_music_help.xml")
         val chinese = text(base + "src/main/res/values-zh-rCN/strings.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_ocr.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_translate.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_convert.xml") +
             text(base + "src/main/res/values-zh-rCN/strings_brf_split.xml") +
-            text(base + "src/main/res/values-zh-rCN/strings_dots.xml")
+            text(base + "src/main/res/values-zh-rCN/strings_dots.xml") +
+            text(base + "src/main/res/values-zh-rCN/strings_music_help.xml")
         listOf(
             "home_tab_toolbox_title",
             "toolbox_title",
@@ -145,11 +150,13 @@ class ToolboxCatalogTest {
             "toolbox_dots_summary",
             "toolbox_strip_summary",
             "toolbox_math_summary",
+            "toolbox_music_summary",
             "toolbox_export_summary",
             "translate_title",
             "convert_title",
             "brf_split_title",
             "dots_title",
+            "music_title",
         ).forEach { name ->
             val pattern = """<string name="$name">""".toRegex()
             // 缺中文不会报错，Android 会静默回落英文：读屏用户听到 "Toolbox"，
@@ -177,8 +184,8 @@ class ToolboxCatalogTest {
     fun toolboxSourceHasNoExperimentGateByTextSearch() {
         val screen = text(base + "src/main/java/com/linxi/brailleback/compose/ToolboxScreen.kt")
         assertEquals(
-            "工具清单必须恰好铺出八条，少一条读屏用户不会得到任何解释",
-            8,
+            "工具清单必须恰好铺出九条，少一条读屏用户不会得到任何解释",
+            9,
             ToolboxTool.entries.size,
         )
         assertEquals(
@@ -187,7 +194,7 @@ class ToolboxCatalogTest {
             screen.contains("isEnabled("),
         )
         assertTrue(
-            "八条工具必须整体铺出",
+            "九条工具必须整体铺出",
             screen.contains("ToolboxTool.entries.forEach"),
         )
     }

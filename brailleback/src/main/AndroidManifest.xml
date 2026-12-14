@@ -405,10 +405,25 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
-        <!-- 数学公式转盲文：由主屏工具 Tab 进入；只接 MathML / 受控线性文本，不做公式 OCR。 -->
+        <!-- 数理化翻译（原「数学公式转盲文」，2026-12 改名）：由主屏工具 Tab 进入；
+             只接 MathML / 受控线性文本 / 化学式，不做公式 OCR。 -->
         <activity
             android:name=".math.MathBrailleActivity"
             android:label="@string/math_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
+        <!-- 乐谱翻译：由主屏工具 Tab 进入；只接 MusicXML 与整篇简谱，选完文件交给阅读器当虚拟书。 -->
+        <activity
+            android:name=".help.MusicTranslateActivity"
+            android:label="@string/music_title"
+            android:theme="@style/BraillebackSettingsTheme"
+            android:exported="false" />
+
+        <!-- 符号帮助：数理化 / 乐谱共用一页，内容由 MathTables / MusicTables 现算。 -->
+        <activity
+            android:name=".help.SymbolHelpActivity"
+            android:label="@string/symbol_help_math_title"
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 

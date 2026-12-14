@@ -5,8 +5,9 @@
  * 从工具页返回落回本列表）。
  *
  * 这里只是入口，不含任何功能逻辑：图片转点显（TactileStripActivity）、
- * 数学公式转盲文（MathBrailleActivity）、触觉图导出（TactileExportActivity）
- * 三个功能原本都已实现，此前的入口分散在书架页与桌面图标上，现在收敛到这一处。
+ * 数理化翻译（MathBrailleActivity）、乐谱翻译（MusicTranslateActivity）、
+ * 触觉图导出（TactileExportActivity）原本都已实现，此前的入口分散在书架页与桌面图标上，
+ * 现在收敛到这一处。
  *
  * 无障碍：
  * - 外壳与行组件直接复用 SettingsHomeScaffold / SettingsActionRow，和设置页同一套
@@ -26,11 +27,11 @@ import com.linxi.brailleback.R
  * 工具清单。
  *
  * 枚举顺序 = 列表顺序，固定为「拍照识字 → 盲汉翻译 → 盲文格式转换 → BRF 拆分
- * → 点位查字 → 图片转点显 → 数学公式转盲文 → 触觉图导出」：这是读屏用户最常用的
- * 顺序（先读手头的字，再转文字、再统一格式、再拆分大书，查点位，摸图，处理公式，
+ * → 点位查字 → 图片转点显 → 数理化翻译 → 乐谱翻译 → 触觉图导出」：这是读屏用户最常用的
+ * 顺序（先读手头的字，再转文字、再统一格式、再拆分大书，查点位，摸图，处理公式与乐谱，
  * 最后导出打印），不要按字母或笔画重排。标题复用既有功能页的标题文案，不另起一套叫法。
  *
- * 八条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
+ * 九条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
  * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
  * 读屏用户看不到界面上的 beta 标记，所以这件事只能靠文案说清。
  */
@@ -56,8 +57,11 @@ internal enum class ToolboxTool(
     /** 图片转点显。 */
     STRIP(R.string.tactile_strip_title, R.string.toolbox_strip_summary),
 
-    /** 数学公式转盲文。 */
+    /** 数理化翻译：公式、化学式、物理符号进，盲文点位出（原名「数学公式转盲文」，2026-12 改名）。 */
     MATH(R.string.math_title, R.string.toolbox_math_summary),
+
+    /** 乐谱翻译：MusicXML 或简谱进，盲文点位出（2026-12-14 新增，与数理化并列）。 */
+    MUSIC(R.string.music_title, R.string.toolbox_music_summary),
 
     /** 触觉图导出。实验功能：用户 2026-11-28 明确要求收进工具箱，故不读 TactileExperiment 开关。 */
     EXPORT(R.string.tactile_export_title, R.string.toolbox_export_summary),

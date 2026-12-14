@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  乐谱翻译与两页「符号帮助」的用户可见文案。
+  改名口径（2026-12）：原来的「数学翻译」整条改叫「数理化翻译」（math_title 已就地改名，
+  不新增 key），乐谱这条新 key 与它并列；帮助页的每一行都是「名称 → 点位 → 读法」，
+  点位一律用数字点序（点 一 四 五 六），不读盲文字符；只有连着点显器时才追加盲文字符列。
+-->
+<resources>
+    <string name="music_title">Music score to braille</string>
+    <string name="toolbox_music_summary">Turn a MusicXML file or a jianpu text file into braille dots</string>
+    <string name="music_import_document">Import a score (MusicXML / jianpu)</string>
+    <string name="music_import_hint">Accept MusicXML (.musicxml, or .xml that is MusicXML) and .txt files whose whole body is jianpu. The imported score opens in the reader, where page turning and the table of contents work as usual.</string>
+    <string name="math_help_button">Symbol help</string>
+    <string name="symbol_help_math_title">Math and science symbol help</string>
+    <string name="symbol_help_music_title">Music symbol help</string>
+    <string name="symbol_help_jump">Jump to a group</string>
+    <string name="symbol_help_jump_prompt">Choose the group to jump to</string>
+    <string name="symbol_help_empty">No symbols in this table yet</string>
+    <string name="symbol_help_row">%1$s, dots %2$s, read as %3$s</string>
+    <string name="symbol_help_row_braille">%1$s, dots %2$s, read as %3$s, character %4$s</string>
+</resources>

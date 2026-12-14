@@ -36,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -52,6 +53,8 @@ import androidx.lifecycle.lifecycleScope
 import com.linxi.brailleback.BuildConfig
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.help.SymbolHelpActivity
+import com.linxi.brailleback.help.openSymbolHelp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -131,6 +134,14 @@ class MathBrailleActivity : AppCompatActivity() {
                         onClick = { openDocumentLauncher.launch(DOCUMENT_MIMES) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(getString(R.string.math_bs_import_document)) }
+
+                    // 符号帮助：内容由 MathTables 现算（SymbolHelpActivity），点位读中文点序。
+                    OutlinedButton(
+                        onClick = {
+                            openSymbolHelp(this@MathBrailleActivity, SymbolHelpActivity.SOURCE_MATH)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(getString(R.string.math_help_button)) }
 
                     // 正文：先盲文点位，后状态；两者都进 live region，读屏会直接念。
                     result?.let { braille ->

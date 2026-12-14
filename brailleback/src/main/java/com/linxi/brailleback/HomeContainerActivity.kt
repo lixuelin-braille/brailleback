@@ -56,6 +56,7 @@ import com.linxi.brailleback.compose.ToolboxTool
 import com.linxi.brailleback.convert.ConvertActivity
 import com.linxi.brailleback.split.BrfSplitActivity
 import com.linxi.brailleback.dots.DotQueryActivity
+import com.linxi.brailleback.help.MusicTranslateActivity
 import com.linxi.brailleback.math.MathBrailleActivity
 import com.linxi.brailleback.ocr.OcrCaptureActivity
 import com.linxi.brailleback.onboarding.SelfCheckActivity
@@ -436,6 +437,7 @@ class HomeContainerActivity : AppCompatActivity(),
             ToolboxTool.DOTS -> DotQueryActivity::class.java
             ToolboxTool.STRIP -> TactileStripActivity::class.java
             ToolboxTool.MATH -> MathBrailleActivity::class.java
+            ToolboxTool.MUSIC -> MusicTranslateActivity::class.java
             ToolboxTool.EXPORT -> TactileExportActivity::class.java
         }
         Log.d(TAG, "open tool: ${tool.name} -> ${target.simpleName}")
