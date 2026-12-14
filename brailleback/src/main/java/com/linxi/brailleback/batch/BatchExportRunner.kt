@@ -1,13 +1,16 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 批量导出的单本处理：读文件 → 取阅读流 → 编码 → 写进用户选的目录。
+ * 批量导出的单本处理：读文件 → 取阅读流 → 逐页编码 → 写进用户选的目录（必要时分卷）。
  *
  * 和阅读器里那条导出路径的区别只在「入口」：那边流已经在内存里（读者正看着），
- * 这边每本都要现场解码。因此这里有两条铁律：
+ * 这边每本都要现场解码。因此这里有四条铁律：
  * 1. 一次只装一本——本方法的局部变量在下一本开始前就没人引用了，堆里不会攒书；
- * 2. 没有翻译缓存就明确判「未翻译」，绝不在后台现跑一遍整本翻译：批量翻译
- *    几十本会把手机烤热、耗电，而且用户等不到结果也没法中途用机。
+ * 2. BRF 走逐页写盘（[BraillePagedWriter] + [BatchVolumeWriter]），不再攒整份输出字符串，
+ *    单本峰值从「源 + 全部折行 + 整份输出」降到「源 + 一卷页」；
+ * 3. 没有翻译缓存就明确判「未翻译」，绝不在后台现跑一遍整本翻译：批量翻译
+ *    几十本会把手机烤热、耗电，而且用户等不到结果也没法中途用机；
+ * 4. 单本出任何意外都只让这一本记失败（[exportOne] 的宽 catch），不许炸整批。
  *
  * 不跑转译体检：体检要把全书按版面重走一遍，批量里等于 CPU 翻倍。
  * 需要体检就在阅读器里单本导（那边会逐条念清单）。
@@ -17,7 +20,6 @@ package com.linxi.brailleback.batch
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.util.Log
 
 import com.linxi.brailleback.BrailleBackTranslation
@@ -25,12 +27,17 @@ import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleExportResult
 import com.linxi.brailleback.BrailleExporter
 import com.linxi.brailleback.BrailleFileDecoder
+import com.linxi.brailleback.BraillePagedWriter
 import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.PageGeometry
 import com.linxi.brailleback.R
 import com.linxi.brailleback.ReaderTranslationCache
+import com.linxi.brailleback.export.DuplicatePolicy
+import com.linxi.brailleback.export.PlannedName
 
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 
 /** 单本失败的原因；每一条都要能对用户说清「下一步做什么」。 */
@@ -41,16 +48,23 @@ internal enum class BatchFailure {
     NOT_TRANSLATED,
     NO_TRANSLATOR,
     WRITE,
+
+    /** 批量翻译中途某一段翻不出来：这本停下，不导出半本书。 */
+    TRANSLATE,
 }
 
-/** 单本结果：成功时 [warnings] 带着三类计数，失败时 [failure] 说明原因。 */
+/**
+ * 单本结果：成功时 [outputs] 是写出的文件名（分卷会有多个），[warnings] 带着三类计数；
+ * 失败时 [failure] 说明原因；撞上「跳过」策略时 [skipped] 为真（不算失败，也不算成功）。
+ */
 internal data class BatchItemResult(
-    val fileName: String,
     val bookName: String,
+    val outputs: List<String> = emptyList(),
     val failure: BatchFailure? = null,
+    val skipped: Boolean = false,
     val warnings: BrailleExportResult? = null,
 ) {
-    val ok: Boolean get() = failure == null
+    val ok: Boolean get() = failure == null && !skipped
 }
 
 /**
@@ -58,6 +72,7 @@ internal data class BatchItemResult(
  *
  * [pageHeader] 为 null 有两种可能——用户关了页码，或翻译服务没就绪；
  * 两者对用户的说法不同，所以 [pageNumbersWanted] 单独带着这个事实。
+ * [volumePages] 是「单本超过多少页就分卷」，0 表示不分卷。
  */
 internal data class BatchJob(
     val format: BrailleExportFormat,
@@ -72,40 +87,23 @@ internal data class BatchJob(
      * 而不是再 `createDocument` 让 provider 自动改名成「书.brf (1)」。
      */
     val overwriteExisting: Boolean = false,
+    /** 明文整本翻译成盲文阅读流；null 表示这一批不做翻译（只导出已翻译的书）。 */
+    val translate: ((String) -> String?)? = null,
+    val volumePages: Int = 0,
+    val nameRule: String = "book_index",
+    val policy: DuplicatePolicy = DuplicatePolicy.RENAME,
 )
 
 internal class BatchExportRunner(private val context: Context) {
 
     /** 输出目录里已有的文件名；用于开头一次去重，避免批内覆盖用户旧文件。 */
-    fun existingNames(tree: Uri): Set<String> {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-            tree, DocumentsContract.getTreeDocumentId(tree))
-        val names = HashSet<String>()
-        try {
-            context.contentResolver.query(
-                children,
-                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                null, null, null,
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    cursor.getString(0)?.let { names += it }
-                }
-            }
-        } catch (e: SecurityException) {
-            // 列不出目录不影响导出：去重退化成「只按批内重名」，
-            // 覆盖风险由 createDocument 的同名自动改名兜底。
-            Log.w(TAG, "列目录失败: ${e.message}")
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "目录 uri 不合法: ${e.message}")
-        }
-        return names
-    }
+    fun existingNames(tree: Uri): Set<String> = SafDocuments.listNames(context, tree)
 
     /**
      * 导出一本。
      *
-     * [bookName] 是书名（书架里显示的名字），用来取阅读流标题、判后缀；
-     * [fileName] 是已经去重好的目标文件名。
+     * [planned] 是批前按同名策略算好的一条清单（[PlannedName.skip] 为真就直接记跳过）；
+     * [taken] 在整批之间共享，分卷时把新卷名追加进去，保证批内也不撞。
      *
      * 外面这层 catch 是刻意宽：
      * 单本出任何意外（厂商 ROM 的 provider 抛奇葩异常、解码器下标越界）
@@ -117,13 +115,18 @@ internal class BatchExportRunner(private val context: Context) {
         tree: Uri,
         uri: Uri,
         bookName: String,
-        fileName: String,
+        planned: PlannedName,
         job: BatchJob,
+        taken: MutableSet<String>,
     ): BatchItemResult = try {
-        exportOrFail(tree, uri, bookName, fileName, job)
+        if (planned.skip) {
+            BatchItemResult(bookName, skipped = true)
+        } else {
+            exportOrFail(tree, uri, bookName, planned.fileName, job, taken)
+        }
     } catch (e: Exception) {
         Log.w(TAG, "单本导出异常（$bookName）: ${e.message}", e)
-        BatchItemResult(fileName, bookName, BatchFailure.DECODE)
+        BatchItemResult(bookName, failure = BatchFailure.DECODE)
     }
 
     private fun exportOrFail(
@@ -132,53 +135,51 @@ internal class BatchExportRunner(private val context: Context) {
         bookName: String,
         fileName: String,
         job: BatchJob,
+        taken: MutableSet<String>,
     ): BatchItemResult {
-        val bytes = readAll(uri) ?: return BatchItemResult(fileName, bookName, BatchFailure.OPEN)
-        if (bytes.isEmpty()) return BatchItemResult(fileName, bookName, BatchFailure.EMPTY)
-        // 原文件另存：不解码、不折行，逐字节复制——这是唯一能拿到「原版」的路径。
+        // 原文件另存：不解码、不折行，逐字节流式复制——这是唯一能拿到「原版」的路径，
+        // 也是唯一连字节数组都不用攒的路径（书再大也只占一个 64KB 缓冲区）。
         if (job.format == BrailleExportFormat.ORIGINAL) {
-            val wrote = write(tree, fileName, job.format.mime, bytes, bookName, job.overwriteExisting)
-            return BatchItemResult(
-                fileName, bookName,
-                if (wrote) null else BatchFailure.WRITE,
-            )
+            return copyOriginal(tree, uri, bookName, fileName, job)
         }
-        return when (val prepared = prepare(uri, bookName, bytes, job)) {
-            is Prepared.Fail -> BatchItemResult(fileName, bookName, prepared.failure)
-            is Prepared.Ok -> encodeAndWrite(tree, fileName, bookName, prepared, job)
+        val prepared = readAndDecode(uri, bookName, job)
+        return when (prepared) {
+            is Prepared.Fail -> BatchItemResult(bookName, failure = prepared.failure)
+            is Prepared.Ok -> encodeAndWrite(tree, bookName, fileName, prepared, job, taken)
         }
     }
 
     private fun encodeAndWrite(
         tree: Uri,
-        fileName: String,
         bookName: String,
+        fileName: String,
         prepared: Prepared.Ok,
         job: BatchJob,
-    ): BatchItemResult = if (job.format == BrailleExportFormat.HANZI_TXT) {
-        encodeHanzi(tree, fileName, bookName, prepared, job)
-    } else {
-        encodeText(tree, fileName, bookName, prepared, job)
+        taken: MutableSet<String>,
+    ): BatchItemResult = when (job.format) {
+        BrailleExportFormat.HANZI_TXT -> encodeHanzi(tree, bookName, fileName, prepared, job)
+        BrailleExportFormat.BRF -> encodePaged(tree, bookName, fileName, prepared, job, taken)
+        else -> encodeText(tree, bookName, fileName, prepared, job)
     }
 
     /** 汉字稿：只有这条路径要反译，判「翻译器不在」也在这里做，编码主函数就短了。 */
     private fun encodeHanzi(
         tree: Uri,
-        fileName: String,
         bookName: String,
+        fileName: String,
         prepared: Prepared.Ok,
         job: BatchJob,
     ): BatchItemResult {
         val translate = job.backTranslate
-            ?: return BatchItemResult(fileName, bookName, BatchFailure.NO_TRANSLATOR)
+            ?: return BatchItemResult(bookName, failure = BatchFailure.NO_TRANSLATOR)
         val converted = try {
             BrailleBackTranslation.toHanzi(prepared.stream, translate)
         } catch (e: IllegalStateException) {
             Log.w(TAG, "反译失败: ${e.message}")
-            return BatchItemResult(fileName, bookName, BatchFailure.DECODE)
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "反译参数不合法: ${e.message}")
-            return BatchItemResult(fileName, bookName, BatchFailure.DECODE)
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
         }
         val header = if (converted.uncertainCount > 0) {
             context.getString(R.string.braille_reader_export_hanzi_header, converted.uncertainCount)
@@ -186,18 +187,73 @@ internal class BatchExportRunner(private val context: Context) {
             context.getString(R.string.braille_reader_export_hanzi_header_clean)
         }
         val body = "$header\n${converted.text}\n".toByteArray(StandardCharsets.UTF_8)
-        val wrote = write(tree, fileName, job.format.mime, body, bookName, job.overwriteExisting)
+        val wrote = writeAll(tree, fileName, job.format.mime, body, bookName, job.overwriteExisting)
+        return if (wrote) {
+            BatchItemResult(bookName, outputs = listOf(fileName))
+        } else {
+            BatchItemResult(bookName, failure = BatchFailure.WRITE)
+        }
+    }
+
+    /**
+     * BRF：逐页交给分卷写盘器。
+     *
+     * 这条路径不再生成整份字符串——`BraillePagedWriter` 满一页就把这一页交出去，
+     * 内存里只剩「当前这一卷的页」。超过设置的上限就自动多卷，命名沿用「书名 + 序号」。
+     */
+    private fun encodePaged(
+        tree: Uri,
+        bookName: String,
+        fileName: String,
+        prepared: Prepared.Ok,
+        job: BatchJob,
+        taken: MutableSet<String>,
+    ): BatchItemResult {
+        val writer = BatchVolumeWriter(
+            open = { name -> openWrite(tree, name, job.format.mime, job.overwriteExisting) },
+            baseName = fileName,
+            pageLimit = job.volumePages,
+            nameRule = job.nameRule,
+            policy = job.policy,
+            taken = taken,
+        )
+        val pager = BraillePagedWriter(
+            geometry = job.geometry,
+            wrapMode = job.wrapMode,
+            rules = null,
+            pageHeader = job.pageHeader,
+            listCells = emptySet(),
+        ) { _, text -> writer.accept(text) }
+        try {
+            pager.feed(prepared.stream)
+            pager.finish()
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "编码参数不合法: ${e.message}")
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "编码失败: ${e.message}")
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
+        }
+        val ok = writer.finish()
+        if (writer.skipped) return BatchItemResult(bookName, skipped = true)
+        if (!ok || writer.failed) return BatchItemResult(bookName, failure = BatchFailure.WRITE)
         return BatchItemResult(
-            fileName, bookName,
-            if (wrote) null else BatchFailure.WRITE,
+            bookName,
+            outputs = writer.outputs,
+            warnings = BrailleExportResult(
+                content = "",
+                unmappableCells = pager.unmappable,
+                droppedChars = pager.dropped,
+                eightDotCells = pager.eightDot,
+            ),
         )
     }
 
-    /** BRF / BRL / 盲文 txt：走共享导出器，版面档与折行口径全由调用方给定。 */
+    /** BRL / 盲文 txt：这两种格式不分页，仍走整份导出（BRL 是点序、txt 是纯文本）。 */
     private fun encodeText(
         tree: Uri,
-        fileName: String,
         bookName: String,
+        fileName: String,
         prepared: Prepared.Ok,
         job: BatchJob,
     ): BatchItemResult {
@@ -213,23 +269,19 @@ internal class BatchExportRunner(private val context: Context) {
             )
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "编码参数不合法: ${e.message}")
-            return BatchItemResult(fileName, bookName, BatchFailure.DECODE)
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
         } catch (e: IllegalStateException) {
             Log.w(TAG, "编码失败: ${e.message}")
-            return BatchItemResult(fileName, bookName, BatchFailure.DECODE)
+            return BatchItemResult(bookName, failure = BatchFailure.DECODE)
         }
-        val bytes = if (job.format == BrailleExportFormat.BRF) {
-            result.content.toByteArray(StandardCharsets.US_ASCII)
-        } else {
-            result.content.toByteArray(StandardCharsets.UTF_8)
-        }
-        val wrote = write(tree, fileName, job.format.mime, bytes, bookName,
+        val bytes = result.content.toByteArray(StandardCharsets.UTF_8)
+        val wrote = writeAll(tree, fileName, job.format.mime, bytes, bookName,
             job.overwriteExisting)
-        return BatchItemResult(
-            fileName, bookName,
-            if (wrote) null else BatchFailure.WRITE,
-            result,
-        )
+        return if (wrote) {
+            BatchItemResult(bookName, outputs = listOf(fileName), warnings = result)
+        } else {
+            BatchItemResult(bookName, failure = BatchFailure.WRITE)
+        }
     }
 
     // ------------------------------------------------------------------ 取流
@@ -240,25 +292,40 @@ internal class BatchExportRunner(private val context: Context) {
     }
 
     /**
-     * 取这本书的盲文阅读流。
+     * 读文件并取这本书的盲文阅读流。
      *
      * 先看翻译缓存：明眼文字的书只要在阅读器里整本翻过一遍，`.ok` 标记就在，
      * 直接拿那份 Unicode 盲文最省事、和用户当时读到的一模一样。
      * 没有缓存才解码原件：后缀本身是盲文的（brf/brl/bdo/bdoc）直接读点位；
      * 其余后缀看内容——`.txt` 里装的也可能是点字，能认出来就不用翻译。
+     *
+     * 注意原字节只在这一个函数里活着：解出阅读流就交给调用方，字节数组随即可以回收，
+     * 上百本批量时这就是「不跨本攒书」的关键。
      */
-    private fun prepare(uri: Uri, bookName: String, bytes: ByteArray, job: BatchJob): Prepared {
+    private fun readAndDecode(uri: Uri, bookName: String, job: BatchJob): Prepared {
+        val bytes = readAll(uri) ?: return Prepared.Fail(BatchFailure.OPEN)
+        if (bytes.isEmpty()) return Prepared.Fail(BatchFailure.EMPTY)
+        return cachedStream(uri, job) ?: decodeStream(bytes, bookName, job)
+    }
+
+    /** 已翻译过的书直接拿缓存点位：省一遍整本翻译，也和用户当时读到的一模一样。 */
+    private fun cachedStream(uri: Uri, job: BatchJob): Prepared.Ok? {
         val cached = try {
             ReaderTranslationCache.read(context, uri, job.tableName)
         } catch (e: IOException) {
             Log.w(TAG, "读翻译缓存失败: ${e.message}")
             null
-        }
-        if (cached != null) {
-            // 缓存里没有原文（只有点位和源下标），缩进与避头尾所需的原文拿不到，
-            // 折行按纯方数走：这是批量与单本导出唯一的排版差异，已在文档里写明。
-            return Prepared.Ok(cached.text)
-        }
+        } ?: return null
+        // 缓存里没有原文（只有点位和源下标），缩进与避头尾所需的原文拿不到，
+        // 折行按纯方数走：这是批量与单本导出唯一的排版差异，已在文档里写明。
+        return Prepared.Ok(cached.text)
+    }
+
+    /**
+     * 解码原件并判类型：后缀本身是盲文的（brf/brl/bdo/bdoc）直接读点位；
+     * 其余后缀看内容——`.txt` 里装的也可能是点字，能认出来就不用翻译。
+     */
+    private fun decodeStream(bytes: ByteArray, bookName: String, job: BatchJob): Prepared {
         val decoded = BrailleFileDecoder.decodeDocument(bytes, bookName)
         val text = when (decoded) {
             is BrailleFileDecoder.DecodedDocument.Decoded -> decoded.text
@@ -273,10 +340,14 @@ internal class BatchExportRunner(private val context: Context) {
                 detected
             }
         }
-        if (kind == BrailleFileDecoder.ContentKind.TEXT) {
-            return Prepared.Fail(BatchFailure.NOT_TRANSLATED)
+        if (kind != BrailleFileDecoder.ContentKind.TEXT) {
+            return Prepared.Ok(BrailleFileDecoder.toReadingStream(text))
         }
-        return Prepared.Ok(BrailleFileDecoder.toReadingStream(text))
+        // 明文：这一批开了批量翻译就现翻一遍（大书在后台线程里翻，用户能中途停），
+        // 没开就照旧判「未翻译」，绝不让用户对着「成功」却拿到一本问号书。
+        val translate = job.translate ?: return Prepared.Fail(BatchFailure.NOT_TRANSLATED)
+        val translated = translate(text) ?: return Prepared.Fail(BatchFailure.TRANSLATE)
+        return Prepared.Ok(translated)
     }
 
     // ------------------------------------------------------------------ IO
@@ -292,83 +363,84 @@ internal class BatchExportRunner(private val context: Context) {
     }
 
     /**
-     * 写进用户选的目录。文件名由调用方去重好，这里不再改名；
-     * 同名时 createDocument 会由 provider 自行加序号，绝不静默覆盖。
+     * 原文件另存：把输入流分块搬到输出流，不整本进内存。
      *
-     * 注意 uri 这一步：`OpenDocumentTree` 交回的是**树** uri，
-     * `createDocument` 要的是**文档** uri。直接拿树 uri 去建，
-     * ExternalStorageProvider 会拒绝（真机上表现为「写不进这个目录」）。
-     * 先用 `getTreeDocumentId` 拼出这个目录自己的文档 uri。
+     * 一本书几 MB 也只占一个 64KB 缓冲区——这是批量里最省内存的一条路，
+     * 也是百本压测里「原文件另存」能跑满 100 本的原因。
      */
-    private fun write(
+    private fun copyOriginal(
+        tree: Uri,
+        uri: Uri,
+        bookName: String,
+        fileName: String,
+        job: BatchJob,
+    ): BatchItemResult {
+        val input = try {
+            context.contentResolver.openInputStream(uri)
+        } catch (e: IOException) {
+            Log.w(TAG, "读文件失败: ${e.message}")
+            null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "没有读这个文件的权限: ${e.message}")
+            null
+        } ?: return BatchItemResult(bookName, failure = BatchFailure.OPEN)
+
+        val out = openWrite(tree, fileName, job.format.mime, job.overwriteExisting)
+            ?: run {
+                input.close()
+                return BatchItemResult(bookName, failure = BatchFailure.WRITE)
+            }
+        val copied = try {
+            input.use { from -> out.use { to -> drain(from, to) } }
+        } catch (e: IOException) {
+            Log.w(TAG, "写盘失败（$bookName）: ${e.message}")
+            -1L
+        }
+        return when {
+            copied == 0L -> BatchItemResult(bookName, failure = BatchFailure.EMPTY)
+            copied < 0L -> BatchItemResult(bookName, failure = BatchFailure.WRITE)
+            else -> BatchItemResult(bookName, outputs = listOf(fileName))
+        }
+    }
+
+    /** 分块搬运；返回字节数，出错返回 -1。 */
+    private fun drain(from: InputStream, to: OutputStream): Long {
+        val buffer = ByteArray(COPY_BUFFER)
+        var total = 0L
+        while (true) {
+            val read = from.read(buffer)
+            if (read <= 0) break
+            to.write(buffer, 0, read)
+            total += read
+        }
+        return total
+    }
+
+    /** 开一条写流：覆盖策略下先找同名文档截断重写，否则新建。 */
+    private fun openWrite(tree: Uri, fileName: String, mime: String, overwrite: Boolean): OutputStream? =
+        SafDocuments.openWrite(context, tree, fileName, mime, overwrite)
+
+    /** 整份写一次（只有不分页的格式与汉字稿走这里）。 */
+    private fun writeAll(
         tree: Uri,
         fileName: String,
         mime: String,
         bytes: ByteArray,
         bookName: String,
-        overwrite: Boolean = false,
-    ): Boolean = try {
-        val parent = DocumentsContract.buildDocumentUriUsingTree(
-            tree, DocumentsContract.getTreeDocumentId(tree))
-        // 覆盖策略：先找同名文档再截断重写。直接 createDocument 的话 provider 会
-        // 自动改名成「书.brf (1)」，用户的「覆盖」就变成了「又存一份」。
-        val existing = if (overwrite) findDocument(tree, fileName) else null
-        val doc = existing ?: DocumentsContract.createDocument(
-            context.contentResolver, parent, mime, fileName)
-        if (doc == null) {
-            Log.w(TAG, "建文件失败: $fileName")
+        overwrite: Boolean,
+    ): Boolean {
+        val stream = openWrite(tree, fileName, mime, overwrite) ?: return false
+        return try {
+            stream.use { it.write(bytes) }
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "写盘失败（$bookName）: ${e.message}")
             false
-        } else {
-            val mode = if (existing != null) "wt" else "w"
-            val stream = try {
-                context.contentResolver.openOutputStream(doc, mode)
-            } catch (e: IllegalArgumentException) {
-                // 少数 provider 不认 "wt"：退回默认模式，至少内容是对的。
-                Log.w(TAG, "不支持截断模式，退回普通写: ${e.message}")
-                context.contentResolver.openOutputStream(doc)
-            }
-            stream?.use { it.write(bytes) } != null
         }
-    } catch (e: IOException) {
-        Log.w(TAG, "写盘失败（$bookName）: ${e.message}")
-        false
-    } catch (e: SecurityException) {
-        Log.w(TAG, "没有写这个目录的权限: ${e.message}")
-        false
-    } catch (e: IllegalArgumentException) {
-        Log.w(TAG, "目录 uri 不合法: ${e.message}")
-        false
-    }
-
-    /** 在输出目录里按显示名找已有文档；找不到或列不出目录都给 null。 */
-    private fun findDocument(tree: Uri, fileName: String): Uri? = try {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-            tree, DocumentsContract.getTreeDocumentId(tree))
-        context.contentResolver.query(
-            children,
-            arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            ),
-            "${DocumentsContract.Document.COLUMN_DISPLAY_NAME} = ?",
-            arrayOf(fileName),
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
-            } else {
-                null
-            }
-        }
-    } catch (e: SecurityException) {
-        Log.w(TAG, "列目录失败，无法覆盖: ${e.message}")
-        null
-    } catch (e: IllegalArgumentException) {
-        Log.w(TAG, "目录 uri 不合法: ${e.message}")
-        null
     }
 
     private companion object {
         const val TAG = "BatchExportRunner"
+        const val COPY_BUFFER = 64 * 1024
     }
 }

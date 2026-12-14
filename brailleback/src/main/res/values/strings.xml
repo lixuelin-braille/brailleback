@@ -1158,4 +1158,14 @@
     <string name="batch_export_item_skipped">Skipped: %1$s (%2$s already exists)</string>
     <string name="batch_export_overwrite_confirm">This will overwrite %1$d existing files: %2$s. Overwrite them?</string>
     <string name="batch_export_overwrite_do">Overwrite anyway (%1$d files replaced)</string>
+    <string name="batch_export_resume_hint">Last run finished %1$d books, you can carry on</string>
+    <string name="batch_export_resume_action">Continue last run (%1$d books left)</string>
+    <string name="batch_export_counts">%1$d succeeded, %2$d failed, %3$d skipped</string>
+    <string name="batch_export_stop">Stop</string>
+    <string name="batch_export_stopped">Stopped: %1$d books done, %2$d left. They are saved, continue next time</string>
+    <string name="batch_export_exit_title">Batch is still running</string>
+    <string name="batch_export_exit_message">%1$d finished books are saved. Leaving stops this batch, and you can continue next time. Leave?</string>
+    <string name="batch_export_exit_stay">Keep exporting</string>
+    <string name="batch_export_exit_leave">Leave</string>
+    <string name="batch_export_fail_translate">translating this book failed</string>
 </resources>

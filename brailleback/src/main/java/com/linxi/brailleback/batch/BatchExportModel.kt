@@ -93,4 +93,16 @@ internal object BatchNames {
         taken: Set<String> = emptySet(),
         policy: DuplicatePolicy = DuplicatePolicy.RENAME,
     ) = ExportNaming.plan(desired, taken, policy)
+
+    /** 去掉最后一个扩展名的部分：分卷命名要拿它拼「书名 + 序号」。 */
+    fun stemOf(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot <= 0) fileName else fileName.substring(0, dot)
+    }
+
+    /** 扩展名（带点）；没有扩展名时返回空串。 */
+    fun extOf(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot <= 0) "" else fileName.substring(dot)
+    }
 }

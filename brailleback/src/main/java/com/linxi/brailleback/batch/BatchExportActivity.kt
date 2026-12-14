@@ -1,15 +1,17 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 批量导出页：书架里勾好几本 → 选一次输出目录 → 一本本导完。
+ * 批量导出页：书架里勾好几本 → 选一次输出目录 → 一本本导完，进度逐本落盘，可续跑。
  *
- * 这个页面只做三件事：等翻译服务（页码页眉和汉字版要用）、逐本跑
- * [BatchExportRunner]、把过程与结果念清楚。编码与写盘一行都不在这里，
- * 免得界面上又长出第二套导出逻辑。
+ * 这个页面只做四件事：等翻译服务（页码页眉和汉字版要用）、按 [BatchQueue] 逐本驱动
+ * [BatchExportRunner]、把进度与结果念清楚、把「已完成到第几本」记下来。
+ * 编码与写盘一行都不在这里，免得界面上又长出第二套导出逻辑。
  *
- * 为什么不留后台服务：批量的进度、失败清单、取消都要用户当场听、
- * 当场决定，跑完就结束；起一个前台服务反而多一条要维护的生命周期。
- * 代价是用户中途退出本页就中断——这一点在收尾播报里明说。
+ * 为什么不并发：点显器在用户手上，批量吃满 CPU 会让点显与朗读一起卡。
+ * 逐本串行 + 每本 64KB 缓冲流式写盘，是「几十本到上百本」这个量级下最稳的取舍。
+ *
+ * 为什么不留后台服务：进度已经落盘（[BatchProgressStore]），重新进来能接着跑，
+ * 但页面销毁就等于这一批停下。退出前会明确问一句，不静默杀掉。
  */
 
 package com.linxi.brailleback.batch
@@ -20,8 +22,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +50,6 @@ import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.BrailleWrapMode
-import com.linxi.brailleback.PageGeometry
 import com.linxi.brailleback.R
 import com.linxi.brailleback.TranslatorManager
 import com.linxi.brailleback.export.DuplicatePolicy
@@ -55,8 +58,10 @@ import com.linxi.brailleback.export.ExportRuntime
 import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.export.PlannedName
 
-/** 批量的三个阶段：还没选目录 / 正在导 / 导完了等用户看完结果。 */
-private enum class BatchPhase { CHOOSING, RUNNING, DONE }
+import java.io.File
+
+/** 批量的三个阶段：还没开始 / 正在导 / 停下来等用户看结果。 */
+private enum class BatchPhase { IDLE, RUNNING, DONE }
 
 /** 一本书的入参：uri 用来读，name 用来拼文件名与播报。 */
 internal data class BatchItem(val uri: String, val name: String)
@@ -66,35 +71,47 @@ internal data class BatchUiState(
     val status: String,
     val failures: List<String> = emptyList(),
     val done: Boolean = false,
+    val running: Boolean = false,
     val summary: String? = null,
     /** 覆盖确认：非空时页面上多一个「继续覆盖」按钮，文案已含将被覆盖的文件名。 */
     val confirmLabel: String? = null,
+    /** 有上次进度时给「继续」按钮（点了接着跑剩下的）。 */
+    val resumeLabel: String? = null,
+    /** 正在跑时给「停止」按钮（点过后当前这本做完就停）。 */
+    val stopLabel: String? = null,
 )
 
 class BatchExportActivity : AppCompatActivity() {
 
-    private var phase by mutableStateOf(BatchPhase.CHOOSING)
+    private var phase by mutableStateOf(BatchPhase.IDLE)
     private var status by mutableStateOf("")
     private var failures by mutableStateOf<List<String>>(emptyList())
     private var summary by mutableStateOf<String?>(null)
-
-    /** 覆盖确认的按钮文案（念完将被覆盖的文件名后出现）。 */
     private var confirmLabel by mutableStateOf<String?>(null)
+    private var resumeLabel by mutableStateOf<String?>(null)
 
-    /** 用户点了取消：当前这本做完就停，不硬中断正在写的那一份。 */
-    @Volatile private var cancelled = false
+    /** 用户点了停止：当前这本做完就收尾，已完成的绝不回滚。 */
+    @Volatile private var stopRequested = false
 
     private var translatorManager: TranslatorManager? = null
     private var items: List<BatchItem> = emptyList()
     private var format: BrailleExportFormat = BrailleExportFormat.BRF
 
-    /** 覆盖确认要用的现场：输出目录、已算好的清单、以及会被覆盖的文件名。 */
-    private var pendingTree: Uri? = null
+    /** 队列台账：谁做完了、谁失败、产物叫什么，全部在 [BatchQueue] 里，落盘靠 [store]。 */
+    private var queue = BatchQueue()
+    private var store: BatchProgressStore? = null
+
+    /** 「跳过」策略跳掉的书（按 uri 记，汇总时算进跳过数而不是成功数）。 */
+    private val skippedUris = HashSet<String>()
+
+    /** 输出目录里已被占用的文件名（含本次刚写出的分卷），跨本共享，防批内撞名。 */
+    private val openedNames = HashSet<String>()
+
+    private var tree: Uri? = null
+
+    /** 覆盖确认要用的现场：已算好的清单、会被覆盖的文件名、以及等待继续的翻译器。 */
     private var pendingPlanned: List<PlannedName> = emptyList()
     private var pendingConflicts: List<String> = emptyList()
-
-    /** 「跳过」策略跳掉的本数，收尾时并进汇总（「跳过 N 个」）。 */
-    @Volatile private var skipped = 0
 
     private val treeLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> onTreePicked(uri) }
@@ -111,30 +128,102 @@ class BatchExportActivity : AppCompatActivity() {
         }
         format = parseFormat(intent)
         translatorManager = TranslatorManager(this)
+        store = BatchProgressStore(File(filesDir, BatchProgressStore.FILE_NAME))
+        queue = BatchQueue.resume(
+            selected = items.map { it.uri to it.name },
+            previous = store?.load().orEmpty(),
+        )
+        skippedUris.clear()
+        restoreTree()
 
-        status = getString(R.string.batch_export_choosing_dir)
+        status = when {
+            queue.doneCount > 0 -> getString(R.string.batch_export_resume_hint, queue.doneCount)
+            else -> getString(R.string.batch_export_choosing_dir)
+        }
+        resumeLabel = if (queue.doneCount > 0 && queue.remainingCount > 0) {
+            getString(R.string.batch_export_resume_action, queue.remainingCount)
+        } else {
+            null
+        }
         setContent {
             BatchExportScreen(
                 title = getString(R.string.batch_export_title),
-                state = BatchUiState(
-                    status, failures, phase == BatchPhase.DONE, summary, confirmLabel),
+                state = uiState(),
                 cancelLabel = getString(R.string.batch_export_cancel),
                 closeLabel = getString(R.string.batch_export_close),
-                onCancel = ::onCancel,
+                onCancel = ::onStopBatch,
                 onClose = { finish() },
                 onConfirm = ::onConfirmOverwrite,
+                onResume = ::onResumeBatch,
             )
         }
-        if (savedInstanceState == null) treeLauncher.launch(null)
+        installBackGuard()
+
+        // 没有上次进度就直接选目录；有进度时等用户点「继续」。
+        if (savedInstanceState == null && queue.doneCount == 0) treeLauncher.launch(null)
     }
 
     override fun onDestroy() {
+        // 页面没了这一批就停下（进度已落盘，下次能接着跑），但要让用户知道不是卡死。
+        stopRequested = true
         translatorManager?.shutdown()
         translatorManager = null
         super.onDestroy()
     }
 
+    private fun uiState(): BatchUiState = BatchUiState(
+        status = status,
+        failures = failures,
+        done = phase == BatchPhase.DONE,
+        running = phase == BatchPhase.RUNNING,
+        summary = summary,
+        confirmLabel = confirmLabel,
+        resumeLabel = resumeLabel,
+        stopLabel = if (phase == BatchPhase.RUNNING) {
+            getString(R.string.batch_export_stop)
+        } else {
+            null
+        },
+    )
+
+    /**
+     * 退出拦截：正在跑时按返回，先问一句再走。
+     *
+     * 静默退出是最糟的形态——用户以为还在跑，回来发现只导了几本。
+     * 问的这一句同时告诉他「已完成的会记下来，下次能接着跑」。
+     */
+    private fun installBackGuard() {
+        onBackPressedDispatcher.addCallback(this) {
+            if (phase == BatchPhase.RUNNING) {
+                askLeave()
+            } else {
+                finish()
+            }
+        }
+    }
+
+    private fun askLeave() {
+        val text = getString(R.string.batch_export_exit_message, queue.doneCount)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.batch_export_exit_title))
+            .setMessage(text)
+            .setPositiveButton(getString(R.string.batch_export_exit_stay)) { dialog, _ -> dialog.dismiss() }
+            .setNegativeButton(getString(R.string.batch_export_exit_leave)) { dialog, _ ->
+                dialog.dismiss()
+                stopRequested = true
+                finish()
+            }
+            .show()
+    }
+
     // ------------------------------------------------------------------ 选目录
+
+    /** 上次的导出目录能恢复就直接用，省掉重进批量页还要重新点一次目录。 */
+    private fun restoreTree() {
+        val saved = ExportSettingsStore.load(this).exportDir
+        if (saved.isBlank()) return
+        tree = runCatching { Uri.parse(saved) }.getOrNull()
+    }
 
     private fun onTreePicked(uri: Uri?) {
         if (uri == null) {
@@ -150,51 +239,69 @@ class BatchExportActivity : AppCompatActivity() {
             // 少数 provider 不支持持久化：本批仍可写，只是重进应用后要重选目录。
             Log.w(TAG, "目录权限无法持久化：${e.message}")
         }
-        startBatch(uri)
+        tree = uri
+        startRun()
+    }
+
+    /** 用户点「继续」：有目录就接着跑，没有就先选目录。 */
+    private fun onResumeBatch() {
+        resumeLabel = null
+        if (tree == null) {
+            status = getString(R.string.batch_export_choosing_dir)
+            announce(status)
+            treeLauncher.launch(null)
+        } else {
+            startRun()
+        }
     }
 
     // ------------------------------------------------------------------ 跑批
 
-    private fun startBatch(tree: Uri) {
+    private fun startRun() {
+        val dir = tree ?: return
+        stopRequested = false
         phase = BatchPhase.RUNNING
         status = getString(R.string.batch_export_preparing)
         announce(status)
-        Thread {
-            val translator = awaitTranslator(TRANSLATOR_WAIT_MS)
-            if (BatchFormats.needsTranslator(format) && translator == null) {
-                runOnUiThread {
-                    finishBatch(listOf(), getString(R.string.batch_export_no_translator))
-                }
-                return@Thread
-            }
-            val plan = exportPlan()
-            if (format == BrailleExportFormat.BRF && plan.pageNumbers && translator == null) {
-                runOnUiThread { announce(getString(R.string.batch_export_no_page_numbers)) }
-            }
-            // 清单必须在写第一个文件之前定死：同名三策略与「跳过 N 个」都靠它。
-            val runner = BatchExportRunner(this)
-            val policy = DuplicatePolicy.of(ExportSettingsStore.load(this).duplicatePolicy)
-            val desired = items.map { BatchNames.fileName(it.name, format, it.name) }
-            val planned = BatchNames.plan(desired, runner.existingNames(tree), policy)
-            val conflicts = planned.filter { it.conflict }.map { it.fileName }.distinct()
-            if (policy == DuplicatePolicy.OVERWRITE && conflicts.isNotEmpty()) {
-                runOnUiThread { askOverwrite(tree, planned, conflicts) }
-                return@Thread
-            }
-            val job = buildJob(translator)
-            val results = runItems(tree, planned, job)
-            runOnUiThread { finishBatch(results, null) }
-        }.start()
+        Thread { planAndRun(dir) }.start()
     }
 
     /**
-     * 覆盖前问一次：把将被覆盖的文件名逐个念出来，用户点「继续覆盖」才真写。
+     * 第一批：算清单 → 撞名要不要覆盖 → 开跑。
+     *
+     * 清单必须在写第一个文件之前定死：同名三策略、跳过计数、以及「一次列全将被覆盖的文件」
+     * 都靠它。覆盖确认只问一次，不是每本弹一次。
+     */
+    private fun planAndRun(dir: Uri) {
+        val translator = awaitTranslator(TRANSLATOR_WAIT_MS)
+        if (BatchFormats.needsTranslator(format) && translator == null) {
+            runOnUiThread { finishBatch(getString(R.string.batch_export_no_translator)) }
+            return
+        }
+        val plan = exportPlan()
+        if (format == BrailleExportFormat.BRF && plan.pageNumbers && translator == null) {
+            runOnUiThread { announce(getString(R.string.batch_export_no_page_numbers)) }
+        }
+        val runner = BatchExportRunner(this)
+        val policy = DuplicatePolicy.of(ExportSettingsStore.load(this).duplicatePolicy)
+        val pending = queue.books.filter { it.status == BatchBookStatus.PENDING }
+        val desired = pending.map { BatchNames.fileName(it.name, format, it.name) }
+        val planned = BatchNames.plan(desired, runner.existingNames(dir), policy)
+        val conflicts = planned.filter { it.conflict }.map { it.fileName }.distinct()
+        if (policy == DuplicatePolicy.OVERWRITE && conflicts.isNotEmpty()) {
+            runOnUiThread { askOverwrite(planned, conflicts) }
+            return
+        }
+        runQueue(dir, planned, translator, policy)
+    }
+
+    /**
+     * 覆盖前问一次：把将被覆盖的文件名逐个念出来 + 念总数，用户点「继续覆盖」才真写。
      *
      * 为什么不在后台自己决定：覆盖不可逆，念完文件名再点一下，
-     * 用户至少有一次机会发现「这本我还没想重导」。
+     * 用户至少有一次机会发现「这本我还没想重导」。批次内也只问这一次。
      */
-    private fun askOverwrite(tree: Uri, planned: List<PlannedName>, conflicts: List<String>) {
-        pendingTree = tree
+    private fun askOverwrite(planned: List<PlannedName>, conflicts: List<String>) {
         pendingPlanned = planned
         pendingConflicts = conflicts
         val text = getString(
@@ -209,64 +316,91 @@ class BatchExportActivity : AppCompatActivity() {
 
     /** 用户点了「继续覆盖」：按原清单往下跑，写盘时截断重写同名文件。 */
     private fun onConfirmOverwrite() {
-        val tree = pendingTree ?: return
-        val planned = pendingPlanned
+        val dir = tree ?: return
         confirmLabel = null
         phase = BatchPhase.RUNNING
+        val planned = pendingPlanned
         Thread {
             val translator = awaitTranslator(TRANSLATOR_WAIT_MS)
-            val job = buildJob(translator, overwrite = true)
-            val results = runItems(tree, planned, job)
-            runOnUiThread { finishBatch(results, null) }
+            runQueue(dir, planned, translator, DuplicatePolicy.OVERWRITE)
         }.start()
     }
 
     /**
-     * 逐本写盘：清单里 [PlannedName.skip] 为真的那本不写，只计进「跳过 N 个」。
+     * 队列主循环：逐本串行，单本失败只记这一本，做完一本落一次进度。
      *
-     * [planned] 与 [items] 同序（`ExportNaming.plan` 保证），下标可以互相取用，
-     * 播报的序号与书名不会串位。
+     * 停止不回滚：用户点停止时，当前这本写完就退出循环，已 DONE 的保持 DONE。
+     * 退出页面同理（`stopRequested`），下次进来按台账接着跑，不重复导出。
      */
-    private fun runItems(
-        tree: Uri,
+    @Suppress("TooGenericExceptionCaught")
+    private fun runQueue(
+        dir: Uri,
         planned: List<PlannedName>,
-        job: BatchJob,
-    ): List<BatchItemResult> {
+        translator: BrailleTranslator?,
+        policy: DuplicatePolicy,
+    ) {
         val runner = BatchExportRunner(this)
-        val results = ArrayList<BatchItemResult>(items.size)
-        items.forEachIndexed { index, item ->
-            if (cancelled) return@forEachIndexed
-            val entry = planned.getOrElse(index) { PlannedName(item.name) }
-            runOnUiThread {
-                status = getString(
-                    R.string.batch_export_progress, index + 1, items.size, item.name)
+        val job = buildJob(translator, overwrite = policy == DuplicatePolicy.OVERWRITE, policy = policy)
+        openedNames.clear()
+        openedNames += runner.existingNames(dir)
+        val names = plannedByUri(planned)
+        val total = queue.books.size
+        // 用 while 而不是 for + break/continue：这里只有一个正常的终止条件
+        //（越界或用户点停止），跳过「已完成的本」只是不做活，不算控制流跳跃。
+        val books = queue.books.toList()
+        var cursor = 0
+        while (cursor < books.size && !stopRequested) {
+            val book = books[cursor]
+            cursor++
+            if (book.status == BatchBookStatus.PENDING) {
+                runOne(book, dir, names, runner, job, total)
             }
-            if (entry.skip) {
-                skipped += 1
-                runOnUiThread {
-                    val text = getString(
-                        R.string.batch_export_item_skipped, item.name, entry.fileName)
-                    status = text
-                    announce(text)
-                }
-                return@forEachIndexed
-            }
-            val result = runner.exportOne(
-                tree, Uri.parse(item.uri), item.name, entry.fileName, job)
-            results += result
-            announceItem(result, index + 1, items.size)
         }
-        return results
+        runOnUiThread {
+            val stopped = stopRequested || queue.remainingCount > 0
+            if (!stopped) store?.clear()
+            finishBatch(if (stopped) stopText() else null)
+        }
     }
 
-    /** 逐本播报：前 3 本与最后 1 本每本都念，中间每 5 本念一次；失败一律当场念。 */
-    private fun announceItem(result: BatchItemResult, index: Int, total: Int) {
-        val message = if (result.ok) {
-            getString(R.string.batch_export_item_done, index, result.bookName)
-        } else {
-            getString(
-                R.string.batch_export_item_fail, index, result.bookName,
-                failureLabel(result.failure))
+    /** 跑一本：播报开头 → 导 → 落状态 → 落盘。单本的异常在 runner 里已经收口。 */
+    private fun runOne(
+        book: BatchBook,
+        dir: Uri,
+        names: Map<String, PlannedName>,
+        runner: BatchExportRunner,
+        job: BatchJob,
+        total: Int,
+    ) {
+        val index = queue.indexOf(book.uri) + 1
+        runOnUiThread {
+            status = getString(R.string.batch_export_progress, index, total, book.name)
+            announce(status)
+        }
+        queue = queue.update(book.uri, BatchBookStatus.EXPORTING)
+        val entry = names[book.uri] ?: PlannedName(BatchNames.fileName(book.name, format, book.name))
+        val result = runner.exportOne(dir, Uri.parse(book.uri), book.name, entry, job, taken = openedNames)
+        settle(book, result, index, total)
+        store?.save(queue)
+    }
+
+    /** 落一本的结果：三种状态 + 一次播报。 */
+    private fun settle(book: BatchBook, result: BatchItemResult, index: Int, total: Int) {
+        queue = when {
+            result.skipped -> {
+                skippedUris += book.uri
+                queue.update(book.uri, BatchBookStatus.DONE)
+            }
+            result.ok -> queue.update(book.uri, BatchBookStatus.DONE, outputs = result.outputs)
+            else -> queue.update(book.uri, BatchBookStatus.FAILED, failure = result.failure)
+        }
+        val message = when {
+            result.skipped -> getString(
+                R.string.batch_export_item_skipped, book.name,
+                BatchNames.fileName(book.name, format, book.name))
+            result.ok -> getString(R.string.batch_export_item_done, index, book.name)
+            else -> getString(
+                R.string.batch_export_item_fail, index, book.name, result.failure?.label(this).orEmpty())
         }
         val speak = !result.ok || index <= 3 || index % PROGRESS_STEP == 0 || index == total
         runOnUiThread {
@@ -275,53 +409,70 @@ class BatchExportActivity : AppCompatActivity() {
         }
     }
 
-    private fun finishBatch(results: List<BatchItemResult>, abortMessage: String?) {
+    /**
+     * 收尾：给三计数（成功 / 失败 / 跳过）+ 失败清单逐条。
+     *
+     * [abortMessage] 非空表示这轮提前结束（停止、退出、服务没就绪），
+     * 此时先说「已停下，还剩几本」，再给三计数——用户最需要知道的是「还能接着跑」。
+     */
+    private fun finishBatch(abortMessage: String?) {
         phase = BatchPhase.DONE
-        if (abortMessage != null) {
-            summary = abortMessage
-            announce(abortMessage)
-            return
+        queue = queue.copy(books = queue.books.map {
+            if (it.status == BatchBookStatus.EXPORTING) {
+                it.copy(status = BatchBookStatus.PENDING)
+            } else {
+                it
+            }
+        })
+        val counts = queue.summary(skippedUris)
+        failures = queue.failures().map {
+            getString(R.string.batch_export_fail_row, it.first, it.second.label(this))
         }
-        val failed = results.filterNot { it.ok }
-        failures = failed.map {
-            getString(
-                R.string.batch_export_fail_row, it.bookName, failureLabel(it.failure))
-        }
-        val okCount = results.size - failed.size
-        val base = when {
-            failed.isEmpty() -> getString(R.string.batch_export_summary_clean, okCount)
-            else -> getString(R.string.batch_export_summary, okCount, failed.size)
-        }
-        // 「跳过」策略跳掉的本数必须念出来：不念的话用户以为整批都导了。
-        val withSkipped = if (skipped > 0) {
-            base + "\n" + getString(R.string.batch_export_summary_skipped, skipped)
+        val base = getString(
+            R.string.batch_export_counts, counts.success, counts.failed, counts.skipped)
+        summary = if (abortMessage != null) "$abortMessage\n$base" else base
+        status = summary ?: base
+        resumeLabel = if (queue.remainingCount > 0) {
+            getString(R.string.batch_export_resume_action, queue.remainingCount)
         } else {
-            base
+            null
         }
-        // 取消过就要说出来：不说的结果是用户以为整批导完了，实际只导到一半。
-        val text = when {
-            results.isEmpty() && skipped == 0 -> getString(R.string.batch_export_cancelled)
-            cancelled -> getString(R.string.batch_export_cancelled_prefix, withSkipped)
-            else -> withSkipped
-        }
-        summary = text
-        status = text
-        announce(text)
+        announce(status)
     }
 
-    private fun onCancel() {
+    /** 停止 / 退出时的第一句话：已完成几本、还剩几本、能不能接着跑。 */
+    private fun stopText(): String = getString(
+        R.string.batch_export_stopped, queue.doneCount, queue.remainingCount)
+
+    private fun onStopBatch() {
         if (phase == BatchPhase.DONE) {
             finish()
             return
         }
-        cancelled = true
+        if (phase != BatchPhase.RUNNING) {
+            finish()
+            return
+        }
+        stopRequested = true
         status = getString(R.string.batch_export_cancelling)
         announce(status)
     }
 
+    /** 队列里的书 → 批前算好的文件名。顺序在两处都跟着 `queue.books`，不会串位。 */
+    private fun plannedByUri(planned: List<PlannedName>): Map<String, PlannedName> {
+        val pending = queue.books.filter { it.status == BatchBookStatus.PENDING }
+        return pending.mapIndexedNotNull { index, book ->
+            planned.getOrNull(index)?.let { book.uri to it }
+        }.toMap()
+    }
+
     // ------------------------------------------------------------------ 参数
 
-    private fun buildJob(translator: BrailleTranslator?, overwrite: Boolean = false): BatchJob {
+    private fun buildJob(
+        translator: BrailleTranslator?,
+        overwrite: Boolean = false,
+        policy: DuplicatePolicy = DuplicatePolicy.RENAME,
+    ): BatchJob {
         val plan = exportPlan()
         val header = if (format == BrailleExportFormat.BRF &&
             plan.pageNumbers && translator != null
@@ -330,6 +481,7 @@ class BatchExportActivity : AppCompatActivity() {
         } else {
             null
         }
+        val values = ExportSettingsStore.load(this)
         return BatchJob(
             format = format,
             geometry = plan.geometry,
@@ -338,8 +490,26 @@ class BatchExportActivity : AppCompatActivity() {
             pageNumbersWanted = plan.pageNumbers,
             tableName = tableNameOf(translator),
             backTranslate = translator?.let { t -> { cells: ByteArray -> t.backTranslate(cells) } },
+            translate = translator?.let { t -> { text: String -> translateBook(text, t) } },
             overwriteExisting = overwrite,
+            volumePages = volumePagesOf(values.splitMode, values.volumeLimit, plan),
+            nameRule = values.nameRule,
+            policy = policy,
         )
+    }
+
+    /**
+     * 单本分卷阈值（页）：按页拆直接用设置值；按方数拆就折成一页容量，
+     * 拿「每卷方数 ÷ 每页方数」当页数上限。两者都是「这本书超过多少就出下一卷」。
+     */
+    private fun volumePagesOf(splitMode: String, limit: Int, plan: ExportPlan): Int {
+        if (limit <= 0) return 0
+        return if (ExportRuntime.splitUnit(splitMode) == ExportRuntime.SplitUnitKey.CELLS) {
+            val perPage = (plan.geometry.columns * plan.geometry.linesPerPage).coerceAtLeast(1)
+            (limit / perPage).coerceAtLeast(1)
+        } else {
+            limit
+        }
     }
 
     /**
@@ -399,14 +569,20 @@ class BatchExportActivity : AppCompatActivity() {
         }
     }
 
-    private fun failureLabel(failure: BatchFailure?): String = when (failure) {
-        BatchFailure.OPEN -> getString(R.string.batch_export_fail_open)
-        BatchFailure.EMPTY -> getString(R.string.batch_export_fail_empty)
-        BatchFailure.DECODE -> getString(R.string.batch_export_fail_decode)
-        BatchFailure.NOT_TRANSLATED -> getString(R.string.batch_export_fail_not_translated)
-        BatchFailure.NO_TRANSLATOR -> getString(R.string.batch_export_fail_no_translator)
-        BatchFailure.WRITE -> getString(R.string.batch_export_fail_write)
-        null -> ""
+    /**
+     * 整本明文 → 盲文阅读流。翻不完就返回 null（这本记 TRANSLATE），绝不导半本书。
+     *
+     * 停止按钮在翻译阶段也认：每段开翻前问一次 [stopRequested]，
+     * 点了停止就把这本书当「这本没做完」，进度里仍是待做，下次接着来。
+     */
+    private fun translateBook(text: String, translator: BrailleTranslator): String? {
+        val result = BatchTranslator.translate(
+            text = text,
+            translate = { paragraph -> translator.translate(paragraph, -1, false)?.cells },
+            cancelled = { stopRequested },
+        )
+        if (stopRequested) return null
+        return if (result.ok) result.stream else null
     }
 
     // ------------------------------------------------------------------ 杂项
@@ -474,10 +650,11 @@ class BatchExportActivity : AppCompatActivity() {
 }
 
 /**
- * 批量页的全部界面：一行进度、可滚动的失败清单、一个在「取消」与「关闭」之间切换的按钮。
+ * 批量页的全部界面：一行进度、可滚动的失败清单、以及按阶段出现的按钮。
  *
  * 不用 AlertDialog 收尾：失败清单可能有十几行，读屏在弹窗里逐行念不如留在页面上，
- * 用户听完还能用熟悉的滑动顺序回看。
+ * 用户听完还能用熟悉的滑动顺序回看。按钮顺序固定为「继续覆盖 → 继续上次 → 停止 → 关闭」，
+ * 免得同一位置上按钮语义随阶段乱跳。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -489,6 +666,7 @@ internal fun BatchExportScreen(
     onCancel: () -> Unit,
     onClose: () -> Unit,
     onConfirm: () -> Unit = {},
+    onResume: () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(title) }) },
@@ -511,8 +689,19 @@ internal fun BatchExportScreen(
                     Text(label)
                 }
             }
+            // 有上次进度：接着跑剩下的（已完成的不会重做）。
+            state.resumeLabel?.let { label ->
+                Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                    Text(label)
+                }
+            }
             state.failures.forEach { row ->
                 Text(text = row, style = MaterialTheme.typography.bodyMedium)
+            }
+            state.stopLabel?.let { label ->
+                Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(label)
+                }
             }
             Button(
                 onClick = if (state.done) onClose else onCancel,

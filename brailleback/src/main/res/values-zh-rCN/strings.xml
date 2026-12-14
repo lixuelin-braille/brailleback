@@ -962,4 +962,14 @@
     <string name="batch_export_item_skipped">跳过：%1$s（%2$s 已存在）</string>
     <string name="batch_export_overwrite_confirm">将覆盖 %1$d 个已有文件：%2$s。确认要覆盖吗？</string>
     <string name="batch_export_overwrite_do">继续覆盖（%1$d 个文件会被替换）</string>
+    <string name="batch_export_resume_hint">上次已完成 %1$d 本，可以接着往下导</string>
+    <string name="batch_export_resume_action">继续上次（还剩 %1$d 本）</string>
+    <string name="batch_export_counts">成功 %1$d 本，失败 %2$d 本，跳过 %3$d 本</string>
+    <string name="batch_export_stop">停止</string>
+    <string name="batch_export_stopped">已停止：已完成 %1$d 本，还剩 %2$d 本，下次进来可以接着导</string>
+    <string name="batch_export_exit_title">批量还在导出</string>
+    <string name="batch_export_exit_message">已完成的 %1$d 本会记下来，现在离开会停下这一批，下次进来可以接着导。要离开吗？</string>
+    <string name="batch_export_exit_stay">继续导出</string>
+    <string name="batch_export_exit_leave">离开</string>
+    <string name="batch_export_fail_translate">翻译这一段时失败</string>
 </resources>
