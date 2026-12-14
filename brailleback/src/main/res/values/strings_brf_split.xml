@@ -34,4 +34,7 @@
 
     <string name="brf_split_volume_suffix">Part%1$02d</string>
     <string name="brf_split_close">Close</string>
+    <string name="brf_split_running_named">Splitting: volume %1$d of %2$d, file name %3$s</string>
+    <string name="brf_split_mode_page_missing">Settings say split by page, but this file has no page breaks; splitting by line instead, %1$d lines per volume</string>
+    <string name="brf_split_done_skipped">Skipped %1$d volumes: a file with the same name already exists, so nothing was overwritten</string>
 </resources>

@@ -67,6 +67,11 @@ internal data class BatchJob(
     val pageNumbersWanted: Boolean = false,
     val tableName: String = "unknown",
     val backTranslate: ((ByteArray) -> String?)? = null,
+    /**
+     * 「同名文件处理」是覆盖时置真：写盘前先找同名文档并截断重写，
+     * 而不是再 `createDocument` 让 provider 自动改名成「书.brf (1)」。
+     */
+    val overwriteExisting: Boolean = false,
 )
 
 internal class BatchExportRunner(private val context: Context) {
@@ -132,7 +137,7 @@ internal class BatchExportRunner(private val context: Context) {
         if (bytes.isEmpty()) return BatchItemResult(fileName, bookName, BatchFailure.EMPTY)
         // 原文件另存：不解码、不折行，逐字节复制——这是唯一能拿到「原版」的路径。
         if (job.format == BrailleExportFormat.ORIGINAL) {
-            val wrote = write(tree, fileName, job.format.mime, bytes, bookName)
+            val wrote = write(tree, fileName, job.format.mime, bytes, bookName, job.overwriteExisting)
             return BatchItemResult(
                 fileName, bookName,
                 if (wrote) null else BatchFailure.WRITE,
@@ -181,7 +186,7 @@ internal class BatchExportRunner(private val context: Context) {
             context.getString(R.string.braille_reader_export_hanzi_header_clean)
         }
         val body = "$header\n${converted.text}\n".toByteArray(StandardCharsets.UTF_8)
-        val wrote = write(tree, fileName, job.format.mime, body, bookName)
+        val wrote = write(tree, fileName, job.format.mime, body, bookName, job.overwriteExisting)
         return BatchItemResult(
             fileName, bookName,
             if (wrote) null else BatchFailure.WRITE,
@@ -218,7 +223,8 @@ internal class BatchExportRunner(private val context: Context) {
         } else {
             result.content.toByteArray(StandardCharsets.UTF_8)
         }
-        val wrote = write(tree, fileName, job.format.mime, bytes, bookName)
+        val wrote = write(tree, fileName, job.format.mime, bytes, bookName,
+            job.overwriteExisting)
         return BatchItemResult(
             fileName, bookName,
             if (wrote) null else BatchFailure.WRITE,
@@ -300,16 +306,28 @@ internal class BatchExportRunner(private val context: Context) {
         mime: String,
         bytes: ByteArray,
         bookName: String,
+        overwrite: Boolean = false,
     ): Boolean = try {
         val parent = DocumentsContract.buildDocumentUriUsingTree(
             tree, DocumentsContract.getTreeDocumentId(tree))
-        val doc = DocumentsContract.createDocument(
+        // 覆盖策略：先找同名文档再截断重写。直接 createDocument 的话 provider 会
+        // 自动改名成「书.brf (1)」，用户的「覆盖」就变成了「又存一份」。
+        val existing = if (overwrite) findDocument(tree, fileName) else null
+        val doc = existing ?: DocumentsContract.createDocument(
             context.contentResolver, parent, mime, fileName)
         if (doc == null) {
             Log.w(TAG, "建文件失败: $fileName")
             false
         } else {
-            context.contentResolver.openOutputStream(doc)?.use { it.write(bytes) } != null
+            val mode = if (existing != null) "wt" else "w"
+            val stream = try {
+                context.contentResolver.openOutputStream(doc, mode)
+            } catch (e: IllegalArgumentException) {
+                // 少数 provider 不认 "wt"：退回默认模式，至少内容是对的。
+                Log.w(TAG, "不支持截断模式，退回普通写: ${e.message}")
+                context.contentResolver.openOutputStream(doc)
+            }
+            stream?.use { it.write(bytes) } != null
         }
     } catch (e: IOException) {
         Log.w(TAG, "写盘失败（$bookName）: ${e.message}")
@@ -320,6 +338,34 @@ internal class BatchExportRunner(private val context: Context) {
     } catch (e: IllegalArgumentException) {
         Log.w(TAG, "目录 uri 不合法: ${e.message}")
         false
+    }
+
+    /** 在输出目录里按显示名找已有文档；找不到或列不出目录都给 null。 */
+    private fun findDocument(tree: Uri, fileName: String): Uri? = try {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree))
+        context.contentResolver.query(
+            children,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            "${DocumentsContract.Document.COLUMN_DISPLAY_NAME} = ?",
+            arrayOf(fileName),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
+            } else {
+                null
+            }
+        }
+    } catch (e: SecurityException) {
+        Log.w(TAG, "列目录失败，无法覆盖: ${e.message}")
+        null
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "目录 uri 不合法: ${e.message}")
+        null
     }
 
     private companion object {

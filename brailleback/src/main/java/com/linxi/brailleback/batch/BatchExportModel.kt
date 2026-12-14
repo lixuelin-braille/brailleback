@@ -6,6 +6,9 @@
  * 这里不碰 Context、SAF、线程，也不读偏好，所以能在 JVM 单测里逐条钉住：
  * 「同名文件加 -2」「原文件另存跟源后缀」「目录页不进批量」这些口径一旦跑偏，
  * 用户拿到的是覆盖了旧文件或后缀对不上的东西，比导出失败更难发现。
+ *
+ * 同名三策略（改名 / 跳过 / 覆盖）的实现不在本包：它和「拆分 BrF」共用
+ * 「同名文件处理」这一项设置，统一由 `export/ExportNaming` 给清单，这里只转手。
  */
 
 package com.linxi.brailleback.batch
@@ -14,6 +17,8 @@ import java.util.Locale
 
 import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleExporter
+import com.linxi.brailleback.export.DuplicatePolicy
+import com.linxi.brailleback.export.ExportNaming
 
 internal object BatchFormats {
 
@@ -45,7 +50,7 @@ internal object BatchNames {
      * 一份导出文件的名字：书名（清洗后）+ 扩展名。
      *
      * 批量不接时间戳：一屏几十本，名字里再塞 `20261212_2015` 只会让读屏念得
-     * 又长又分不清；重名交给 [unique] 加 `-2`，比时间戳更容易预期。
+     * 又长又分不清；重名交给同名策略（默认加 `-2`）比时间戳更容易预期。
      */
     fun fileName(
         bookName: String,
@@ -74,34 +79,18 @@ internal object BatchNames {
         .orEmpty()
 
     /**
-     * 重名去重：第一次出现原样，第二次起在扩展名前加 `-2`、`-3`。
+     * 重名去重（「改名」策略）：第一次出现原样，第二次起在扩展名前加 `-2`、`-3`。
      *
      * [taken] 是输出目录里已经存在的文件名；批内重名与目录重名同一套规则，
-     * 保证这一批里不会有两条写出同一个文件。
+     * 保证这一批里不会有两条写出同一个文件。三策略统一入口是 `ExportNaming.plan`。
      */
-    fun unique(desired: List<String>, taken: Set<String> = emptySet()): List<String> {
-        val used = HashSet<String>(taken)
-        val out = ArrayList<String>(desired.size)
-        desired.forEach { name ->
-            var candidate = name
-            var n = 2
-            while (candidate in used) {
-                candidate = withSuffix(name, n)
-                n++
-            }
-            used += candidate
-            out += candidate
-        }
-        return out
-    }
+    fun unique(desired: List<String>, taken: Set<String> = emptySet()): List<String> =
+        ExportNaming.plan(desired, taken, DuplicatePolicy.RENAME).map { it.fileName }
 
-    /** 在扩展名前插序号；没有扩展名（`dot <= 0`）就直接接在后面。 */
-    private fun withSuffix(name: String, n: Int): String {
-        val dot = name.lastIndexOf('.')
-        return if (dot <= 0) {
-            "$name-$n"
-        } else {
-            name.substring(0, dot) + "-" + n + name.substring(dot)
-        }
-    }
+    /** 按设置里的「同名文件处理」算清单；批量跑批只认这一份。 */
+    fun plan(
+        desired: List<String>,
+        taken: Set<String> = emptySet(),
+        policy: DuplicatePolicy = DuplicatePolicy.RENAME,
+    ) = ExportNaming.plan(desired, taken, policy)
 }

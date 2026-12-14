@@ -113,8 +113,12 @@ class ExportSettingsModelTest {
             split.contains("ExportSettingsStore.load("),
         )
         assertTrue(
-            "读到的值必须真的被用作默认方数",
-            split.contains("clampPerVolume(unit, exportDefaults.volumeLimit)"),
+            "读到的值必须真的被用作每卷上限",
+            split.contains("BrfSplit.clampPerVolume(unit, values.volumeLimit)"),
+        )
+        assertTrue(
+            "页内加减按钮必须写回设置，不许留页内临时值",
+            split.contains("ExportSettingsStore.put(this, ExportSettingId.VOLUME_LIMIT"),
         )
         // 设置页与 store 同属一个包，键名只在这里出现一次。
         val store = text(base + "src/main/java/com/linxi/brailleback/export/ExportSettingsStore.kt")
@@ -123,5 +127,27 @@ class ExportSettingsModelTest {
             1,
             Regex("""const val K_FORMAT = "export_format"""").findAll(store).count(),
         )
+    }
+
+    @Test
+    fun `阅读器导出只认设置且不再留页内版面选择`() {
+        val reader = text(base + "src/main/java/com/linxi/brailleback/ReaderExport.kt")
+        assertTrue(
+            "导出方案只能由 ExportRuntime.plan 算",
+            reader.contains("ExportRuntime.plan(ExportSettingsStore.load(this), mReportedCells)"),
+        )
+        assertTrue(
+            "版面必须取自方案",
+            reader.contains("internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = exportPlan().geometry"),
+        )
+        assertTrue(
+            "页码必须取自方案",
+            reader.contains("internal fun BrailleReaderActivity.pageNumbersEnabled(): Boolean = exportPlan().pageNumbers"),
+        )
+        // 页内选版面、自定义方数、页内改页码一律不该再存在。
+        listOf("showGeometryDialog", "onGeometryPicked", "onCustomGeometryConfirmed",
+            "saveGeometry(", "saveFollowDisplay(", "savePageNumbers(").forEach { gone ->
+            assertFalse("$gone 必须删掉（版面只从设置页改）", reader.contains(gone))
+        }
     }
 }

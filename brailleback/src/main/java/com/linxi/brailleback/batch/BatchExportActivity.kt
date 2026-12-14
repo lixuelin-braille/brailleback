@@ -49,6 +49,11 @@ import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.PageGeometry
 import com.linxi.brailleback.R
 import com.linxi.brailleback.TranslatorManager
+import com.linxi.brailleback.export.DuplicatePolicy
+import com.linxi.brailleback.export.ExportPlan
+import com.linxi.brailleback.export.ExportRuntime
+import com.linxi.brailleback.export.ExportSettingsStore
+import com.linxi.brailleback.export.PlannedName
 
 /** 批量的三个阶段：还没选目录 / 正在导 / 导完了等用户看完结果。 */
 private enum class BatchPhase { CHOOSING, RUNNING, DONE }
@@ -62,6 +67,8 @@ internal data class BatchUiState(
     val failures: List<String> = emptyList(),
     val done: Boolean = false,
     val summary: String? = null,
+    /** 覆盖确认：非空时页面上多一个「继续覆盖」按钮，文案已含将被覆盖的文件名。 */
+    val confirmLabel: String? = null,
 )
 
 class BatchExportActivity : AppCompatActivity() {
@@ -71,12 +78,23 @@ class BatchExportActivity : AppCompatActivity() {
     private var failures by mutableStateOf<List<String>>(emptyList())
     private var summary by mutableStateOf<String?>(null)
 
+    /** 覆盖确认的按钮文案（念完将被覆盖的文件名后出现）。 */
+    private var confirmLabel by mutableStateOf<String?>(null)
+
     /** 用户点了取消：当前这本做完就停，不硬中断正在写的那一份。 */
     @Volatile private var cancelled = false
 
     private var translatorManager: TranslatorManager? = null
     private var items: List<BatchItem> = emptyList()
     private var format: BrailleExportFormat = BrailleExportFormat.BRF
+
+    /** 覆盖确认要用的现场：输出目录、已算好的清单、以及会被覆盖的文件名。 */
+    private var pendingTree: Uri? = null
+    private var pendingPlanned: List<PlannedName> = emptyList()
+    private var pendingConflicts: List<String> = emptyList()
+
+    /** 「跳过」策略跳掉的本数，收尾时并进汇总（「跳过 N 个」）。 */
+    @Volatile private var skipped = 0
 
     private val treeLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> onTreePicked(uri) }
@@ -98,11 +116,13 @@ class BatchExportActivity : AppCompatActivity() {
         setContent {
             BatchExportScreen(
                 title = getString(R.string.batch_export_title),
-                state = BatchUiState(status, failures, phase == BatchPhase.DONE, summary),
+                state = BatchUiState(
+                    status, failures, phase == BatchPhase.DONE, summary, confirmLabel),
                 cancelLabel = getString(R.string.batch_export_cancel),
                 closeLabel = getString(R.string.batch_export_close),
                 onCancel = ::onCancel,
                 onClose = { finish() },
+                onConfirm = ::onConfirmOverwrite,
             )
         }
         if (savedInstanceState == null) treeLauncher.launch(null)
@@ -147,29 +167,92 @@ class BatchExportActivity : AppCompatActivity() {
                 }
                 return@Thread
             }
-            if (format == BrailleExportFormat.BRF && pageNumbersWanted() && translator == null) {
+            val plan = exportPlan()
+            if (format == BrailleExportFormat.BRF && plan.pageNumbers && translator == null) {
                 runOnUiThread { announce(getString(R.string.batch_export_no_page_numbers)) }
             }
+            // 清单必须在写第一个文件之前定死：同名三策略与「跳过 N 个」都靠它。
+            val runner = BatchExportRunner(this)
+            val policy = DuplicatePolicy.of(ExportSettingsStore.load(this).duplicatePolicy)
+            val desired = items.map { BatchNames.fileName(it.name, format, it.name) }
+            val planned = BatchNames.plan(desired, runner.existingNames(tree), policy)
+            val conflicts = planned.filter { it.conflict }.map { it.fileName }.distinct()
+            if (policy == DuplicatePolicy.OVERWRITE && conflicts.isNotEmpty()) {
+                runOnUiThread { askOverwrite(tree, planned, conflicts) }
+                return@Thread
+            }
             val job = buildJob(translator)
-            val results = runItems(tree, job)
+            val results = runItems(tree, planned, job)
             runOnUiThread { finishBatch(results, null) }
         }.start()
     }
 
-    private fun runItems(tree: Uri, job: BatchJob): List<BatchItemResult> {
+    /**
+     * 覆盖前问一次：把将被覆盖的文件名逐个念出来，用户点「继续覆盖」才真写。
+     *
+     * 为什么不在后台自己决定：覆盖不可逆，念完文件名再点一下，
+     * 用户至少有一次机会发现「这本我还没想重导」。
+     */
+    private fun askOverwrite(tree: Uri, planned: List<PlannedName>, conflicts: List<String>) {
+        pendingTree = tree
+        pendingPlanned = planned
+        pendingConflicts = conflicts
+        val text = getString(
+            R.string.batch_export_overwrite_confirm,
+            conflicts.size,
+            conflicts.joinToString("、"),
+        )
+        status = text
+        confirmLabel = getString(R.string.batch_export_overwrite_do, conflicts.size)
+        announce(text)
+    }
+
+    /** 用户点了「继续覆盖」：按原清单往下跑，写盘时截断重写同名文件。 */
+    private fun onConfirmOverwrite() {
+        val tree = pendingTree ?: return
+        val planned = pendingPlanned
+        confirmLabel = null
+        phase = BatchPhase.RUNNING
+        Thread {
+            val translator = awaitTranslator(TRANSLATOR_WAIT_MS)
+            val job = buildJob(translator, overwrite = true)
+            val results = runItems(tree, planned, job)
+            runOnUiThread { finishBatch(results, null) }
+        }.start()
+    }
+
+    /**
+     * 逐本写盘：清单里 [PlannedName.skip] 为真的那本不写，只计进「跳过 N 个」。
+     *
+     * [planned] 与 [items] 同序（`ExportNaming.plan` 保证），下标可以互相取用，
+     * 播报的序号与书名不会串位。
+     */
+    private fun runItems(
+        tree: Uri,
+        planned: List<PlannedName>,
+        job: BatchJob,
+    ): List<BatchItemResult> {
         val runner = BatchExportRunner(this)
-        val desired = items.map { BatchNames.fileName(it.name, job.format, it.name) }
-        val names = BatchNames.unique(desired, runner.existingNames(tree))
         val results = ArrayList<BatchItemResult>(items.size)
         items.forEachIndexed { index, item ->
             if (cancelled) return@forEachIndexed
-            val fileName = names.getOrElse(index) { desired[index] }
+            val entry = planned.getOrElse(index) { PlannedName(item.name) }
             runOnUiThread {
                 status = getString(
                     R.string.batch_export_progress, index + 1, items.size, item.name)
             }
+            if (entry.skip) {
+                skipped += 1
+                runOnUiThread {
+                    val text = getString(
+                        R.string.batch_export_item_skipped, item.name, entry.fileName)
+                    status = text
+                    announce(text)
+                }
+                return@forEachIndexed
+            }
             val result = runner.exportOne(
-                tree, Uri.parse(item.uri), item.name, fileName, job)
+                tree, Uri.parse(item.uri), item.name, entry.fileName, job)
             results += result
             announceItem(result, index + 1, items.size)
         }
@@ -209,11 +292,17 @@ class BatchExportActivity : AppCompatActivity() {
             failed.isEmpty() -> getString(R.string.batch_export_summary_clean, okCount)
             else -> getString(R.string.batch_export_summary, okCount, failed.size)
         }
+        // 「跳过」策略跳掉的本数必须念出来：不念的话用户以为整批都导了。
+        val withSkipped = if (skipped > 0) {
+            base + "\n" + getString(R.string.batch_export_summary_skipped, skipped)
+        } else {
+            base
+        }
         // 取消过就要说出来：不说的结果是用户以为整批导完了，实际只导到一半。
         val text = when {
-            results.isEmpty() -> getString(R.string.batch_export_cancelled)
-            cancelled -> getString(R.string.batch_export_cancelled_prefix, base)
-            else -> base
+            results.isEmpty() && skipped == 0 -> getString(R.string.batch_export_cancelled)
+            cancelled -> getString(R.string.batch_export_cancelled_prefix, withSkipped)
+            else -> withSkipped
         }
         summary = text
         status = text
@@ -232,23 +321,35 @@ class BatchExportActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ 参数
 
-    private fun buildJob(translator: BrailleTranslator?): BatchJob {
-        val wanted = pageNumbersWanted()
-        val header = if (format == BrailleExportFormat.BRF && wanted && translator != null) {
+    private fun buildJob(translator: BrailleTranslator?, overwrite: Boolean = false): BatchJob {
+        val plan = exportPlan()
+        val header = if (format == BrailleExportFormat.BRF &&
+            plan.pageNumbers && translator != null
+        ) {
             headerProvider(translator)
         } else {
             null
         }
         return BatchJob(
             format = format,
-            geometry = storedGeometry(),
+            geometry = plan.geometry,
             wrapMode = storedWrapMode(),
             pageHeader = header,
-            pageNumbersWanted = wanted,
+            pageNumbersWanted = plan.pageNumbers,
             tableName = tableNameOf(translator),
             backTranslate = translator?.let { t -> { cells: ByteArray -> t.backTranslate(cells) } },
+            overwriteExisting = overwrite,
         )
     }
+
+    /**
+     * 当期导出方案：与阅读器、拆分页同一份设置（[ExportRuntime.plan]）。
+     *
+     * 批量没有点显器上下文，`liveCells` 传 null：设成「跟随点显」时按 40 方
+     * 排版（[ExportRuntime.FOLLOW_FALLBACK_CELLS]），而不是沿用上次的固定版面。
+     */
+    internal fun exportPlan(): ExportPlan =
+        ExportRuntime.plan(ExportSettingsStore.load(this), liveCells = null)
 
     /**
      * 页眉生成器：与阅读器单本导出同一口径，只是翻译器从外面传进来。
@@ -283,21 +384,6 @@ class BatchExportActivity : AppCompatActivity() {
         return "${info.id ?: ""}|${info.locale}|${info.grade}|${info.isEightDot}"
     }
 
-    /** 版面只读存储值：批量没有点显器上下文，不跟「按设备方数」那一档。 */
-    private fun storedGeometry(): PageGeometry {
-        val prefs = SettingsStore.get(this)
-        val columns = prefs.getInt(
-            BrailleReaderActivity.KEY_EXPORT_COLUMNS, PageGeometry.Default.columns)
-        val lines = prefs.getInt(
-            BrailleReaderActivity.KEY_EXPORT_LINES, PageGeometry.Default.linesPerPage)
-        return PageGeometry(
-            columns.coerceIn(BrailleReaderActivity.EXPORT_MIN_COLUMNS,
-                BrailleReaderActivity.EXPORT_MAX_COLUMNS),
-            lines.coerceIn(BrailleReaderActivity.EXPORT_MIN_LINES,
-                BrailleReaderActivity.EXPORT_MAX_LINES),
-        )
-    }
-
     /** 折行方式：读新键，旧版本只有布尔开关时按它折算，与阅读器一致。 */
     private fun storedWrapMode(): BrailleWrapMode {
         val prefs = SettingsStore.get(this)
@@ -312,9 +398,6 @@ class BatchExportActivity : AppCompatActivity() {
             BrailleWrapMode.CELL
         }
     }
-
-    private fun pageNumbersWanted(): Boolean = SettingsStore.get(this)
-        .getBoolean(BrailleReaderActivity.KEY_EXPORT_PAGE_NUMBERS, true)
 
     private fun failureLabel(failure: BatchFailure?): String = when (failure) {
         BatchFailure.OPEN -> getString(R.string.batch_export_fail_open)
@@ -405,6 +488,7 @@ internal fun BatchExportScreen(
     closeLabel: String,
     onCancel: () -> Unit,
     onClose: () -> Unit,
+    onConfirm: () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(title) }) },
@@ -421,6 +505,12 @@ internal fun BatchExportScreen(
                 text = state.summary ?: state.status,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            // 覆盖确认：先给「继续覆盖」这一个明确动作，再给取消。
+            state.confirmLabel?.let { label ->
+                Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) {
+                    Text(label)
+                }
+            }
             state.failures.forEach { row ->
                 Text(text = row, style = MaterialTheme.typography.bodyMedium)
             }

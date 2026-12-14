@@ -253,6 +253,15 @@
     <string name="braille_reader_font_size_item">"%1$d sp"</string>
     <string name="braille_reader_source_position">"第 %1$d 段 / 共 %2$d 段"</string>
     <string name="braille_reader_export">"导出为盲文"</string>
+    <string name="braille_reader_export_setup_title">"导出"</string>
+    <string name="braille_reader_export_setup_start">"开始导出（%1$s，每行 %2$d 方，每页 %3$d 行，%4$s）"</string>
+    <string name="braille_reader_export_setup_edit">"去「盲文导出设置」修改格式与版面"</string>
+    <string name="braille_reader_export_setup_edit_desc">"格式、每行方数、每页行数、页码都在设置页；这里只按设置导，不能再临时改。"</string>
+    <string name="braille_reader_export_setup_pages_on">"带页码"</string>
+    <string name="braille_reader_export_setup_pages_off">"不带页码"</string>
+    <string name="braille_reader_export_setup_hint_live">"当前设置：每行方数取连接的点显器 %1$d 方"</string>
+    <string name="braille_reader_export_setup_hint_fallback">"当前设置：跟随点显，但点显器没连接，按 %1$d 方排版"</string>
+    <string name="braille_reader_export_setup_hint_fixed">"当前设置：每行 %1$d 方，不跟随点显器"</string>
     <string name="braille_reader_export_title">"选择导出格式"</string>
     <string name="braille_reader_export_hint">"想刻印，或把书装进点显器，先选 BRF"</string>
     <string name="braille_reader_export_fmt_brf">"BRF（ASCII 盲文）"</string>
@@ -949,4 +958,8 @@
     <string name="braille_reader_err_chm_invalid">"这不是完整的 CHM 文件，或结构已损坏"</string>
     <string name="braille_reader_err_ppt_broken">"这个幻灯片的文字取不出来，可能加了密码或文件损坏，请另存成 PPTX 或导出成 PDF 再试"</string>
     <string name="braille_reader_err_chm_broken">"这本 CHM 的正文解不开，可能被截断或用了不支持的压缩方式，请换成 HTML 或 TXT 版"</string>
+    <string name="batch_export_summary_skipped">跳过 %1$d 本：同名文件已存在，按设置的「跳过」没有覆盖</string>
+    <string name="batch_export_item_skipped">跳过：%1$s（%2$s 已存在）</string>
+    <string name="batch_export_overwrite_confirm">将覆盖 %1$d 个已有文件：%2$s。确认要覆盖吗？</string>
+    <string name="batch_export_overwrite_do">继续覆盖（%1$d 个文件会被替换）</string>
 </resources>

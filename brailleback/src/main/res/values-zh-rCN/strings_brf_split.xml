@@ -32,4 +32,7 @@
 
     <string name="brf_split_volume_suffix">卷%1$02d</string>
     <string name="brf_split_close">关闭</string>
+    <string name="brf_split_running_named">正在拆：第 %1$d 卷，共 %2$d 卷，文件名 %3$s</string>
+    <string name="brf_split_mode_page_missing">设置里是「按页拆」，但这份文件没有换页符，改按行拆，每卷 %1$d 行</string>
+    <string name="brf_split_done_skipped">跳过 %1$d 卷：同名文件已存在，按设置的「跳过」没有覆盖</string>
 </resources>

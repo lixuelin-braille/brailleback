@@ -63,12 +63,18 @@ internal object ExportSettingsModel {
     const val GROUP_CONTENT = "内容"
     const val GROUP_BATCH = "批量"
 
-    /** 选项表：值 → 读法。值写进偏好，读法给读屏。 */
+    /**
+     * 选项表：值 → 读法。值写进偏好，读法给读屏。
+     *
+     * 四个值一一对应 [com.linxi.brailleback.BrailleExportFormat] 的四档真实格式
+     * （BRF / BRL / Unicode 盲文文本 / 反译汉字），映射见 ExportRuntime.formatOf；
+     * 旧值 "txt" 的含义当年没定死，迁移时按 Unicode 盲文文本处理。
+     */
     val FORMATS = listOf(
         "brf" to "BRF（盲文原字符）",
         "brl" to "BRF（ASCII 点序）",
-        "txt" to "纯文本",
-        "unicode" to "Unicode 盲文",
+        "unicode" to "Unicode 盲文文本",
+        "hanzi" to "汉字纯文本（反译）",
     )
     val LINE_CELLS = listOf(
         "follow" to "跟随点显",

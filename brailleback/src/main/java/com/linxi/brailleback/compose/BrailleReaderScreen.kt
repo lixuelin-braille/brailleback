@@ -189,20 +189,13 @@ internal sealed interface ReaderDialog {
     data class Goto(val title: String, val hint: String) : ReaderDialog
     /** 跳到本页第 N 行：标题 + 可输入范围提示。 */
     data class PageLine(val title: String, val hint: String) : ReaderDialog
-    /** 导出格式：标题、每种格式一句用途说明、以及弹窗顶部的一句选择建议。 */
+    /** 导出：标题、条目、每条的说明，以及弹窗顶部「方数从哪来」一句。 */
     data class ExportFormat(
         val title: String,
         val labels: List<String>,
         val descriptions: List<String>,
         val hint: String,
     ) : ReaderDialog
-    /** 导出排版：标题、每档说明、以及弹窗顶部一句「有没有读到点显器方数」。 */
-    data class ExportGeometry(
-        val title: String,
-        val labels: List<String>,
-        val hint: String = "",
-    ) : ReaderDialog
-    data class ExportCustomGeometry(val title: String) : ReaderDialog
     data class FontSize(val title: String, val labels: List<String>) : ReaderDialog
     /** 翻译菜单：标题、条目、每条的说明、以及每条对应的动作。 */
     data class Translate(
@@ -403,8 +396,7 @@ private fun ReaderDialogHost(
         is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters -> TocDialogHost(dialog, labels, actions)
         is ReaderDialog.DeleteBookmark, is ReaderDialog.Goto,
         is ReaderDialog.PageLine -> PageDialogHost(dialog, labels, actions, scroll)
-        is ReaderDialog.ExportFormat, is ReaderDialog.ExportGeometry,
-        is ReaderDialog.ExportCustomGeometry -> ExportDialogHost(dialog, labels, actions)
+        is ReaderDialog.ExportFormat -> ExportDialogHost(dialog, labels, actions)
         is ReaderDialog.FontSize, is ReaderDialog.Translate,
         is ReaderDialog.More -> MoreDialogHost(dialog, labels, actions)
         is ReaderDialog.FindInput, is ReaderDialog.FindHits -> FindDialogHost(dialog, labels, actions)
@@ -468,7 +460,7 @@ private fun PageDialogHost(
     }
 }
 
-/** 导出类：选格式、选排版、自定义方数。 */
+/** 导出：只读展示当期设置 + 「开始导出 / 回设置页」两条路。 */
 @Composable
 private fun ExportDialogHost(
     dialog: ReaderDialog?,
@@ -481,11 +473,6 @@ private fun ExportDialogHost(
             ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
                 descriptions = dialog.descriptions, hint = dialog.hint),
             onPick = d.onExportPick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.ExportGeometry -> ListDialog(
-            ListDialogSpec(dialog.title, dialog.labels, labels.cancel, hint = dialog.hint),
-            onPick = d.onGeometryPick, onDismiss = d.onDismissDialog)
-        is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
-            dialog, labels, d.onCustomGeometryConfirm, d.onDismissDialog)
         else -> Unit
     }
 }

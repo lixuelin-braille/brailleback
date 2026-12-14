@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback
 
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.widget.Toast
@@ -15,10 +16,11 @@ import com.linxi.brailleback.audit.AuditIssue
 import com.linxi.brailleback.audit.AuditReport
 import com.linxi.brailleback.audit.BrailleAudit
 import com.linxi.brailleback.audit.ExportAuditAdapter
-import com.linxi.brailleback.compose.ExportFormatCatalog
-import com.linxi.brailleback.compose.ExportGeometryCatalog
-import com.linxi.brailleback.compose.GeometryChoice
 import com.linxi.brailleback.compose.ReaderDialog
+import com.linxi.brailleback.export.ExportPlan
+import com.linxi.brailleback.export.ExportRuntime
+import com.linxi.brailleback.export.ExportSettingsComposeActivity
+import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.reader.ReaderChapters
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -44,154 +46,72 @@ internal fun BrailleReaderActivity.exportFormatDescRes(format: BrailleExportForm
         BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc_desc
     }
 
+/**
+ * 导出入口：只读展示设置里的当期取值，给「开始导出」与「回设置页」两条路。
+ *
+ * 为什么不再在这里选格式、选版面：这两项都进了「盲文导出设置」，页内再留一套
+ * 就会出现「设置写 16 方、这次导出按 30 方」的分裂。要改就回设置页改（第 2 条）。
+ */
+internal fun BrailleReaderActivity.showExportSetup() {
+        val plan = exportPlan()
+        val pages = getString(
+            if (plan.pageNumbers) R.string.braille_reader_export_setup_pages_on
+            else R.string.braille_reader_export_setup_pages_off)
+        val start = getString(
+            R.string.braille_reader_export_setup_start,
+            getString(exportFormatLabelRes(plan.format)),
+            plan.columns,
+            plan.linesPerPage,
+            pages,
+        )
+        readerDialog = ReaderDialog.ExportFormat(
+            getString(R.string.braille_reader_export_setup_title),
+            listOf(start, getString(R.string.braille_reader_export_setup_edit)),
+            listOf(
+                getString(exportFormatDescRes(plan.format)),
+                getString(R.string.braille_reader_export_setup_edit_desc),
+            ),
+            followNote(plan),
+        )
+    }
+
+/** 对话框选完：0 = 按设置开始导出，1 = 去设置页改；其余一律关掉。 */
 internal fun BrailleReaderActivity.onExportPicked(index: Int) {
-        val format = ExportFormatCatalog.formatAt(index)
-        pendingFormat = format
-        // 原文件另存不看版面：字节原样复制，没有折行也没有分页，直接起 SAF。
-        if (format == BrailleExportFormat.ORIGINAL) {
-            startOriginalExport()
-            return
-        }
-        // 汉字版也不看版面：反译出来的是普通文字，再按方数折行只会把句子切碎。
-        if (format == BrailleExportFormat.HANZI_TXT) {
-            startHanziExport()
-            return
-        }
-        // 目录页按当前版面排版、页码引用正文页码，不再弹版面选择。
-        if (format == BrailleExportFormat.TOC_BRF) {
-            startTocExport()
-            return
-        }
-        showGeometryDialog()
-    }
-
-    /** 当前可用作排版的版面项：连接点显器时第一项是「按点显器方数」。 */
-internal fun BrailleReaderActivity.geometryChoices(): List<GeometryChoice> = ExportGeometryCatalog.choices(
-        reportedCells = mReportedCells,
-        fixedColumns = PageGeometry.PRESET_COLUMNS,
-        fixedLines = PageGeometry.PRESET_LINES,
-        linesForFollow = loadGeometry().linesPerPage,
-        wrapMode = exportWrapMode(),
-        pageNumbers = pageNumbersEnabled(),
-        standardLayouts = PageGeometry.STANDARD_LAYOUTS,
-    )
-
-internal fun BrailleReaderActivity.showGeometryDialog() {
-        val choices = geometryChoices()
-        val labels = choices.map { choice ->
-            when (choice) {
-                is GeometryChoice.FollowDisplay -> getString(
-                    R.string.braille_reader_export_geometry_follow,
-                    choice.cells, choice.lines)
-                is GeometryChoice.Fixed -> getString(
-                    R.string.braille_reader_export_geometry_item,
-                    choice.columns, choice.lines)
-                is GeometryChoice.Standard -> getString(
-                    R.string.braille_reader_export_geometry_standard,
-                    choice.columns, choice.lines)
-                GeometryChoice.Custom ->
-                    getString(R.string.braille_reader_export_geometry_custom)
-                is GeometryChoice.WrapToggle -> getString(
-                    when (choice.mode) {
-                        BrailleWrapMode.WORD -> R.string.braille_reader_export_wrap_word
-                        BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell
-                        BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none
-                    })
-                is GeometryChoice.PageNumberToggle -> getString(
-                    if (choice.enabled) R.string.braille_reader_export_page_number_on
-                    else R.string.braille_reader_export_page_number_off)
-            }
-        }
-        val reported = ExportGeometryCatalog.followCells(mReportedCells)
-        val hint = if (reported != null) {
-            getString(R.string.braille_reader_export_geometry_hint_connected, reported)
-        } else {
-            getString(R.string.braille_reader_export_geometry_hint_offline)
-        }
-        readerDialog = ReaderDialog.ExportGeometry(
-            getString(R.string.braille_reader_export_geometry_title), labels, hint)
-    }
-
-internal fun BrailleReaderActivity.onGeometryPicked(which: Int) {
-        when (val choice = geometryChoices().getOrNull(which)) {
-            is GeometryChoice.FollowDisplay -> {
+        when (index) {
+            0 -> startExportBySettings()
+            1 -> {
                 readerDialog = null
-                saveFollowDisplay(true)
-                startExport(pendingFormat ?: BrailleExportFormat.BRF)
+                startActivity(Intent(this, ExportSettingsComposeActivity::class.java))
             }
-            is GeometryChoice.Fixed, is GeometryChoice.Standard -> {
-                val page = ExportGeometryCatalog.fixedPage(choice) ?: return
-                readerDialog = null
-                saveFollowDisplay(false)
-                saveGeometry(page)
-                startExport(pendingFormat ?: BrailleExportFormat.BRF)
-            }
-            GeometryChoice.Custom, null -> {
-                saveFollowDisplay(false)
-                readerDialog = ReaderDialog.ExportCustomGeometry(
-                    getString(R.string.braille_reader_export_geometry_title))
-            }
-            is GeometryChoice.WrapToggle -> {
-                // 折行开关不导出、不关弹窗：换完一档立刻把弹窗按新状态重建，
-                // 让用户马上听到「现在是哪一档」，再决定选哪个版面。
-                val next = ExportGeometryCatalog.nextWrapMode(choice.mode)
-                saveWrapMode(next)
-                announce(getString(
-                    when (next) {
-                        BrailleWrapMode.WORD -> R.string.braille_reader_export_wrap_word_announce
-                        BrailleWrapMode.CELL -> R.string.braille_reader_export_wrap_cell_announce
-                        BrailleWrapMode.NONE -> R.string.braille_reader_export_wrap_none_announce
-                    }))
-                showGeometryDialog()
-            }
-            is GeometryChoice.PageNumberToggle -> {
-                // 页码同理：先改状态、播报，再重建弹窗；不在这里导出。
-                val next = !choice.enabled
-                savePageNumbers(next)
-                announce(getString(
-                    if (next) R.string.braille_reader_export_page_number_on_announce
-                    else R.string.braille_reader_export_page_number_off_announce))
-                showGeometryDialog()
-            }
+            else -> readerDialog = null
         }
     }
 
-internal fun BrailleReaderActivity.onCustomGeometryConfirmed(columns: Int, lines: Int) {
-        val geometry = PageGeometry(
-            columns.coerceIn(BrailleReaderActivity.EXPORT_MIN_COLUMNS, BrailleReaderActivity.EXPORT_MAX_COLUMNS),
-            lines.coerceIn(BrailleReaderActivity.EXPORT_MIN_LINES, BrailleReaderActivity.EXPORT_MAX_LINES),
-        )
-        saveGeometry(geometry)
-        saveFollowDisplay(false)
+/** 按设置直接起导出：格式、版面、页码在进线程前一次定死，中途不再变。 */
+internal fun BrailleReaderActivity.startExportBySettings() {
         readerDialog = null
-        startExport(pendingFormat ?: BrailleExportFormat.BRF)
+        val plan = exportPlan()
+        pendingFormat = plan.format
+        when (plan.format) {
+            // 这三条各有自己的写盘路径，不看版面也不看页码。
+            BrailleExportFormat.ORIGINAL -> startOriginalExport()
+            BrailleExportFormat.HANZI_TXT -> startHanziExport()
+            BrailleExportFormat.TOC_BRF -> startTocExport()
+            else -> startExport(plan.format)
+        }
     }
 
-internal fun BrailleReaderActivity.loadGeometry(): PageGeometry {
-        val prefs = SettingsStore.get(this)
-        val columns = prefs.getInt(BrailleReaderActivity.KEY_EXPORT_COLUMNS, PageGeometry.Default.columns)
-        val lines = prefs.getInt(BrailleReaderActivity.KEY_EXPORT_LINES, PageGeometry.Default.linesPerPage)
-        return PageGeometry(
-            columns.coerceIn(BrailleReaderActivity.EXPORT_MIN_COLUMNS, BrailleReaderActivity.EXPORT_MAX_COLUMNS),
-            lines.coerceIn(BrailleReaderActivity.EXPORT_MIN_LINES, BrailleReaderActivity.EXPORT_MAX_LINES),
-        )
-    }
+/** 当期导出方案：格式/方数/行数/页码一律以「盲文导出设置」为准。 */
+internal fun BrailleReaderActivity.exportPlan(): ExportPlan =
+        ExportRuntime.plan(ExportSettingsStore.load(this), mReportedCells)
 
-internal fun BrailleReaderActivity.saveGeometry(geometry: PageGeometry) {
-        SettingsStore.get(this).edit()
-            .putInt(BrailleReaderActivity.KEY_EXPORT_COLUMNS, geometry.columns)
-            .putInt(BrailleReaderActivity.KEY_EXPORT_LINES, geometry.linesPerPage)
-            .apply()
-    }
-
-    /** 导出排版是否跟随点显器方数；默认开启，但只在有可用设备方数时才生效。 */
-internal fun BrailleReaderActivity.followDisplayEnabled(): Boolean =
-        SettingsStore.get(this).getBoolean(BrailleReaderActivity.KEY_EXPORT_FOLLOW_DISPLAY, true)
-
-internal fun BrailleReaderActivity.saveFollowDisplay(enabled: Boolean) {
-        SettingsStore.get(this).edit()
-            .putBoolean(BrailleReaderActivity.KEY_EXPORT_FOLLOW_DISPLAY, enabled)
-            .apply()
+/** 弹窗顶部那句「方数从哪来」：实时方数 / 未连接回落 / 固定方数三种说法。 */
+internal fun BrailleReaderActivity.followNote(plan: ExportPlan): String = when {
+        plan.liveCells != null ->
+            getString(R.string.braille_reader_export_setup_hint_live, plan.liveCells)
+        plan.followFallback ->
+            getString(R.string.braille_reader_export_setup_hint_fallback, plan.columns)
+        else -> getString(R.string.braille_reader_export_setup_hint_fixed, plan.columns)
     }
 
     /**
@@ -213,28 +133,11 @@ internal fun BrailleReaderActivity.exportWrapMode(): BrailleWrapMode {
         }
     }
 
-internal fun BrailleReaderActivity.saveWrapMode(mode: BrailleWrapMode) {
-        SettingsStore.get(this).edit()
-            .putString(BrailleReaderActivity.KEY_EXPORT_WRAP_MODE, mode.name)
-            .apply()
-    }
+/** 导出使用的版面：取设置（跟随点显时取实时方数，未连接回落 40 方）。 */
+internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = exportPlan().geometry
 
-    /** 真正用于导出/播报的版面：跟随开启且有设备方数时按设备方数折行。 */
-internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = ExportGeometryCatalog.resolve(
-        stored = loadGeometry(),
-        followEnabled = followDisplayEnabled(),
-        reportedCells = mReportedCells,
-    )
-
-/** 导出页码：BRF 每页页眉印「第 X 页」；默认开，关掉后版面容量恢复满行。 */
-internal fun BrailleReaderActivity.pageNumbersEnabled(): Boolean =
-        SettingsStore.get(this).getBoolean(BrailleReaderActivity.KEY_EXPORT_PAGE_NUMBERS, true)
-
-internal fun BrailleReaderActivity.savePageNumbers(enabled: Boolean) {
-        SettingsStore.get(this).edit()
-            .putBoolean(BrailleReaderActivity.KEY_EXPORT_PAGE_NUMBERS, enabled)
-            .apply()
-    }
+/** 导出页码：以设置里的「页码」一项为准（BRF 每页印「第 X 页」）。 */
+internal fun BrailleReaderActivity.pageNumbersEnabled(): Boolean = exportPlan().pageNumbers
 
 /**
  * 页眉生成器：把「第 N 页」正向译成盲文点位，交给编码层按 NABCC 回写。

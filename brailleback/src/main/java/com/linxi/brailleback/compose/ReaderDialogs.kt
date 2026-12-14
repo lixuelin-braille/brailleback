@@ -195,47 +195,6 @@ internal fun BookmarksDialog(
 }
 
 @Composable
-internal fun CustomGeometryDialog(
-    dialog: ReaderDialog.ExportCustomGeometry,
-    labels: ReaderLabels,
-    onConfirm: (columns: Int, lines: Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var columns by remember { mutableStateOf("") }
-    var lines by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dialog.title) },
-        text = {
-            Column {
-                TextField(
-                    value = columns,
-                    onValueChange = { columns = it },
-                    placeholder = { Text("20–40") },
-                    singleLine = true,
-                )
-                TextField(
-                    value = lines,
-                    onValueChange = { lines = it },
-                    placeholder = { Text("20–28") },
-                    singleLine = true,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val c = columns.toIntOrNull()
-                val l = lines.toIntOrNull()
-                if (c != null && l != null) onConfirm(c, l)
-            }) { Text(labels.ok) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
-        },
-    )
-}
-
-@Composable
 internal fun GotoDialog(
     dialog: ReaderDialog.Goto,
     labels: ReaderLabels,

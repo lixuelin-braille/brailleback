@@ -46,6 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.BrailleReaderActivity
+import com.linxi.brailleback.export.DuplicatePolicy
+import com.linxi.brailleback.export.ExportNaming
+import com.linxi.brailleback.export.ExportRuntime
+import com.linxi.brailleback.export.ExportSettingId
+import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.R
 import org.json.JSONArray
 import org.json.JSONException
@@ -82,6 +87,9 @@ class BrfSplitActivity : AppCompatActivity() {
     private var perVolume = BrfSplit.DEFAULT_PAGES_PER_VOLUME
     private var unit = BrfSplitUnit.PAGE
     private var plan: BrfSplitPlan? = null
+
+    /** 设置说按页拆、文件却没有分页符时的那句说明（念在拆法后面）。 */
+    private var modeNote = ""
 
     private var sourceUri: Uri? = null
     private var sourceName = ""
@@ -159,14 +167,30 @@ class BrfSplitActivity : AppCompatActivity() {
         sourceUri = uri
         sourceName = name
         sourceBytes = bytes
-        unit = BrfSplit.unitOf(bytes)
-        // 拆卷默认值统一从「盲文导出设置」取，页面上不再留一套硬编码（设置改了立刻生效）。
-        val exportDefaults = com.linxi.brailleback.export.ExportSettingsStore.load(this)
-        perVolume = if (unit == BrfSplitUnit.PAGE) {
-            BrfSplit.clampPerVolume(unit, exportDefaults.volumeLimit)
+        // 拆分方式、单文件上限、命名规则、同名处理全部取「盲文导出设置」：
+        // 页面上不再有第二套默认值，也没有页内临时值（加减按钮直接改设置）。
+        val values = ExportSettingsStore.load(this)
+        val wanted = if (ExportRuntime.splitUnit(values.splitMode) ==
+            ExportRuntime.SplitUnitKey.CELLS
+        ) {
+            BrfSplitUnit.LINE
         } else {
-            BrfSplit.defaultPerVolume(unit)
+            BrfSplitUnit.PAGE
         }
+        // 按页拆要有分页符才拆得动：文件里没有就回落按行拆，并当场说明。
+        val detected = BrfSplit.unitOf(bytes)
+        modeNote = if (wanted == BrfSplitUnit.PAGE && detected != BrfSplitUnit.PAGE) {
+            getString(R.string.brf_split_mode_page_missing,
+                BrfSplit.clampPerVolume(BrfSplitUnit.LINE, values.volumeLimit))
+        } else {
+            ""
+        }
+        unit = if (wanted == BrfSplitUnit.PAGE && detected != BrfSplitUnit.PAGE) {
+            BrfSplitUnit.LINE
+        } else {
+            wanted
+        }
+        perVolume = BrfSplit.clampPerVolume(unit, values.volumeLimit)
         showPlan()
     }
 
@@ -174,8 +198,12 @@ class BrfSplitActivity : AppCompatActivity() {
 
     private fun adjustSize(direction: Int) {
         val bytes = sourceBytes ?: return
-        perVolume = BrfSplit.clampPerVolume(
+        val next = BrfSplit.clampPerVolume(
             unit, perVolume + direction * BrfSplit.stepOf(unit))
+        perVolume = next
+        // 页内加减 = 改设置：写回同一份设置，设置页立刻看到同一个数，
+        // 不留「这次拆 300、下次进来又是 500」的页内临时值。
+        ExportSettingsStore.put(this, ExportSettingId.VOLUME_LIMIT, next.toString())
         showPlan(bytes)
     }
 
@@ -192,6 +220,7 @@ class BrfSplitActivity : AppCompatActivity() {
             else -> getString(
                 R.string.brf_split_plan_lines, computed.totalLines, computed.volumes.size, perVolume)
         }
+        val detailText = if (modeNote.isEmpty()) detail else "$detail，$modeNote"
         val status = "$sourceName\n$size"
         state = BrfSplitUiState(
             status = status,
@@ -200,7 +229,7 @@ class BrfSplitActivity : AppCompatActivity() {
             canStart = computed.worthSplitting,
             done = false,
         )
-        announce("$status，$detail")
+        announce("$status，$detailText")
     }
 
     /** 每卷大小的说法跟着单位走：按页拆说页，按行拆说行。 */
@@ -238,28 +267,44 @@ class BrfSplitActivity : AppCompatActivity() {
     }
 
     private fun runSplit(tree: Uri, bytes: ByteArray, computed: BrfSplitPlan) {
-        val stem = BrfSplit.splitName(sourceName).first
-        val ext = BrfSplit.splitName(sourceName).second
+        val (stem, ext) = BrfSplit.splitName(sourceName)
         val taken = existingNames(tree)
+        val values = ExportSettingsStore.load(this)
+        val policy = DuplicatePolicy.of(values.duplicatePolicy)
+        // 命名规则取设置（书名+序号 → 书名-01.brf；只用书名 → 书名.brf），
+        // 撞名按同名三策略办：改名加序号、跳过并计数、覆盖先确认（阅读器侧同一份设置）。
+        val names = ExportNaming.splitNames(
+            stem = stem,
+            extension = ext,
+            count = computed.volumes.size,
+            rule = values.nameRule,
+            taken = taken,
+            policy = policy,
+        )
         val written = ArrayList<Uri>(computed.volumes.size)
+        var skipped = 0
         computed.volumes.forEachIndexed { index, volume ->
-            announceProgress(index + 1, computed.volumes.size)
-            val suffix = getString(R.string.brf_split_volume_suffix, index + 1)
-            val fileName = unique(BrfSplit.volumeName(stem, ext, suffix), taken)
+            val entry = names.getOrElse(index) { null } ?: return@forEachIndexed
+            if (entry.skip) {
+                skipped += 1
+                announceProgress(index + 1, computed.volumes.size, entry.fileName)
+                return@forEachIndexed
+            }
+            announceProgress(index + 1, computed.volumes.size, entry.fileName)
             val slice = bytes.copyOfRange(volume.start, volume.end)
-            val doc = write(tree, fileName, slice)
+            val doc = write(tree, entry.fileName, slice)
             if (doc == null) {
                 finishSplit(getString(R.string.brf_split_write_fail, index + 1), written.size, 0)
                 return
             }
-            taken += fileName
+            taken += entry.fileName
             written += doc
         }
         val marked = carryBookmarks(bytes, computed, written)
-        finishSplit(null, written.size, marked)
+        finishSplit(null, written.size, marked, skipped)
     }
 
-    private fun finishSplit(failure: String?, count: Int, marked: Int) {
+    private fun finishSplit(failure: String?, count: Int, marked: Int, skipped: Int = 0) {
         runOnUiThread {
             if (failure != null) {
                 state = state.copy(status = failure, detail = "", done = true)
@@ -272,14 +317,25 @@ class BrfSplitActivity : AppCompatActivity() {
             } else {
                 ""
             }
-            state = state.copy(status = text + withMarks, detail = "", done = true)
-            announce(text + withMarks)
+            // 跳过的一定要说：不说用户会以为整本都拆了。
+            val withSkipped = if (skipped > 0) {
+                "\n" + getString(R.string.brf_split_done_skipped, skipped)
+            } else {
+                ""
+            }
+            state = state.copy(
+                status = text + withMarks + withSkipped, detail = "", done = true)
+            announce(text + withMarks + withSkipped)
         }
     }
 
-    private fun announceProgress(index: Int, total: Int) {
+    private fun announceProgress(index: Int, total: Int, fileName: String = "") {
         runOnUiThread {
-            val text = getString(R.string.brf_split_running, index, total)
+            val text = if (fileName.isEmpty()) {
+                getString(R.string.brf_split_running, index, total)
+            } else {
+                getString(R.string.brf_split_running_named, index, total, fileName)
+            }
             state = state.copy(status = text)
             announce(text)
         }
@@ -415,17 +471,6 @@ class BrfSplitActivity : AppCompatActivity() {
             Log.w(TAG, "目录 uri 不合法: ${e.message}")
         }
         return names
-    }
-
-    /** 同名就加 -2、-3：读屏念不清时间戳，序号反而好念。 */
-    private fun unique(name: String, taken: Set<String>): String {
-        if (name !in taken) return name
-        val dot = name.lastIndexOf('.')
-        val stem = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var n = 2
-        while ("$stem-$n$ext" in taken) n++
-        return "$stem-$n$ext"
     }
 
     /**

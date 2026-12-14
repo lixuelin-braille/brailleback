@@ -281,6 +281,15 @@
     <string name="braille_reader_font_size_item">%1$d sp</string>
     <string name="braille_reader_source_position">Paragraph %1$d of %2$d</string>
     <string name="braille_reader_export">Export as braille</string>
+    <string name="braille_reader_export_setup_title">"Export"</string>
+    <string name="braille_reader_export_setup_start">"Start export (%1$s, %2$d cells per line, %3$d lines per page, %4$s)"</string>
+    <string name="braille_reader_export_setup_edit">"Open Braille export settings"</string>
+    <string name="braille_reader_export_setup_edit_desc">"Format, cells per line, lines per page and page numbers live in settings; this screen only exports with them."</string>
+    <string name="braille_reader_export_setup_pages_on">"page numbers on"</string>
+    <string name="braille_reader_export_setup_pages_off">"page numbers off"</string>
+    <string name="braille_reader_export_setup_hint_live">"Current settings: %1$d cells per line from the connected display"</string>
+    <string name="braille_reader_export_setup_hint_fallback">"Current settings: follow display, but no display is connected, so %1$d cells per line"</string>
+    <string name="braille_reader_export_setup_hint_fixed">"Current settings: %1$d cells per line, not following the display"</string>
     <string name="braille_reader_export_title">Choose export format</string>
     <string name="braille_reader_export_hint">To emboss paper, or to open the book on a braille display, choose BRF first.</string>
     <string name="braille_reader_export_fmt_brf">BRF (ASCII braille)</string>
@@ -1145,4 +1154,8 @@
     <string name="braille_reader_err_chm_invalid">This is not a complete CHM file, or its structure is damaged</string>
     <string name="braille_reader_err_ppt_broken">The text of this slide deck cannot be read; it may be password protected or damaged. Please save it as PPTX or export it to PDF and try again</string>
     <string name="braille_reader_err_chm_broken">The text of this CHM cannot be unpacked; it may be truncated or use an unsupported compression. Please use an HTML or TXT edition</string>
+    <string name="batch_export_summary_skipped">Skipped %1$d books: files with the same name already exist</string>
+    <string name="batch_export_item_skipped">Skipped: %1$s (%2$s already exists)</string>
+    <string name="batch_export_overwrite_confirm">This will overwrite %1$d existing files: %2$s. Overwrite them?</string>
+    <string name="batch_export_overwrite_do">Overwrite anyway (%1$d files replaced)</string>
 </resources>

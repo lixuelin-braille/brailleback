@@ -65,14 +65,17 @@ internal class ReaderBookmarkActions(
     val onNoteConfirm: (Int, String) -> Unit = { _, _ -> },
 )
 
-/** 其余弹窗（删除确认、跳页、导出、字号、翻译、更多、体检清单）。 */
+/**
+ * 其余弹窗（删除确认、跳页、导出、字号、翻译、更多、体检清单）。
+ *
+ * 导出只剩「选第几条」（0 开始导出 / 1 回设置页）：版面与格式都搬进了
+ * 「盲文导出设置」，页内不再有版面弹窗，所以这里没有几何相关回调。
+ */
 internal class ReaderDialogActions(
     val bookmarks: ReaderBookmarkActions = ReaderBookmarkActions(),
     val onDeletePick: (Int) -> Unit = {},
     val onGotoConfirm: (Int) -> Unit = {},
     val onExportPick: (Int) -> Unit = {},
-    val onGeometryPick: (Int) -> Unit = {},
-    val onCustomGeometryConfirm: (Int, Int) -> Unit = { _, _ -> },
     val onDismissDialog: () -> Unit = {},
 )
 

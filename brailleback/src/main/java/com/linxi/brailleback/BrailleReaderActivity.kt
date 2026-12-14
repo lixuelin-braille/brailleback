@@ -419,13 +419,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             }
             return
         }
-        // 标题与说明都按 ExportFormatCatalog.formats 的顺序生成，序号永远与格式对齐。
-        val formats = ExportFormatCatalog.formats
-        val labels = formats.map { getString(exportFormatLabelRes(it)) }
-        val descriptions = formats.map { getString(exportFormatDescRes(it)) }
-        readerDialog = ReaderDialog.ExportFormat(
-            getString(R.string.braille_reader_export_title), labels, descriptions,
-            getString(R.string.braille_reader_export_hint))
+        // 格式与版面都进了「盲文导出设置」：这里只读展示当期取值 + 两条路
+        // （开始导出 / 回设置页），页内不再自带默认值，也不再留页内临时选择。
+        showExportSetup()
     }
 
     internal fun announce(msg: CharSequence) {
@@ -1103,8 +1099,6 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             onDeletePick = ::onDeletePicked,
             onGotoConfirm = ::onGotoConfirmed,
             onExportPick = ::onExportPicked,
-            onGeometryPick = ::onGeometryPicked,
-            onCustomGeometryConfirm = ::onCustomGeometryConfirmed,
             onDismissDialog = { readerDialog = null },
         ),
         find = ReaderFindActions(
