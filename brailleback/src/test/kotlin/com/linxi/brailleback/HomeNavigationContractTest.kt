@@ -71,8 +71,8 @@ class HomeNavigationContractTest {
 
         val catalog = compose("SettingsHomeCatalog.kt")
         assertEquals(
-            "设置主屏必须是十行（自检两条合并成一条后）",
-            10,
+            "设置主屏必须是十一行（自检两条合并、新增盲文导出设置一行）",
+            11,
             Regex("""HomeEntry\(([\s\S]*?)\n {8}\),""").findAll(catalog).count(),
         )
         assertEquals(

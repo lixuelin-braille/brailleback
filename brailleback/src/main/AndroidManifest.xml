@@ -322,6 +322,13 @@
         android:theme="@style/BraillebackSettingsTheme"
         android:exported="false" />
 
+    <!-- 盲文导出设置：格式/版面/拆分/内容/批量五组，导出流程只读这一份默认值。 -->
+    <activity
+        android:name=".export.ExportSettingsComposeActivity"
+        android:label="@string/export_settings_title"
+        android:theme="@style/BraillebackSettingsTheme"
+        android:exported="false" />
+
     <!-- 连接诊断页：逐项朗读路由、USB 枚举、授权、打开状态、失败原因与无障碍启用态。 -->
     <activity
         android:name=".compose.ConnectionDiagnosticsComposeActivity"

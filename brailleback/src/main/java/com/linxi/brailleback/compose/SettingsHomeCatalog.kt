@@ -40,6 +40,9 @@ internal sealed interface HomeAction {
     data object Licenses : HomeAction
     /** 侧载自检：无障碍 / USB / 自启动 / 电池与厂商独有步骤。 */
     data object SelfCheck : HomeAction
+
+    /** 盲文导出设置：格式/版面/拆分/内容/批量五组的集中入口。 */
+    data object ExportSettings : HomeAction
 }
 
 /**
@@ -131,6 +134,14 @@ internal object SettingsHomeCatalog {
             summaryRes = R.string.pref_os_license_summary,
             section = HomeSection.FEATURES,
             action = HomeAction.Licenses,
+        ),
+        HomeEntry(
+            key = "export_settings",
+            titleRes = R.string.export_settings_title,
+            summaryRes = R.string.export_settings_summary,
+            // 放在「功能与内容」组：它是一整页独立设置，不是设置分类下的第 5 个分类入口。
+            section = HomeSection.FEATURES,
+            action = HomeAction.ExportSettings,
         ),
         // 合并入口：合并前的两条（设备与权限自检、稳定性与省电）并成这一行；旧 key 与旧标题串已删除，
         // 搜索与引导不再指向已不存在的页面（2026-12-14）。

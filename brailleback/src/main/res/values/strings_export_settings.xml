@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「盲文导出设置」页文案；每一项的项名与影响说明在代码里（ExportSettingsModel），这里只放界面壳。 -->
+<resources>
+    <string name="export_settings_title">Braille export settings</string>
+    <string name="export_settings_summary">Format, layout, splitting, content and batch defaults</string>
+    <string name="export_settings_open_hint">Change</string>
+    <string name="export_settings_choose">Choose a value</string>
+    <string name="export_settings_selected">Selected</string>
+    <string name="export_settings_unselected">Not selected</string>
+    <string name="export_settings_changed">%1$s is now %2$s</string>
+    <string name="export_settings_dir_changed">Export folder updated</string>
+</resources>

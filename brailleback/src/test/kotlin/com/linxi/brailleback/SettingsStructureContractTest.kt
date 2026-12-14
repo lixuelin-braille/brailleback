@@ -203,7 +203,7 @@ class SettingsStructureContractTest {
             "主屏朗读节点不得超过 14 个，超过会让线性浏览重新变拥挤",
             sections + entries.size <= 14,
         )
-        assertEquals("主屏入口应为十行（两条自检合并成一条）", 10, entries.size)
+        assertEquals("主屏入口应为十一行（自检合并 -1、导出设置 +1）", 11, entries.size)
     }
 
     @Test

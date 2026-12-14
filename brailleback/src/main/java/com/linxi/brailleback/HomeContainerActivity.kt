@@ -55,6 +55,7 @@ import com.linxi.brailleback.compose.SoundBehaviorComposeActivity
 import com.linxi.brailleback.compose.StabilityComposeActivity
 import com.linxi.brailleback.compose.ToolboxTool
 import com.linxi.brailleback.convert.ConvertActivity
+import com.linxi.brailleback.export.ExportSettingsComposeActivity
 import com.linxi.brailleback.split.BrfSplitActivity
 import com.linxi.brailleback.dots.DotQueryActivity
 import com.linxi.brailleback.help.MusicTranslateActivity
@@ -362,6 +363,8 @@ class HomeContainerActivity : AppCompatActivity(),
                     this, R.string.pref_os_license_title, "file:///android_asset/licenses.html"
                 )
             )
+            HomeAction.ExportSettings ->
+                startActivity(Intent(this, ExportSettingsComposeActivity::class.java))
             HomeAction.SelfCheck ->
                 startActivity(Intent(this, DeviceSelfCheckComposeActivity::class.java))
         }

@@ -160,7 +160,13 @@ class BrfSplitActivity : AppCompatActivity() {
         sourceName = name
         sourceBytes = bytes
         unit = BrfSplit.unitOf(bytes)
-        perVolume = BrfSplit.defaultPerVolume(unit)
+        // 拆卷默认值统一从「盲文导出设置」取，页面上不再留一套硬编码（设置改了立刻生效）。
+        val exportDefaults = com.linxi.brailleback.export.ExportSettingsStore.load(this)
+        perVolume = if (unit == BrfSplitUnit.PAGE) {
+            BrfSplit.clampPerVolume(unit, exportDefaults.volumeLimit)
+        } else {
+            BrfSplit.defaultPerVolume(unit)
+        }
         showPlan()
     }
 
