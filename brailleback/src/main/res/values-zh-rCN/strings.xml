@@ -709,7 +709,6 @@
 
 
     <!-- 第六批：稳定性与省电适配（保活自检） -->
-    <string name="stability_title">稳定性与省电</string>
     <string name="stability_section_status">状态</string>
     <string name="stability_section_oem">厂商设置</string>
     <string name="stability_service_title">前台服务</string>
@@ -738,8 +737,6 @@
     <string name="stability_no_settings_page">这台机器没有提供应用设置页。请手动打开系统设置，找到本应用并设为无限制。</string>
     <string name="stability_permission_denied_notification">通知已关闭</string>
     <string name="stability_permission_denied_bluetooth">蓝牙权限缺失</string>
-    <string name="pref_category_stability_title">稳定性与省电</string>
-    <string name="pref_category_stability_summary">电池优化、厂商后台限制与权限</string>
     <string-array name="stability_vendor_steps">
         <item>设置 → 应用 → 应用管理，找到盲文服务</item>
         <item>点「省电策略」，选「无限制」</item>
@@ -866,9 +863,7 @@
     <string name="conn_diag_entry_title">连接诊断</string>
     <string name="conn_diag_entry_summary">读取路由、USB 枚举、授权、打开状态与失败原因</string>
     <!-- 侧载自检：按厂商适配的设备与权限引导 -->
-    <string name="selfcheck_title">设备与权限自检</string>
-    <string name="selfcheck_summary">无障碍、USB、自启动、电池与厂商独有步骤</string>
-    <string name="selfcheck_first_launch_hint">可在「设备与权限自检」里检查无障碍、USB、自启动与电池。</string>
+    <string name="selfcheck_first_launch_hint">可在「设备与稳定性自检」里检查无障碍、USB、自启动、后台与省电。</string>
     <string name="selfcheck_summary_title">总览</string>
     <string name="selfcheck_all_ok">各项检查都正常</string>
     <string name="selfcheck_summary_pending">有 %1$d 项需要处理</string>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「设备与稳定性自检」页面文案（中文）。见 values/strings_device_selfcheck.xml 的口径说明。
+-->
+<resources>
+    <string name="device_selfcheck_title">设备与稳定性自检</string>
+    <string name="device_selfcheck_summary">无障碍与连接、自启动与后台、省电，逐项给当前状态和怎么修</string>
+    <string name="device_selfcheck_item_accessibility">无障碍服务</string>
+    <string name="device_selfcheck_fix_accessibility">打开系统无障碍设置，找到「盲文服务」并启用；若提示受限设置，先点「允许受限设置」再回来。</string>
+    <string name="device_selfcheck_item_usb">USB 与点显连接</string>
+    <string name="device_selfcheck_fix_usb">插上 USB 点显器后回到本页重新检测；弹出授权对话框时选「允许」。</string>
+    <string name="device_selfcheck_item_autostart">自启动</string>
+    <string name="device_selfcheck_fix_autostart">在厂商的自启动或开机启动列表里把本应用设为允许。</string>
+    <string name="device_selfcheck_item_vendor_background">厂商后台限制</string>
+    <string name="device_selfcheck_fix_vendor_background">打开应用详情，把后台限制或省电策略改为不限制。</string>
+    <string name="device_selfcheck_item_vendor_steps">厂商独有步骤</string>
+    <string name="device_selfcheck_fix_vendor_steps">在最近任务里给本应用加锁、允许 OTG；这一项没有可跳转的系统页，按下面的路径手动操作。</string>
+    <string name="device_selfcheck_item_battery">电池优化与权限</string>
+    <string name="device_selfcheck_fix_battery">唯一入口：这里既管电池白名单，也管通知与蓝牙权限；合并前在两个页面各出现一次的那两项已并进本项，旧入口不再单独提供。</string>
+    <string name="device_selfcheck_refresh">重新检测</string>
+    <string name="device_selfcheck_open_hint">进入</string>
+</resources>

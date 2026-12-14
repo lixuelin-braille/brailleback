@@ -907,7 +907,6 @@
     <string name="compose_settings_overlay_tutorial_disabled">Turn on the on-screen braille overlay first</string>
 
     <!-- 第六批：稳定性与省电适配（保活自检） -->
-    <string name="stability_title">Stability and battery</string>
     <string name="stability_section_status">Status</string>
     <string name="stability_section_oem">Vendor settings</string>
     <string name="stability_service_title">Foreground service</string>
@@ -936,8 +935,6 @@
     <string name="stability_no_settings_page">This device exposes no settings page for the app. Open Settings, find the app and set it to unrestricted manually.</string>
     <string name="stability_permission_denied_notification">Notifications off</string>
     <string name="stability_permission_denied_bluetooth">Bluetooth permission missing</string>
-    <string name="pref_category_stability_title">Stability and battery</string>
-    <string name="pref_category_stability_summary">Battery optimization, vendor background limits and permissions</string>
     <string-array name="stability_vendor_steps">
         <item>Settings - Apps - App management: find this braille app</item>
         <item>Battery saver: set it to No restrictions</item>
@@ -1064,8 +1061,6 @@
     <string name="conn_diag_entry_title">Connection diagnostics</string>
     <string name="conn_diag_entry_summary">Read route, USB enumeration, permission, open state and failure reason</string>
     <!-- 侧载自检：按厂商适配的设备与权限引导 -->
-    <string name="selfcheck_title">Device and permission check</string>
-    <string name="selfcheck_summary">Accessibility, USB, autostart, battery and vendor-specific steps</string>
     <string name="selfcheck_first_launch_hint">You can open Device and permission check to verify accessibility, USB, autostart and battery.</string>
     <string name="selfcheck_summary_title">Overall</string>
     <string name="selfcheck_all_ok">All checks passed</string>

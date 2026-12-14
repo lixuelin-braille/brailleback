@@ -119,13 +119,6 @@ internal object SettingsHomeCatalog {
         // 稳定性与省电：无障碍服务被系统或厂商省电策略杀掉时点显器是静默断开的，
         // 这一屏给出实测状态和直达各设置页的入口，和按键设置一样属于必看项。
         HomeEntry(
-            key = "category_stability",
-            titleRes = R.string.pref_category_stability_title,
-            summaryRes = R.string.pref_category_stability_summary,
-            section = HomeSection.SETTINGS,
-            action = HomeAction.Screen(R.string.pref_category_stability_key),
-        ),
-        HomeEntry(
             key = "pref_braille_keyboard_key",
             titleRes = R.string.pref_braille_keyboard_title,
             summaryRes = R.string.pref_braille_keyboard_summary,
@@ -139,10 +132,12 @@ internal object SettingsHomeCatalog {
             section = HomeSection.FEATURES,
             action = HomeAction.Licenses,
         ),
+        // 合并入口：合并前的两条（设备与权限自检、稳定性与省电）并成这一行；旧 key 与旧标题串已删除，
+        // 搜索与引导不再指向已不存在的页面（2026-12-14）。
         HomeEntry(
-            key = "selfcheck_device_permission",
-            titleRes = R.string.selfcheck_title,
-            summaryRes = R.string.selfcheck_summary,
+            key = "device_selfcheck",
+            titleRes = R.string.device_selfcheck_title,
+            summaryRes = R.string.device_selfcheck_summary,
             section = HomeSection.FEATURES,
             action = HomeAction.SelfCheck,
         ),

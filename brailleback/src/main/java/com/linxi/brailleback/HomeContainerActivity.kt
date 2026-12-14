@@ -37,6 +37,7 @@ import com.googlecode.eyesfree.braille.service.display.UsbDisplayConnection
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.compose.BrailleDisplayComposeActivity
 import com.linxi.brailleback.compose.DeviceConnectionComposeActivity
+import com.linxi.brailleback.compose.DeviceSelfCheckComposeActivity
 import com.linxi.brailleback.compose.DeveloperOptionsComposeActivity
 import com.linxi.brailleback.compose.HomeAction
 import com.linxi.brailleback.compose.HomeContainerScreen
@@ -59,7 +60,6 @@ import com.linxi.brailleback.dots.DotQueryActivity
 import com.linxi.brailleback.help.MusicTranslateActivity
 import com.linxi.brailleback.math.MathBrailleActivity
 import com.linxi.brailleback.ocr.OcrCaptureActivity
-import com.linxi.brailleback.onboarding.SelfCheckActivity
 import com.linxi.brailleback.tactile.TactileExportActivity
 import com.linxi.brailleback.tactile.TactileStripActivity
 import com.linxi.brailleback.translate.TranslateActivity
@@ -362,7 +362,8 @@ class HomeContainerActivity : AppCompatActivity(),
                     this, R.string.pref_os_license_title, "file:///android_asset/licenses.html"
                 )
             )
-            HomeAction.SelfCheck -> startActivity(Intent(this, SelfCheckActivity::class.java))
+            HomeAction.SelfCheck ->
+                startActivity(Intent(this, DeviceSelfCheckComposeActivity::class.java))
         }
     }
 

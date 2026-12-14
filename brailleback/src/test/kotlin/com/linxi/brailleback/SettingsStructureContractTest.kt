@@ -157,12 +157,12 @@ class SettingsStructureContractTest {
     fun categoryEntriesAreFlatAndNeverSubScreens() {
         val entries = catalogEntries()
         val settingsEntries = entries.filter { it.section == "SETTINGS" }
-        assertEquals("设置分类下应为六个平级入口", 6, settingsEntries.size)
+        assertEquals("设置分类下应为五个平级入口（稳定性与省电并进自检）", 5, settingsEntries.size)
         assertEquals(
-            "六个入口的 key 必须稳定（与旧 app:key 同值）",
+            "五个入口的 key 必须稳定（与旧 app:key 同值；category_stability 已并进自检入口）",
             setOf(
                 "category_device", "category_keys", "category_braille",
-                "category_sound_behavior", "category_developer", "category_stability",
+                "category_sound_behavior", "category_developer",
             ),
             settingsEntries.map { it.key }.toSet(),
         )
@@ -203,7 +203,7 @@ class SettingsStructureContractTest {
             "主屏朗读节点不得超过 14 个，超过会让线性浏览重新变拥挤",
             sections + entries.size <= 14,
         )
-        assertEquals("主屏入口应为十一行", 11, entries.size)
+        assertEquals("主屏入口应为十行（两条自检合并成一条）", 10, entries.size)
     }
 
     @Test

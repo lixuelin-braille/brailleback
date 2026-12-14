@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「设备与稳定性自检」页面文案（合并后的唯一入口）。
+  口径：每一项都读「项名 → 当前状态 → 怎么修」；状态文案在 DeviceSelfCheckModel.statusText
+  （已开启 / 未开启 / 需手动），这里只放项名与修法；电池优化与权限那一行的修法里写明
+  「唯一入口」，因为合并前它在两个页面上各出现过一次。
+-->
+<resources>
+    <string name="device_selfcheck_title">Device and stability self-check</string>
+    <string name="device_selfcheck_summary">Accessibility and connection, auto start and background, battery saving: each row gives a status and how to fix it</string>
+    <string name="device_selfcheck_item_accessibility">Accessibility service</string>
+    <string name="device_selfcheck_fix_accessibility">Open the system accessibility settings and turn on the braille service. If it says restricted settings, allow restricted settings first.</string>
+    <string name="device_selfcheck_item_usb">USB and braille display</string>
+    <string name="device_selfcheck_fix_usb">Plug the USB display in, come back here and check again; choose Allow in the authorisation dialog.</string>
+    <string name="device_selfcheck_item_autostart">Auto start</string>
+    <string name="device_selfcheck_fix_autostart">In the vendor auto start list, allow this app to start on boot.</string>
+    <string name="device_selfcheck_item_vendor_background">Vendor background limit</string>
+    <string name="device_selfcheck_fix_vendor_background">Open app details and set the battery policy to unrestricted.</string>
+    <string name="device_selfcheck_item_vendor_steps">Vendor specific steps</string>
+    <string name="device_selfcheck_fix_vendor_steps">Lock the app in recents and allow OTG. There is no system page to jump to, follow the path below.</string>
+    <string name="device_selfcheck_item_battery">Battery optimisation and permissions</string>
+    <string name="device_selfcheck_fix_battery">The only entry: it covers the battery whitelist and the notification and Bluetooth permissions. The duplicate rows from the two old pages were folded into this one.</string>
+    <string name="device_selfcheck_refresh">Check again</string>
+    <string name="device_selfcheck_open_hint">Open</string>
+</resources>

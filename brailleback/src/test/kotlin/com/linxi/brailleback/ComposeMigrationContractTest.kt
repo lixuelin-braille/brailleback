@@ -258,10 +258,11 @@ class ComposeMigrationContractTest {
             assertTrue("主屏入口行不得丢失：$key", xml.contains("R.string.$key"))
             assertTrue("旧子屏原文必须进归档：$key", archived.contains("@string/$key"))
         }
-        // 稳定性与省电是新增入口，没有旧 XML 可归档，所以只要求主屏有它。
+        // 「设备与稳定性自检」是合并后的新入口（原稳定性与省电 + 设备与权限自检），
+        // 没有旧 XML 可归档，所以只要求主屏有它。
         assertTrue(
-            "新增的稳定性与省电入口必须出现在主屏",
-            xml.contains("R.string.pref_category_stability_key"),
+            "合并后的设备与稳定性自检入口必须出现在主屏",
+            xml.contains("R.string.device_selfcheck_title"),
         )
         // 内容项与全部偏好键只保留在归档里：两代 UI 共用同一份偏好数据。
         listOf(

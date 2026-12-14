@@ -232,7 +232,7 @@ class StabilityComposeActivity : AppCompatActivity() {
     }
 
     private fun buildLabels(): StabilityLabels = StabilityLabels(
-        title = getString(R.string.stability_title),
+        title = getString(R.string.device_selfcheck_title),
         back = getString(R.string.compose_settings_back),
         sectionStatus = getString(R.string.stability_section_status),
         sectionOem = getString(R.string.stability_section_oem),
