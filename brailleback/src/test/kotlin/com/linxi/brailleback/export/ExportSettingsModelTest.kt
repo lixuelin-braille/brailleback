@@ -3,7 +3,7 @@
  *
  * 「盲文导出设置」契约（纯 JVM）：
  *
- * 1. 五组固定为「格式 / 版面 / 拆分 / 内容 / 批量」，项数 1+3+3+2+2 = 11；
+ * 1. 五组固定为「格式 / 版面 / 拆分 / 内容 / 批量」，项数 1+3+3+2+3 = 12；
  * 2. 默认值与现有导出流程一致（BRF、跟随点显、25 行、不带页码、按页拆、书名+序号、同名改名），
  *    搬家不改行为；
  * 3. 每行读「项名 → 当前值 → 改动后影响」；
@@ -38,8 +38,8 @@ class ExportSettingsModelTest {
             listOf("格式", "版面", "拆分", "内容", "批量"),
             groups.map { it.label },
         )
-        assertEquals(listOf(1, 3, 3, 2, 2), groups.map { it.rows.size })
-        assertEquals(11, groups.sumOf { it.rows.size })
+        assertEquals(listOf(1, 3, 3, 2, 3), groups.map { it.rows.size })
+        assertEquals(12, groups.sumOf { it.rows.size })
     }
 
     @Test

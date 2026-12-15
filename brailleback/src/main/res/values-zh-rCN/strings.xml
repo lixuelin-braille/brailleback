@@ -972,4 +972,13 @@
     <string name="batch_export_exit_stay">继续导出</string>
     <string name="batch_export_exit_leave">离开</string>
     <string name="batch_export_fail_translate">翻译这一段时失败</string>
+    <string name="batch_export_batch_progress">第 %1$d 批，共 %2$d 批，继续</string>
+    <string name="batch_export_eta">还剩 %1$d 本，约 %2$d 分钟</string>
+    <string name="batch_service_channel">批量导出进度</string>
+    <string name="batch_service_counts">正在翻译 %1$d/%2$d，第 %3$d/%4$d 批</string>
+    <string name="batch_service_text">%1$s，%2$s</string>
+    <string name="batch_service_eta">还剩 %1$d 本，约 %2$d 分钟</string>
+    <string name="batch_service_eta_waiting">正在估算剩余时间</string>
+    <string name="batch_service_done">批量导出结束：成功 %1$d 本，失败 %2$d 本，跳过 %3$d 本</string>
+    <string name="batch_service_done_title">批量导出结束</string>
 </resources>

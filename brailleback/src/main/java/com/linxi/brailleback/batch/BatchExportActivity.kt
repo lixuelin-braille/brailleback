@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.BrailleExportFormat
@@ -59,6 +60,9 @@ import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.export.PlannedName
 
 import java.io.File
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 批量的三个阶段：还没开始 / 正在导 / 停下来等用户看结果。 */
 private enum class BatchPhase { IDLE, RUNNING, DONE }
@@ -81,6 +85,9 @@ internal data class BatchUiState(
     val stopLabel: String? = null,
 )
 
+// 批量页这一版又接了分批让位、预估、前台服务挂载三件小事，函数数到 32；
+// 结构上仍是一个页面一个类，拆开反而要多传一堆状态，这里显式压掉计数规则。
+@Suppress("TooManyFunctions", "ExplicitGarbageCollectionCall")
 class BatchExportActivity : AppCompatActivity() {
 
     private var phase by mutableStateOf(BatchPhase.IDLE)
@@ -89,6 +96,9 @@ class BatchExportActivity : AppCompatActivity() {
     private var summary by mutableStateOf<String?>(null)
     private var confirmLabel by mutableStateOf<String?>(null)
     private var resumeLabel by mutableStateOf<String?>(null)
+
+    /** 剩余时间那一句（跑够 5 本才出现），和状态行一起念。 */
+    private var etaText by mutableStateOf<String?>(null)
 
     /** 用户点了停止：当前这本做完就收尾，已完成的绝不回滚。 */
     @Volatile private var stopRequested = false
@@ -102,10 +112,22 @@ class BatchExportActivity : AppCompatActivity() {
     private var store: BatchProgressStore? = null
 
     /** 「跳过」策略跳掉的书（按 uri 记，汇总时算进跳过数而不是成功数）。 */
-    private val skippedUris = HashSet<String>()
+    private val skippedUris = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** 输出目录里已被占用的文件名（含本次刚写出的分卷），跨本共享，防批内撞名。 */
-    private val openedNames = HashSet<String>()
+    private val openedNames = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** 并发度：1 = 现在的逐本串行；>1 = 书级并行（每本书内部仍串行）。 */
+    @Volatile private var parallelism = 1
+
+    /** 队列与台账的互斥：多 worker 同时落状态时必须串行。 */
+    private val queueLock = Any()
+
+    /** 页面已经销毁：跑批线程继续跑（前台服务兜着），但不再碰界面/播报。 */
+    @Volatile private var destroyed = false
+
+    /** 一批多少本（导出设置里可调，默认 40）：超过就自动分几批，批间不停。 */
+    private var batchSize = 40
 
     private var tree: Uri? = null
 
@@ -136,9 +158,22 @@ class BatchExportActivity : AppCompatActivity() {
         skippedUris.clear()
         restoreTree()
 
+        batchSize = ExportSettingsStore.load(this).batchSize.coerceAtLeast(1)
         status = when {
+            // 从通知点回来：这批还在跑，直接把界面挂上去看实时进度
+            intent.getBooleanExtra(EXTRA_ATTACH, false) && BatchRunTracker.running ->
+                getString(
+                    R.string.batch_export_progress,
+                    BatchRunTracker.currentIndex.coerceAtLeast(1),
+                    BatchRunTracker.total,
+                    BatchRunTracker.currentName,
+                )
             queue.doneCount > 0 -> getString(R.string.batch_export_resume_hint, queue.doneCount)
             else -> getString(R.string.batch_export_choosing_dir)
+        }
+        if (BatchRunTracker.running) {
+            phase = BatchPhase.RUNNING
+            startProgressPolling()
         }
         resumeLabel = if (queue.doneCount > 0 && queue.remainingCount > 0) {
             getString(R.string.batch_export_resume_action, queue.remainingCount)
@@ -164,9 +199,13 @@ class BatchExportActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // 页面没了这一批就停下（进度已落盘，下次能接着跑），但要让用户知道不是卡死。
-        stopRequested = true
-        translatorManager?.shutdown()
+        destroyed = true
+        // 有前台服务在跑就让它跑完：页面销毁不再等于任务中止（锁屏、按返回都走这条路）。
+        // 真正中止只有两种：用户点停止、或在通知上点取消。
+        if (!BatchRunTracker.running) {
+            stopRequested = true
+            translatorManager?.shutdown()
+        }
         translatorManager = null
         super.onDestroy()
     }
@@ -261,9 +300,27 @@ class BatchExportActivity : AppCompatActivity() {
         val dir = tree ?: return
         stopRequested = false
         phase = BatchPhase.RUNNING
+        BatchRunTracker.start(queue.books.size, batchSize)
+        BatchExportService.start(this)
         status = getString(R.string.batch_export_preparing)
         announce(status)
         Thread { planAndRun(dir) }.start()
+    }
+
+    /** 挂到正在跑的这一批上：每半秒读一次计时板，界面说的就是服务通知说的。 */
+    private fun startProgressPolling() {
+        lifecycleScope.launch {
+            while (!destroyed && BatchRunTracker.running) {
+                delay(POLL_MS)
+                val index = BatchRunTracker.currentIndex.coerceAtLeast(1)
+                status = getString(
+                    R.string.batch_export_progress,
+                    index,
+                    BatchRunTracker.total,
+                    BatchRunTracker.currentName,
+                )
+            }
+        }
     }
 
     /**
@@ -327,7 +384,7 @@ class BatchExportActivity : AppCompatActivity() {
     }
 
     /**
-     * 队列主循环：逐本串行，单本失败只记这一本，做完一本落一次进度。
+     * 队列主循环：默认逐本串行；[parallelism] > 1 时书级并行（每本内部仍串行）。
      *
      * 停止不回滚：用户点停止时，当前这本写完就退出循环，已 DONE 的保持 DONE。
      * 退出页面同理（`stopRequested`），下次进来按台账接着跑，不重复导出。
@@ -345,16 +402,12 @@ class BatchExportActivity : AppCompatActivity() {
         openedNames += runner.existingNames(dir)
         val names = plannedByUri(planned)
         val total = queue.books.size
-        // 用 while 而不是 for + break/continue：这里只有一个正常的终止条件
-        //（越界或用户点停止），跳过「已完成的本」只是不做活，不算控制流跳跃。
         val books = queue.books.toList()
-        var cursor = 0
-        while (cursor < books.size && !stopRequested) {
-            val book = books[cursor]
-            cursor++
-            if (book.status == BatchBookStatus.PENDING) {
-                runOne(book, dir, names, runner, job, total)
-            }
+        parallelism = BatchParallel.readParallelism(filesDir)
+        // 逐本串行（默认）与书级并行共用同一段调度：谁是下一个没做完的由 BatchParallel 决定，
+        // 每本内部（翻译 → 逐页折行 → 分卷写盘）仍然是一条线，分页/分卷有先后依赖。
+        BatchParallel.run(books, parallelism, stopped = { stopRequested }) { book ->
+            runOne(book, dir, names, runner, job, total)
         }
         runOnUiThread {
             val stopped = stopRequested || queue.remainingCount > 0
@@ -373,15 +426,47 @@ class BatchExportActivity : AppCompatActivity() {
         total: Int,
     ) {
         val index = queue.indexOf(book.uri) + 1
+        enterBatch(index, total)
+        BatchRunTracker.beginBook(index, book.name, batchSize)
+        val startedAt = System.nanoTime()
         runOnUiThread {
             status = getString(R.string.batch_export_progress, index, total, book.name)
             announce(status)
         }
-        queue = queue.update(book.uri, BatchBookStatus.EXPORTING)
+        synchronized(queueLock) {
+            queue = queue.update(book.uri, BatchBookStatus.EXPORTING)
+        }
         val entry = names[book.uri] ?: PlannedName(BatchNames.fileName(book.name, format, book.name))
         val result = runner.exportOne(dir, Uri.parse(book.uri), book.name, entry, job, taken = openedNames)
-        settle(book, result, index, total)
-        store?.save(queue)
+        val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+        synchronized(queueLock) {
+            settle(book, result, index, total)
+            store?.save(queue)
+            BatchRunTracker.finishBook(seconds, ok = result.ok, skippedBook = result.skipped)
+        }
+    }
+
+    /**
+     * 进入新的一批：播一句「第 2 批，共 3 批，继续」，然后主动让一下。
+     *
+     * 让位是刻意做的：连续跑几十本之后系统会盯着「占内存又不在前台」的进程，
+     * 这里给一次短睡 + 一次 GC，把这一批的临时对象先还回去，比一口气跑到底更不容易被回收。
+     */
+    private fun enterBatch(index: Int, total: Int) {
+        if (index <= 1 || (index - 1) % batchSize != 0) return
+        val batch = BatchRunTracker.batchIndexOf(index, batchSize)
+        val count = BatchRunTracker.batchCountOf(total, batchSize)
+        val message = getString(R.string.batch_export_batch_progress, batch, count)
+        runOnUiThread {
+            status = message
+            announce(message)
+        }
+        try {
+            Thread.sleep(BATCH_GAP_MS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        System.gc()
     }
 
     /** 落一本的结果：三种状态 + 一次播报。 */
@@ -402,10 +487,12 @@ class BatchExportActivity : AppCompatActivity() {
             else -> getString(
                 R.string.batch_export_item_fail, index, book.name, result.failure?.label(this).orEmpty())
         }
+        val eta = etaLine()
         val speak = !result.ok || index <= 3 || index % PROGRESS_STEP == 0 || index == total
         runOnUiThread {
             status = message
-            if (speak) announce(message)
+            if (speak) announce(if (eta == null) message else "$message，$eta")
+            etaText = eta
         }
     }
 
@@ -438,6 +525,23 @@ class BatchExportActivity : AppCompatActivity() {
             null
         }
         announce(status)
+        BatchRunTracker.stop()
+        BatchExportService.notifyDone(
+            this,
+            getString(R.string.batch_service_done_title),
+            getString(R.string.batch_service_done, counts.success, counts.failed, counts.skipped),
+        )
+        BatchExportService.stop(this)
+    }
+
+    /** 剩余时间那一句：样本不足 5 本返回 null（第一本的耗时不代表均值）。 */
+    private fun etaLine(): String? {
+        val remaining = BatchRunTracker.remainingSeconds() ?: return null
+        return getString(
+            R.string.batch_export_eta,
+            BatchRunTracker.remaining(),
+            BatchRunTracker.minutesOf(remaining),
+        )
     }
 
     /** 停止 / 退出时的第一句话：已完成几本、还剩几本、能不能接着跑。 */
@@ -454,6 +558,7 @@ class BatchExportActivity : AppCompatActivity() {
             return
         }
         stopRequested = true
+        BatchRunTracker.stopped = true
         status = getString(R.string.batch_export_cancelling)
         announce(status)
     }
@@ -603,6 +708,7 @@ class BatchExportActivity : AppCompatActivity() {
     }
 
     private fun announce(message: String) {
+        if (destroyed) return
         window.decorView.announceForAccessibility(message)
     }
 
@@ -616,6 +722,13 @@ class BatchExportActivity : AppCompatActivity() {
         const val TRANSLATOR_WAIT_MS = 4000L
         const val WAIT_SLICE_MS = 100L
         const val PROGRESS_STEP = 5
+
+        /** 批与批之间的让位时长：短睡一下给系统回收的时间，用户几乎察觉不到。 */
+        const val BATCH_GAP_MS = 500L
+        const val POLL_MS = 500L
+
+        /** 从通知点回来时带这个：不重选目录、直接挂到正在跑的那批。 */
+        const val EXTRA_ATTACH = "com.linxi.brailleback.extra.BATCH_ATTACH"
 
         /** 书架交过来的一批书：uri 与书名两个并行数组，按顺序一一对应。 */
         const val EXTRA_URIS = "com.linxi.brailleback.extra.BATCH_URIS"

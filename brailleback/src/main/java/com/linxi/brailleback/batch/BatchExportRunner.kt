@@ -227,6 +227,7 @@ internal class BatchExportRunner(private val context: Context) {
         try {
             pager.feed(prepared.stream)
             pager.finish()
+            trace("encode|$bookName")
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "编码参数不合法: ${e.message}")
             return BatchItemResult(bookName, failure = BatchFailure.DECODE)
@@ -304,6 +305,7 @@ internal class BatchExportRunner(private val context: Context) {
      */
     private fun readAndDecode(uri: Uri, bookName: String, job: BatchJob): Prepared {
         val bytes = readAll(uri) ?: return Prepared.Fail(BatchFailure.OPEN)
+        trace("io|$bookName")
         if (bytes.isEmpty()) return Prepared.Fail(BatchFailure.EMPTY)
         return cachedStream(uri, job) ?: decodeStream(bytes, bookName, job)
     }
@@ -327,6 +329,7 @@ internal class BatchExportRunner(private val context: Context) {
      */
     private fun decodeStream(bytes: ByteArray, bookName: String, job: BatchJob): Prepared {
         val decoded = BrailleFileDecoder.decodeDocument(bytes, bookName)
+        trace("decode|$bookName")
         val text = when (decoded) {
             is BrailleFileDecoder.DecodedDocument.Decoded -> decoded.text
             is BrailleFileDecoder.DecodedDocument.Failure -> return Prepared.Fail(BatchFailure.DECODE)
@@ -347,6 +350,7 @@ internal class BatchExportRunner(private val context: Context) {
         // 没开就照旧判「未翻译」，绝不让用户对着「成功」却拿到一本问号书。
         val translate = job.translate ?: return Prepared.Fail(BatchFailure.NOT_TRANSLATED)
         val translated = translate(text) ?: return Prepared.Fail(BatchFailure.TRANSLATE)
+        trace("translate|$bookName")
         return Prepared.Ok(translated)
     }
 
@@ -439,8 +443,19 @@ internal class BatchExportRunner(private val context: Context) {
         }
     }
 
+    /**
+     * 分段计时日志：只在显式打开这个 log tag 时才写。
+     *
+     * 打开方式（不用改代码）：`adb shell setprop log.tag.BatchPhase DEBUG`，
+     * 线上默认关闭，不会刷日志；docs/241 第 7 节的数据就是这么采的。
+     */
+    private fun trace(mark: String) {
+        if (Log.isLoggable(TIME_TAG, Log.DEBUG)) Log.d(TIME_TAG, mark)
+    }
+
     private companion object {
         const val TAG = "BatchExportRunner"
+        const val TIME_TAG = "BatchPhase"
         const val COPY_BUFFER = 64 * 1024
     }
 }

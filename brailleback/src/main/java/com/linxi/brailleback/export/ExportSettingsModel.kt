@@ -25,6 +25,7 @@ internal enum class ExportSettingId {
     KEEP_MARKERS,
     EXPORT_DIR,
     DUPLICATE_POLICY,
+    BATCH_SIZE,
 }
 
 /** 当前取值集合；全部是「键 + 展示名」的形式，方便存偏好与朗读。 */
@@ -41,6 +42,8 @@ internal data class ExportSettingsValues(
     val keepMarkers: Boolean = true,
     val exportDir: String = "",
     val duplicatePolicy: String = "rename",
+    // 一批多少本：超过就自动分批，批与批之间不打扰用户（见 docs/241 第 8 节）。
+    val batchSize: Int = 40,
 )
 
 internal data class ExportSettingRow(
@@ -186,6 +189,12 @@ internal object ExportSettingsModel {
                     "同名文件处理",
                     duplicateLabel(values),
                     "改名会在文件名后加序号；跳过不覆盖已有文件；覆盖会替换同名文件",
+                ),
+                row(
+                    ExportSettingId.BATCH_SIZE,
+                    "每批本数",
+                    "${values.batchSize} 本",
+                    "一次选超过这个数就自动分成几批跑，批与批之间不用你操作，只是让一次喘口气",
                 ),
             ),
         ),

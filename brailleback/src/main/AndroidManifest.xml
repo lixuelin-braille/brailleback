@@ -29,6 +29,9 @@
          connectedDevice matches our use case (external braille displays). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- 批量导出跑几十本要几分钟：用 dataSync 前台服务把进程提到前台，
+         离开页面或锁屏都不中断（见 docs/241 第 8 节）。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Required on API 33+ for the foreground-service notification to be
          visible. Without it the FGS still runs; only the notification is
          hidden (it remains in Task Manager). Requested at runtime. -->
@@ -167,6 +170,12 @@
                 <action android:name="com.googlecode.eyesfree.braille.service.ACTION_TRANSLATOR_SERVICE" />
             </intent-filter>
         </service>
+
+        <!-- 批量导出期间的前台服务：只负责把进程提上前台、刷进度通知、接取消。 -->
+        <service
+            android:name="com.linxi.brailleback.batch.BatchExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- 主屏容器：底部导航（书籍阅读管理 / 设置 / 工具）。桌面入口 + 无障碍服务设置入口。 -->
         <activity

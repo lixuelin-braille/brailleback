@@ -1168,4 +1168,13 @@
     <string name="batch_export_exit_stay">Keep exporting</string>
     <string name="batch_export_exit_leave">Leave</string>
     <string name="batch_export_fail_translate">translating this book failed</string>
+    <string name="batch_export_batch_progress">Batch %1$d of %2$d, continuing</string>
+    <string name="batch_export_eta">%1$d books left, about %2$d minutes</string>
+    <string name="batch_service_channel">Batch export progress</string>
+    <string name="batch_service_counts">Translating %1$d/%2$d, batch %3$d/%4$d</string>
+    <string name="batch_service_text">%1$s, %2$s</string>
+    <string name="batch_service_eta">%1$d books left, about %2$d minutes</string>
+    <string name="batch_service_eta_waiting">Estimating remaining time</string>
+    <string name="batch_service_done">Batch export finished: %1$d done, %2$d failed, %3$d skipped</string>
+    <string name="batch_service_done_title">Batch export finished</string>
 </resources>

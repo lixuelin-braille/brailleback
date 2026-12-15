@@ -119,6 +119,9 @@ class ExportSettingsComposeActivity : AppCompatActivity() {
         ExportSettingId.KEEP_ORIGINAL -> listOf("on" to "保留", "off" to "不保留")
         ExportSettingId.KEEP_MARKERS -> listOf("on" to "保留", "off" to "不保留")
         ExportSettingId.DUPLICATE_POLICY -> ExportSettingsModel.DUPLICATE_POLICIES
+        // 一批多少本：超过就自动分批（40 是默认，也是 120 本压测里的建议上限）。
+        ExportSettingId.BATCH_SIZE ->
+            listOf("40" to "40 本", "20" to "20 本", "60" to "60 本", "80" to "80 本")
         ExportSettingId.EXPORT_DIR -> emptyList()
     }
 
@@ -136,6 +139,7 @@ class ExportSettingsComposeActivity : AppCompatActivity() {
         ExportSettingId.KEEP_ORIGINAL -> if (values.keepOriginal) "on" else "off"
         ExportSettingId.KEEP_MARKERS -> if (values.keepMarkers) "on" else "off"
         ExportSettingId.DUPLICATE_POLICY -> values.duplicatePolicy
+        ExportSettingId.BATCH_SIZE -> values.batchSize.toString()
         ExportSettingId.EXPORT_DIR -> values.exportDir
     }
 

@@ -26,12 +26,13 @@ internal object ExportSettingsStore {
     private const val K_KEEP_MARKERS = "export_keep_markers"
     private const val K_DIR = "export_dir"
     private const val K_DUPLICATE = "export_duplicate_policy"
+private const val K_BATCH_SIZE = "export_batch_size"
 
     private val KEYS = listOf(
         "braille_export_format", K_FORMAT, "export_line_cells", K_CELLS,
         "export_page_lines", K_PAGE_LINES, K_PAGE_NUMBERS, "brf_split_pages_per_volume",
         K_VOLUME_LIMIT, K_SPLIT_MODE, K_NAME_RULE, K_KEEP_ORIGINAL, K_KEEP_MARKERS,
-        "batch_export_dir", K_DIR, "batch_export_duplicate", K_DUPLICATE,
+        "batch_export_dir", K_DIR, "batch_export_duplicate", K_DUPLICATE, K_BATCH_SIZE,
     )
 
     fun load(context: Context): ExportSettingsValues {
@@ -51,6 +52,7 @@ internal object ExportSettingsStore {
             exportDir = prefs.getString(K_DIR, defaults.exportDir) ?: defaults.exportDir,
             duplicatePolicy = prefs.getString(K_DUPLICATE, defaults.duplicatePolicy)
                 ?: defaults.duplicatePolicy,
+            batchSize = prefs.getInt(K_BATCH_SIZE, defaults.batchSize),
         )
     }
 
@@ -88,6 +90,8 @@ internal object ExportSettingsStore {
             ExportSettingId.KEEP_MARKERS -> editor.putBoolean(K_KEEP_MARKERS, value == "on")
             ExportSettingId.EXPORT_DIR -> editor.putString(K_DIR, value)
             ExportSettingId.DUPLICATE_POLICY -> editor.putString(K_DUPLICATE, value)
+            ExportSettingId.BATCH_SIZE ->
+                editor.putInt(K_BATCH_SIZE, value.toIntOrNull() ?: 40)
         }
         editor.apply()
     }
