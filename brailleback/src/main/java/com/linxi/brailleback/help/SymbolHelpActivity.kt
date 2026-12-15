@@ -18,8 +18,8 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,11 +30,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,8 +45,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.linxi.brailleback.BrailleBackService
 import com.linxi.brailleback.R
@@ -113,7 +117,9 @@ class SymbolHelpActivity : AppCompatActivity() {
                         .padding(padding),
                 ) {
                     item(key = "jump") {
-                        Button(
+                        // 次要动作（只是列表内的锚点跳转），不用实心主按钮：
+                        // 一进页面最抢眼的位置应该留给内容，而不是一个导航辅助。
+                        OutlinedButton(
                             onClick = { showJump = true },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -168,7 +174,14 @@ class SymbolHelpActivity : AppCompatActivity() {
         }
     }
 
-    /** 一行符号：整行一个焦点，读「名称 → 点位 → 读法」（点显连着才加盲文字符）。 */
+    /**
+     * 一行符号：整行一个焦点，读「名称 → 点位 → 读法」（点显连着才加盲文字符）。
+     *
+     * 视觉上排成三列（名称 / 点位 / 读法）而不是一句话裹两行：八十多条上下连着看时，
+     * 只有列对齐才能纵向扫读、比较两行的点位。朗读文本不变——整行用
+     * clearAndSetSemantics 一次给出原先那一整句，读屏听到的还是同一句话，
+     * 不会被拆成三段分别朗读。
+     */
     @Composable
     private fun SymbolRowView(row: SymbolHelpRow, displayConnected: Boolean) {
         val text = if (displayConnected) {
@@ -176,16 +189,35 @@ class SymbolHelpActivity : AppCompatActivity() {
         } else {
             getString(R.string.symbol_help_row, row.name, row.dots, row.read)
         }
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .focusable()
-                .semantics(mergeDescendants = true) {}
+                .clearAndSetSemantics { contentDescription = text }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.Top,
         ) {
-            Text(text = text, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = row.name,
+                modifier = Modifier.weight(1.2f),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = row.dots,
+                // 点位列比名称列略宽：最长的一方是 1-2-3-4-5-6，窄了会顶到读法列。
+                modifier = Modifier
+                    .weight(1.15f)
+                    .padding(end = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = row.read,
+                modifier = Modifier.weight(1.6f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 

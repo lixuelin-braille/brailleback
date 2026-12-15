@@ -60,6 +60,9 @@
     <string name="home_tab_toolbox_title">工具</string>
     <string name="toolbox_title">工具箱</string>
     <string name="toolbox_open_hint">进入</string>
+    <string name="toolbox_group_text_file">文字与文件</string>
+    <string name="toolbox_group_lookup_touch">查询与触觉</string>
+    <string name="toolbox_group_formula_music">公式、乐谱与打印</string>
     <string name="toolbox_strip_summary">把图片分页送到盲文点显器上摸</string>
     <string name="toolbox_math_summary">把数理化公式、化学式转成盲文点位</string>
     <string name="toolbox_export_summary">把图片做成可打印的触觉图（实验功能）</string>

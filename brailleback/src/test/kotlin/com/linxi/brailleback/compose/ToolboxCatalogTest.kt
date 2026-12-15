@@ -57,6 +57,36 @@ class ToolboxCatalogTest {
         )
     }
 
+    /**
+     * 分组是「只在既有顺序上切段」，不是重排：
+     * 同一组的条目必须在枚举里连续，否则列表会出现「组标题 → 别的组的条目 → 再回来」
+     * 这种读屏很难跟上的结构，也会让 `ToolboxScreen` 的「换组才插标题」漏插。
+     */
+    @Test
+    fun `工具分组按枚举顺序连续切段且无空组`() {
+        val entries = ToolboxTool.entries
+        // 连续：同一组的下标必须构成一个不含间隔的区间。
+        val groups = entries.groupBy { it.group }
+        groups.forEach { (group, tools) ->
+            val indices = tools.map { entries.indexOf(it) }
+            assertEquals(
+                "分组 $group 的条目在枚举里必须连续",
+                (indices.min()..indices.max()).toList(),
+                indices,
+            )
+        }
+        // 无空组：三个组都要有内容，否则界面上会出现一个只有标题的空段。
+        ToolboxGroup.entries.forEach { group ->
+            assertTrue("分组 $group 是空的", groups.containsKey(group))
+        }
+        // 组的首次出现顺序 = 枚举里组的顺序，避免标题顺序与条目顺序打架。
+        assertEquals(
+            "组标题的先后必须与条目出现顺序一致",
+            entries.map { it.group }.distinct(),
+            ToolboxGroup.entries.toList(),
+        )
+    }
+
     @Test
     fun `主屏 Tab 顺序固定为阅读 设置 工具`() {
         assertEquals(
@@ -143,6 +173,9 @@ class ToolboxCatalogTest {
             "home_tab_toolbox_title",
             "toolbox_title",
             "toolbox_open_hint",
+            "toolbox_group_text_file",
+            "toolbox_group_lookup_touch",
+            "toolbox_group_formula_music",
             "toolbox_ocr_summary",
             "toolbox_translate_summary",
             "toolbox_convert_summary",
