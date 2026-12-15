@@ -11,6 +11,7 @@
 package com.linxi.brailleback.compose
 
 import com.linxi.brailleback.ReaderSegment
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -262,33 +264,40 @@ internal fun BrailleReaderScreen(
     scroll: ReaderScrollActions = ReaderScrollActions(),
     actions: ReaderActionBundle = ReaderActionBundle(),
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            // 底部提示行会被系统导航栏压住，按导航栏高度让开。
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ReaderBodyList(
-            modifier = Modifier.weight(1f),
-            uiState = uiState,
-            scrollState = scrollState,
-            onTextMetrics = scroll.onTextMetrics,
-            onTopSegment = scroll.onTopSegment,
-            onNeedMoreSegments = scroll.onNeedMoreSegments,
-        )
+    // 整个阅读页套一层固定浅色主题。此前这里没有任何主题包装，正文取到的是 Compose
+    // 默认浅色方案里的黑色，而窗口底色是深色 DeviceDefault，渲染结果是「深底黑字」，
+    // 对比度约 1.04:1 —— 视觉通道等于没有。主题只能在全应用一处定义（见 BrailleTheme）。
+    BrailleTheme {
+        // 正文底色自己画满：阅读页不套 Scaffold，窗口底色不能透上来。
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                // 底部提示行会被系统导航栏压住，按导航栏高度让开。
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReaderBodyList(
+                modifier = Modifier.weight(1f),
+                uiState = uiState,
+                scrollState = scrollState,
+                onTextMetrics = scroll.onTextMetrics,
+                onTopSegment = scroll.onTopSegment,
+                onNeedMoreSegments = scroll.onNeedMoreSegments,
+            )
 
-        if (uiState.hasContent) {
-            ReaderScrubbers(uiState, scrollState, labels, scroll)
-            ReaderMenuRow(uiState, labels, actions.menu)
+            if (uiState.hasContent) {
+                ReaderScrubbers(uiState, scrollState, labels, scroll)
+                ReaderMenuRow(uiState, labels, actions.menu)
+            }
+
+            // 翻页与逐行的手势已经在滑块和硬件键上，底部不再摆一行说明文字，
+            // 把纵向空间留给正文。
         }
 
-        // 翻页与逐行的手势已经在滑块和硬件键上，底部不再摆一行说明文字，
-        // 把纵向空间留给正文。
+        ReaderDialogHost(dialog, labels, actions, scroll)
     }
-
-    ReaderDialogHost(dialog, labels, actions, scroll)
 }
 
 /**

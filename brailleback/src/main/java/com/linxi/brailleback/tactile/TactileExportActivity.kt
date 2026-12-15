@@ -36,19 +36,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
+import com.linxi.brailleback.compose.BrailleLightColors
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -183,12 +181,8 @@ class TactileExportActivity : AppCompatActivity() {
 
         setContent {
             val labels = labels()
-            val colorScheme = if (isSystemInDarkTheme()) {
-                darkColorScheme()
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colorScheme) {
+            // 固定浅色：与窗口主题、状态栏图标同向（见 BrailleTheme 注释）。
+            MaterialTheme(colorScheme = BrailleLightColors) {
                 TactileExportScreen(
                     labels = labels,
                     sourceName = sourceName,

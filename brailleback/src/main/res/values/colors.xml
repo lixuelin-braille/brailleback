@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="search_overlay">#7000</color>
+
+    <!-- 应用固定浅色底色：与 Compose lightColorScheme().background 同值（#FFFBFE）。
+         状态栏/导航栏要用它上色，否则 AppCompat 默认的 colorPrimaryDark 是深色，
+         再配 windowLightStatusBar 的深色图标就是「深底深图标」，同样看不见。 -->
+    <color name="app_light_surface">#FFFBFE</color>
 </resources>

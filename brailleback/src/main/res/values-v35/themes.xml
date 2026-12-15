@@ -1,12 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- API 35+ only. Android 15 enforces edge-to-edge for apps targeting
-     SDK 35, which can push content under the status/navigation bars.
-     This accessibility-first app relies on predictable screen bounds,
-     so we opt out for now. NOTE: windowOptOutEdgeToEdgeEnforcement is
-     deprecated in API 36; proper insets handling is the long-term fix
-     (tracked in docs/08-权限与系统版本适配.md). -->
+<!-- API 35+ only. Android 15 enforces edge-to-edge for apps targeting SDK 35,
+     which can push content under the status/navigation bars. This
+     accessibility-first app relies on predictable screen bounds, so both themes
+     opt out for now. NOTE: windowOptOutEdgeToEdgeEnforcement is deprecated in
+     API 36; proper insets handling is the long-term fix (tracked in
+     docs/08-权限与系统版本适配.md).
+
+     两个主题都要在这里覆盖：之前只写了 BraillebackTheme，设置类页面在 API 35 上
+     仍是强制 edge-to-edge，状态栏透明、图标颜色又没设，白图标就叠在白底上。
+     深浅色与图标方向见 values/themes.xml。 -->
 <resources>
-    <style name="BraillebackTheme" parent="@android:style/Theme.DeviceDefault">
+    <style name="BraillebackTheme" parent="@android:style/Theme.DeviceDefault.Light">
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowBackground">@color/app_light_surface</item>
+        <item name="android:statusBarColor">@color/app_light_surface</item>
+        <item name="android:navigationBarColor">@color/app_light_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="BraillebackSettingsTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowBackground">@color/app_light_surface</item>
+        <item name="android:statusBarColor">@color/app_light_surface</item>
+        <item name="android:navigationBarColor">@color/app_light_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

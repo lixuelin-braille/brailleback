@@ -32,10 +32,8 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
+import com.linxi.brailleback.compose.BrailleLightColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -157,12 +155,8 @@ class TactileStripActivity : AppCompatActivity(),
 
         setContent {
             val labels = labels()
-            val colorScheme = if (isSystemInDarkTheme()) {
-                darkColorScheme()
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colorScheme) {
+            // 固定浅色：与窗口主题、状态栏图标同向（见 BrailleTheme 注释）。
+            MaterialTheme(colorScheme = BrailleLightColors) {
                 StripScreen(
                     labels = labels,
                     sourceSummary = sourceSummary,

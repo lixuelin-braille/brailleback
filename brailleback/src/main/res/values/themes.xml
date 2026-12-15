@@ -1,11 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Base theme applied from the manifest. It mirrors the implicit
-     DeviceDefault styling the app has always used, so nothing changes
-     visually on API < 35. On API 35+ see values-v35/themes.xml. -->
+<!-- 窗口主题。三条硬约束决定了这里的写法：
+     1) 全应用固定浅色。窗口底色与 Compose 配色必须同向，否则会出现「深底黑字」
+        （阅读页此前就是，正文对比度约 1.04:1，等于不可读）。
+     2) 状态栏/导航栏图标必须跟着底色走。API 35 起系统强制 edge-to-edge，
+        statusBarColor 失效、状态栏透明，图标颜色只能靠 windowLightStatusBar；
+        不设就是白色图标叠在白底上，时间与电量看不见。
+     3) 图标是深色，栏底色就必须是浅色：AppCompat / DeviceDefault 默认的
+        statusBarColor 是深色 colorPrimaryDark，配深色图标同样不可见，
+        所以这里显式写成应用浅底 app_light_surface。
+     API 35+ 的覆盖见 values-v35/themes.xml。 -->
 <resources>
-    <style name="BraillebackTheme" parent="@android:style/Theme.DeviceDefault" />
+    <style name="BraillebackTheme" parent="@android:style/Theme.DeviceDefault.Light">
+        <item name="android:windowBackground">@color/app_light_surface</item>
+        <item name="android:statusBarColor">@color/app_light_surface</item>
+        <item name="android:navigationBarColor">@color/app_light_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 
-    <!-- 设置页主题。使用 AppCompat DayNight 跟随系统深浅色；
-         设置界面已全部 Compose 化，不再挂 preferenceTheme。 -->
-    <style name="BraillebackSettingsTheme" parent="Theme.AppCompat.DayNight.DarkActionBar" />
+    <!-- 设置页主题。固定浅色（不再用 DayNight）：深浅色随系统会让窗口底色与
+         Compose 固定浅色方案打架，且状态栏图标需要两套配置。 -->
+    <style name="BraillebackSettingsTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <item name="android:windowBackground">@color/app_light_surface</item>
+        <item name="android:statusBarColor">@color/app_light_surface</item>
+        <item name="android:navigationBarColor">@color/app_light_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 </resources>

@@ -100,10 +100,18 @@ class ComposeMigrationContractTest {
             "onClickLabel = clickLabel",
             "contentDescription = backLabel",
             "LazyColumn(",
-            "isSystemInDarkTheme()"
+            // 配色只能来自 compose/BrailleTheme.kt 这一处：组件底座此前自己按
+            // isSystemInDarkTheme() 分支，系统深色时窗口深、正文黑，正文对比度
+            // 掉到 1.04:1（阅读页实测）。现在统一取 BrailleLightColors。
+            "BrailleLightColors"
         ).forEach { fragment ->
             assertTrue("组件底座缺少读屏语义：$fragment", components.contains(fragment))
         }
+        assertFalse(
+            "配色不许在页面里各自分支：窗口主题是固定浅色，" +
+                "跟系统深浅色会让正文与窗口反向（深底黑字）",
+            components.contains("isSystemInDarkTheme")
+        )
         assertEquals(
             "整行朗读只应由 mergeDescendants + stateDescription 组合；" +
                 "手写 contentDescription 会吞掉 role / stateDescription 的组合播报",
