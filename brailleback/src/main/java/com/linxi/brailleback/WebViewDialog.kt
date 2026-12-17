@@ -16,10 +16,13 @@
 
 package com.linxi.brailleback
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,7 +62,30 @@ class WebViewDialog : ComponentActivity() {
         setContent {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { context -> WebView(context) },
+                factory = { context ->
+                    WebView(context).apply {
+                        // 页面里的外部链接（如项目仓库）交给系统浏览器打开，不在本页 WebView 里跳走。
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: WebResourceRequest,
+                            ): Boolean {
+                                val scheme = request.url.scheme
+                                if (scheme == "http" || scheme == "https") {
+                                    try {
+                                        view.context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, request.url)
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        // 设备上没有浏览器时不跳转，留在当前页。
+                                    }
+                                    return true
+                                }
+                                return false
+                            }
+                        }
+                    }
+                },
                 update = { webView -> webView.loadUrl(url) },
             )
         }
