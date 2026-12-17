@@ -182,6 +182,10 @@ class BrailleIME : BrailleIme {
     /* InputMethodService implementation */
 
     override fun onCreate() {
+        // 无障碍服务没开时，先装上输入法自带的无服务宿主，再走父类初始化：
+        // 父类 onCreate 会读取宿主桥接来建反馈管理器与键盘视图（overlay 需要无障碍服务，
+        // 独立模式改用输入法自带窗口）。
+        ensureStandaloneHostIfNeeded(applicationContext)
         super.onCreate()
         sInstance = WeakReference(this)
         mInputMethodManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -454,6 +458,26 @@ class BrailleIME : BrailleIme {
         @JvmStatic
         fun setSingletonHost(host: Host?) {
             sHost = if (host != null) WeakReference(host) else null
+        }
+
+        /**
+         * 无障碍服务桥接尚未注入时，装上输入法自带的无服务宿主。
+         *
+         * 宿主已在（无障碍服务在跑）时什么也不做，保持完整读屏能力。
+         */
+        @JvmStatic
+        fun ensureStandaloneHostIfNeeded(context: Context) {
+            if (com.google.android.accessibility.brailleime.BrailleIme.hasHost()) return
+            try {
+                val host = com.linxi.brailleback.ime.StandaloneBrailleImeHost(context)
+                com.google.android.accessibility.brailleime.BrailleIme.initializeStandalone(
+                    context, host, host)
+                android.util.Log.i("BrailleIME", "Standalone BrailleIme host installed")
+            } catch (e: RuntimeException) {
+                android.util.Log.e("BrailleIME", "Failed to install standalone BrailleIme host", e)
+            } catch (e: LinkageError) {
+                android.util.Log.e("BrailleIME", "Failed to install standalone BrailleIme host", e)
+            }
         }
     }
 }

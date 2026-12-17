@@ -44,6 +44,7 @@ import com.google.android.accessibility.braille.common.TouchDots
 import com.google.android.accessibility.braille.common.settings.BrailleLanguagesActivity
 import com.google.android.accessibility.braille.interfaces.TalkBackForBrailleIme
 import com.google.android.accessibility.braille.interfaces.TalkBackForBrailleIme.ServiceStatus
+import com.google.android.accessibility.brailleime.BrailleIme
 import com.google.android.accessibility.brailleime.FeatureFlagReader
 import com.google.android.accessibility.brailleime.R
 import com.google.android.accessibility.brailleime.Utils
@@ -84,6 +85,11 @@ class BrailleImePreferencesActivity : PreferencesActivity() {
 
   override fun onOptionsItemSelected(item: MenuItem): Boolean {
     if (item.itemId == android.R.id.home) {
+      if (BrailleIme.isStandaloneHost()) {
+        // 独立模式没有读屏设置页可回，直接返回本应用。
+        finish()
+        return true
+      }
       val startTalkBackSettings = Intent()
       startTalkBackSettings.component = Constants.SETTINGS_ACTIVITY
       startTalkBackSettings.addFlags(Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP)

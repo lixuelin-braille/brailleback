@@ -165,10 +165,14 @@ open class BrailleIme : InputMethodService() {
     @Nullable
     internal var brailleDisplayForBrailleIme: BrailleDisplayForBrailleIme? = null
 
+    /** 宿主是否为无障碍服务（false 表示独立模式：无障碍服务没开，由输入法自带宿主兜底）。 */
+    @Volatile
+    private var standaloneHost = false
+
     internal const val ANNOUNCE_DELAY_MS =
       800 // Delay, so that it follows previous-IME-is-hidden announcement.
 
-    /** TalkBack invokes this to provide us with the TalkBackForBrailleIme instance. */
+    /** 无障碍服务注入桥接时调用（服务在跑，走完整读屏能力）。 */
     @JvmStatic
     fun initialize(
       context: Context,
@@ -176,22 +180,60 @@ open class BrailleIme : InputMethodService() {
       talkBackForBrailleCommon: TalkBackForBrailleCommon?,
       brailleDisplayForBrailleIme: BrailleDisplayForBrailleIme?,
     ) {
+      standaloneHost = false
       this.talkBackForBrailleIme = talkBackForBrailleIme
       this.talkBackForBrailleCommon = talkBackForBrailleCommon
       this.brailleDisplayForBrailleIme = brailleDisplayForBrailleIme
       if (talkBackForBrailleIme != null) {
-        talkBackForBrailleIme!!.setBrailleImeForTalkBack(
+        talkBackForBrailleIme.setBrailleImeForTalkBack(
           if (instance == null) null else instance!!.brailleImeForTalkBack)
       }
       if (instance != null && talkBackForBrailleCommon != null) {
         instance!!.feedbackManager =
-          FeedbackManager(talkBackForBrailleCommon!!.getFeedBackController())
+          FeedbackManager(talkBackForBrailleCommon.getFeedBackController())
       }
-      BrailleCommonTalkBackSpeaker.getInstance().initialize(talkBackForBrailleCommon!!)
+      if (talkBackForBrailleCommon != null) {
+        BrailleCommonTalkBackSpeaker.getInstance().initialize(talkBackForBrailleCommon)
+      }
       BrailleImePreferencesActivity.initialize(talkBackForBrailleIme)
       BrailleImeGestureCommandActivity.initialize(talkBackForBrailleIme)
       Utils.setComponentEnabled(context, Constants.BRAILLE_KEYBOARD, true)
     }
+
+    /**
+     * 无障碍服务没开时，由输入法自己的宿主无服务初始化。
+     *
+     * <p>桥接能力是输入法自带的（自带 TTS、独立 FocusFinder、无节点动作），
+     * 键盘布局改用输入法自带窗口（StandardKeyboardView），不依赖无障碍悬浮窗。
+     */
+    @JvmStatic
+    fun initializeStandalone(
+      context: Context,
+      host: TalkBackForBrailleIme,
+      hostCommon: TalkBackForBrailleCommon,
+    ) {
+      standaloneHost = true
+      this.talkBackForBrailleIme = host
+      this.talkBackForBrailleCommon = hostCommon
+      this.brailleDisplayForBrailleIme = null
+      host.setBrailleImeForTalkBack(
+        if (instance == null) null else instance!!.brailleImeForTalkBack)
+      if (instance != null) {
+        instance!!.feedbackManager = FeedbackManager(hostCommon.getFeedBackController())
+      }
+      BrailleCommonTalkBackSpeaker.getInstance().initialize(hostCommon)
+      BrailleImePreferencesActivity.initialize(host)
+      BrailleImeGestureCommandActivity.initialize(host)
+      Utils.setComponentEnabled(context, Constants.BRAILLE_KEYBOARD, true)
+    }
+
+    /** 当前是否处于无无障碍服务的独立模式。 */
+    @JvmStatic
+    fun isStandaloneHost(): Boolean = standaloneHost
+
+    /** 是否已有宿主桥接（服务或独立模式均可）。 */
+    @JvmStatic
+    fun hasHost(): Boolean = talkBackForBrailleIme != null && talkBackForBrailleCommon != null
   }
 
   open override fun onCreate() {
@@ -256,7 +298,7 @@ open class BrailleIme : InputMethodService() {
   }
 
   private fun createKeyboardView(): KeyboardView {
-    return if (Utils.useImeSuppliedInputWindow() || brailleDisplayConnectedAndNotSuspended)
+    return if (Utils.useImeSuppliedInputWindow() || standaloneHost || brailleDisplayConnectedAndNotSuspended)
       StandardKeyboardView(
         this, viewCallbacks.keyboardViewCallback, /* fullScreen= */ !brailleDisplayConnectedAndNotSuspended)
     else AccessibilityOverlayKeyboardView(this, viewCallbacks.keyboardViewCallback)
@@ -535,7 +577,7 @@ open class BrailleIme : InputMethodService() {
   }
 
   override fun onComputeInsets(outInsets: InputMethodService.Insets) {
-    if (Utils.useImeSuppliedInputWindow()) {
+    if (Utils.useImeSuppliedInputWindow() || standaloneHost) {
       // Set the contentTopInsets, which is measured from the top edge of the display, positively
       // downward, to be as tall as possible allowing the underlying framework to provide plenty of
       // vertical space to layout the underlying Activity.  In the absence of setting this value to

@@ -17,7 +17,7 @@ import androidx.annotation.Nullable
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
 /** Functions to find focus. */
-class FocusFinder(private val service: AccessibilityService) {
+class FocusFinder(private val service: AccessibilityService?) {
 
   /** Screen focus types in accessibility. */
   @IntDef(FOCUS_INPUT, FOCUS_ACCESSIBILITY)
@@ -27,15 +27,17 @@ class FocusFinder(private val service: AccessibilityService) {
   /** Returns the view that has accessibility-focus. */
   @Nullable
   fun findAccessibilityFocus(): AccessibilityNodeInfoCompat? {
-    return getAccessibilityFocusNode(service, false)
+    val svc = service ?: return null
+    return getAccessibilityFocusNode(svc, false)
   }
 
   /** Finds the view that has the specified focus type. The type is defined in [FocusType]. */
   @Nullable
   fun findFocusCompat(@FocusType focusType: Int): AccessibilityNodeInfoCompat? {
+    val svc = service ?: return null
     when (focusType) {
-      FOCUS_ACCESSIBILITY -> return getAccessibilityFocusNode(service, false)
-      FOCUS_INPUT -> return toCompat(service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT))
+      FOCUS_ACCESSIBILITY -> return getAccessibilityFocusNode(svc, false)
+      FOCUS_INPUT -> return toCompat(svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT))
     }
     return null
   }

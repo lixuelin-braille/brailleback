@@ -404,8 +404,8 @@ class HomeContainerActivity : AppCompatActivity(),
     }
 
     private fun openBrailleKeyboardSettings() {
-        // 设置页本身能处理无障碍服务未启用的情况（TalkBackForBrailleIme 为空时
-        // 引导去系统输入法设置），不再拦着不让进；未开服务也能先看键盘选项。
+        // 无障碍服务没开时，先装输入法自带的独立宿主，设置页才能拿到桥接（查询输入法启用状态等）。
+        BrailleIME.ensureStandaloneHostIfNeeded(applicationContext)
         startActivity(
             Intent(
                 this,

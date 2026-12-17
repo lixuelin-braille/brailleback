@@ -57,6 +57,7 @@ import com.google.android.accessibility.brailleime.input.UnassignedGesture
 import com.google.android.accessibility.brailleime.keyboardview.AccessibilityOverlayKeyboardView
 import com.google.android.accessibility.brailleime.keyboardview.KeyboardView
 import com.google.android.accessibility.brailleime.keyboardview.KeyboardView.KeyboardViewCallback
+import com.google.android.accessibility.brailleime.keyboardview.StandardKeyboardView
 import com.google.android.accessibility.utils.PreferenceSettingsUtils
 import com.google.android.accessibility.utils.preference.PreferencesActivity
 import com.google.android.material.snackbar.Snackbar
@@ -180,7 +181,13 @@ class BrailleImeGestureCommandActivity : PreferencesActivity() {
                   }
                 })
         orientation = resources.configuration.orientation
-        keyboardView = AccessibilityOverlayKeyboardView(context!!, keyboardViewCallback)
+        keyboardView =
+            if (com.google.android.accessibility.brailleime.BrailleIme.isStandaloneHost()) {
+              // 无障碍服务没开时没有悬浮窗权限，改用 Activity 自带的普通窗口。
+              StandardKeyboardView(context!!, keyboardViewCallback, /* fullScreen= */ true)
+            } else {
+              AccessibilityOverlayKeyboardView(context!!, keyboardViewCallback)
+            }
         customGesturedialog = CustomGestureDialog(context!!, customGestureDialogCallback)
         changeGestureDialog = ChangeGestureDialog(context!!, changeGestureDialogCallback)
         customGestureTalkBackOffDialog =
@@ -217,7 +224,11 @@ class BrailleImeGestureCommandActivity : PreferencesActivity() {
         return
       }
       keyboardView!!.setWindowManager(talkBackForBrailleIme!!.getWindowManager())
-      keyboardView!!.createViewContainer()
+      if (keyboardView is StandardKeyboardView) {
+        (context as? android.app.Activity)?.setContentView(keyboardView!!.createViewContainer())
+      } else {
+        keyboardView!!.createViewContainer()
+      }
       keyboardView!!.createAndAddCustomGestureView(customGestureCallback)
       showPerformGestureHint()
       handler!!.sendEmptyMessageDelayed(MSG_GESTURE_TIMEOUT, CUSTOM_GESTURE_TIMEOUT.toMillis())
