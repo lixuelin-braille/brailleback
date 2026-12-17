@@ -11,6 +11,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
+import com.googlecode.eyesfree.braille.translate.TranslationResult
+import com.linxi.brailleback.wrapping.HeadingLayout
 
 /**
  * 单本最多翻多少格的上限，按当前堆实际有多大算。
@@ -171,6 +173,8 @@ internal fun BrailleReaderActivity.translateParagraphs(
         translator: BrailleTranslator,
         onPersist: (String, IntArray) -> Unit,
         onChunk: (TranslatedChunk) -> Unit,
+        documentLayout: DocumentLayout? = null,
+        layoutWidth: Int = 0,
     ) {
         val startedAt = System.currentTimeMillis()
         val cellLimit = maxBrailleCells()
@@ -227,31 +231,14 @@ internal fun BrailleReaderActivity.translateParagraphs(
                     continue
                 }
                 index++
-                val paraStartedAt = System.currentTimeMillis()
-                var res = translator.translate(paragraph, -1, false)
-                var attempt = 1
-                while (res == null && attempt < BrailleReaderActivity.TRANSLATE_ATTEMPTS) {
-                    Log.w(BrailleReaderActivity.LOG_TAG, "translate retry #$attempt at paragraph #$index len=${paragraph.length}")
-                    SystemClock.sleep(BrailleReaderActivity.TRANSLATE_RETRY_DELAY_MS)
-                    res = translator.translate(paragraph, -1, false)
-                    attempt++
-                }
+                val res = translateWithRetries(translator, paragraph, index)
                 if (res == null) {
-                    Log.w(BrailleReaderActivity.LOG_TAG, "translate null at paragraph #$index len=${paragraph.length} " +
-                        "elapsed=${System.currentTimeMillis() - paraStartedAt}ms")
                     failedAt = index
                     break
                 }
-                batch.append(BrailleFileDecoder.cellsToUnicodeText(res.cells)).append('\n')
-                // 每格回挂到源字符：位置数组比格数短时缺的格按无映射补 -1，宁缺不串。
-                val cellCount = res.cells.size
-                val toText = res.brailleToTextPositions
-                for (cell in 0 until cellCount) {
-                    val pos = if (cell < toText.size) toText[cell] else -1
-                    val mapped = if (pos in paragraph.indices) paragraphStart + pos else -1
-                    if (mapped < 0) invalidCells++
-                    batchPositions.add(mapped)
-                }
+                invalidCells += appendTranslatedParagraph(
+                    res, paragraph, paragraphStart, batch, batchPositions,
+                    documentLayout, layoutWidth)
                 paragraphStart += paragraph.length + 1
                 // 单本格数上限：整部合集（几百万字）翻出来的点位流能到上千万格，
                 // 流 + 逐格源下标会把 200MB 堆吃穿。到线就停，已翻的照样能读。
@@ -265,9 +252,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
                 val sincePublish = SystemClock.uptimeMillis() - lastPublishAt
                 // 一次至少交够 BrailleReaderActivity.MIN_PUBLISH_CHARS，别把一段话当一页先推上去：
                 // 冷启动等分词器的那几秒会把「2 秒交一块」的时钟提前打满。
-                if (batch.length >= BrailleReaderActivity.MIN_PUBLISH_CHARS &&
-                    ((publishedCells == 0 && batch.length >= BrailleReaderActivity.FIRST_PUBLISH_CHARS) ||
-                        sincePublish >= BrailleReaderActivity.PUBLISH_INTERVAL_MS)) {
+                if (shouldPublish(batch.length, publishedCells, sincePublish)) {
                     publish(false)
                 }
             }
@@ -282,4 +267,67 @@ internal fun BrailleReaderActivity.translateParagraphs(
             "elapsed=${System.currentTimeMillis() - startedAt}ms")
         publish(true)
     }
+
+/** 一次至少交够 MIN_PUBLISH_CHARS；首块看 FIRST_PUBLISH_CHARS，其余看间隔。 */
+private fun shouldPublish(batchLength: Int, publishedCells: Int, sincePublish: Long): Boolean =
+    batchLength >= BrailleReaderActivity.MIN_PUBLISH_CHARS &&
+        ((publishedCells == 0 && batchLength >= BrailleReaderActivity.FIRST_PUBLISH_CHARS) ||
+            sincePublish >= BrailleReaderActivity.PUBLISH_INTERVAL_MS)
+
+/** 翻译单段并保留原有重试口径；失败返回 null，由调用方记录停在第几段。 */
+private fun translateWithRetries(
+    translator: BrailleTranslator,
+    paragraph: String,
+    index: Int,
+): TranslationResult? {
+    val startedAt = System.currentTimeMillis()
+    var res = translator.translate(paragraph, -1, false)
+    var attempt = 1
+    while (res == null && attempt < BrailleReaderActivity.TRANSLATE_ATTEMPTS) {
+        Log.w(BrailleReaderActivity.LOG_TAG,
+            "translate retry #$attempt at paragraph #$index len=${paragraph.length}")
+        SystemClock.sleep(BrailleReaderActivity.TRANSLATE_RETRY_DELAY_MS)
+        res = translator.translate(paragraph, -1, false)
+        attempt++
+    }
+    if (res == null) {
+        Log.w(BrailleReaderActivity.LOG_TAG,
+            "translate null at paragraph #$index len=${paragraph.length} " +
+                "elapsed=${System.currentTimeMillis() - startedAt}ms")
+    }
+    return res
+}
+
+/**
+ * 把单段译文按标题层级排版后追加到当前块，并逐格回挂源字符下标。
+ * 返回无映射格数（空白补位等），供收尾日志统计。
+ */
+private fun appendTranslatedParagraph(
+    res: TranslationResult,
+    paragraph: String,
+    paragraphStart: Int,
+    batch: StringBuilder,
+    batchPositions: IntPositionBuffer,
+    documentLayout: DocumentLayout?,
+    layoutWidth: Int,
+): Int {
+    val headingLevel = documentLayout?.headingLevelAt(paragraphStart)
+    val styled = if (headingLevel != null && layoutWidth > 0) {
+        HeadingLayout.layout(res, layoutWidth, headingLevel)
+    } else {
+        res
+    }
+    val cells = styled.cells
+    val toText = styled.brailleToTextPositions
+    batch.append(BrailleFileDecoder.cellsToUnicodeText(cells)).append('\n')
+    // 每格回挂到源字符：位置数组比格数短时缺的格按无映射补 -1，宁缺不串。
+    var invalid = 0
+    for (cell in cells.indices) {
+        val pos = if (cell < toText.size) toText[cell] else -1
+        val mapped = if (pos in paragraph.indices) paragraphStart + pos else -1
+        if (mapped < 0) invalid++
+        batchPositions.add(mapped)
+    }
+    return invalid
+}
 

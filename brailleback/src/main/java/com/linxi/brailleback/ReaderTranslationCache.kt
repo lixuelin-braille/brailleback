@@ -184,7 +184,7 @@ internal object ReaderTranslationCache {
      * 一变，同一本书的段落边界就变了，老缓存留着只会让人以为新排版没生效。
      * 改动抽取逻辑时把这个版本号往上加一位。
      */
-    private const val PIPELINE_VERSION = "extract-2"
+    private const val PIPELINE_VERSION = "extract-3"
 
     private fun key(uri: Uri, table: String): String {
         val raw = uri.toString() + "|" + table + "|" + PIPELINE_VERSION

@@ -39,12 +39,15 @@ object EbookTextExtractor {
         "docx", "docm")
 
     /** 公式占位符的私有区边界；正文不会出现这两个字符。 */
-    private const val MATH_MARK_OPEN = '\uE000'
-    private const val MATH_MARK_CLOSE = '\uE001'
+    internal const val MATH_MARK_OPEN = '\uE000'
+    internal const val MATH_MARK_CLOSE = '\uE001'
 
     sealed interface Result {
-        /** 提取成功，[text] 是明眼文字，交给翻译链路。 */
-        data class Success(val text: String) : Result
+        /** 提取成功，[text] 是明眼文字，交给翻译链路；[structured] 保留同一份结构块。 */
+        data class Success(
+            val text: String,
+            val structured: StructuredDocument? = null,
+        ) : Result
 
         sealed interface Failure : Result {
             data object EmptyFile : Failure
@@ -74,12 +77,14 @@ object EbookTextExtractor {
             "epub" -> extractEpub(bytes)
             "docx", "docm" -> extractWord(bytes)
             "html", "htm", "xhtml", "xht", "shtml", "shtm" -> {
-                val text = htmlToText(BrailleFileDecoder.decode(bytes))
-                if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
+                val document = HtmlDocumentParser.parse(BrailleFileDecoder.decode(bytes))
+                val text = document.render().text
+                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
             }
             "md", "markdown" -> {
-                val text = BrailleFileDecoder.decode(bytes).replace("\r\n", "\n")
-                if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
+                val document = MarkdownDocumentParser.parse(BrailleFileDecoder.decode(bytes))
+                val text = document.render().text
+                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
             }
             else -> {
                 // 到这里说明 supports() 判定与 extract() 分派不一致。
@@ -104,12 +109,18 @@ object EbookTextExtractor {
         val opfBytes = entries[rootPath] ?: return Result.Failure.NotEpub
         val packageDoc = parsePackage(opfBytes, rootPath)
         val chapterPaths = packageDoc.chapterPaths()
-        val text = chapterPaths
-            .mapNotNull { path -> entries[path] }
-            .map { chapterBytes -> htmlToText(BrailleFileDecoder.decode(chapterBytes)) }
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
-        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
+        val blocks = ArrayList<DocumentBlock>()
+        for (path in chapterPaths) {
+            val chapterBytes = entries[path] ?: continue
+            val parsed = HtmlDocumentParser.parse(BrailleFileDecoder.decode(chapterBytes))
+            if (parsed.blocks.isNotEmpty()) {
+                if (blocks.isNotEmpty()) blocks += BreakBlock(BreakKind.SECTION)
+                blocks += parsed.blocks
+            }
+        }
+        val document = StructuredDocument(DocumentFormat.EPUB, blocks)
+        val text = document.render().text
+        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
     }
 
     /**
@@ -172,8 +183,12 @@ object EbookTextExtractor {
             EntryRead.Missing -> Result.Failure.NotWord
             EntryRead.TooLarge -> Result.Failure.TooLarge
             is EntryRead.Data -> {
-                val text = wordXmlToText(BrailleFileDecoder.decode(entry.bytes))
-                if (text.isBlank()) Result.Failure.NoText else Result.Success(text)
+                val stylesXml = (readNamedEntry(bytes, "word/styles.xml") as? EntryRead.Data)
+                    ?.bytes?.let { BrailleFileDecoder.decode(it) }
+                val document = WordDocumentParser.parse(
+                    BrailleFileDecoder.decode(entry.bytes), stylesXml, ::formulaToBraille)
+                val text = document.render().text
+                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
             }
         }
     }
@@ -209,85 +224,8 @@ object EbookTextExtractor {
         return EntryRead.Missing
     }
 
-    /**
-     * 从 document.xml 取正文。
-     *
-     * 只认 `<w:t>` 里的文字（`w:delText` 是修订删除、`w:instrText` 是域代码，
-     * 都不该读给用户）；`</w:p>` 断段，`w:br` 断行，`w:tab` 变空格。
-     *
-     * 表格按行还原：单元格内段落用空格连接，`</w:tc>` 后补两个空方
-     * （两个空格，与 brailleback 的列间隔一致），`</w:tr>` 换行。
-     * 不做定宽对齐，右不齐（与 Brailix 的做法一致）。
-     */
-    private fun wordXmlToText(xml: String): String {
-        val mathFragments = ArrayList<String>()
-        val prepared = MATH_ELEMENT.replace(xml) { match ->
-            val index = mathFragments.size
-            mathFragments.add(match.value)
-            "<w:r><w:t>$MATH_MARK_OPEN$index$MATH_MARK_CLOSE</w:t></w:r>"
-        }
-
-        val builder = StringBuilder()
-        var inCell = false
-
-        fun trimTrailingSpaces() {
-            while (builder.isNotEmpty() && builder.last() == ' ') {
-                builder.setLength(builder.length - 1)
-            }
-        }
-
-        for (match in WORD_TOKEN.findAll(prepared)) {
-            val textGroup = match.groups[1]
-            if (textGroup != null) {
-                builder.append(decodeEntities(textGroup.value))
-                continue
-            }
-            when {
-                match.value.equals("<w:tc>", ignoreCase = true) ||
-                    match.value.startsWith("<w:tc ", ignoreCase = true) -> inCell = true
-                match.value.equals("</w:tc>", ignoreCase = true) -> {
-                    trimTrailingSpaces()
-                    builder.append("  ")
-                    inCell = false
-                }
-                match.value.equals("</w:tr>", ignoreCase = true) -> {
-                    trimTrailingSpaces()
-                    builder.append('\n')
-                }
-                match.value.equals("</w:tbl>", ignoreCase = true) -> {
-                    trimTrailingSpaces()
-                    if (builder.isNotEmpty() && builder.last() != '\n') {
-                        builder.append('\n')
-                    }
-                }
-                match.value.equals("</w:p>", ignoreCase = true) ->
-                    builder.append(if (inCell) ' ' else '\n')
-                match.value.contains("br", ignoreCase = true) -> builder.append('\n')
-                else -> builder.append(' ')
-            }
-        }
-
-        var text = builder.toString()
-            .replace("\r\n", "\n")
-            .replace('\r', '\n')
-            .lineSequence()
-            .joinToString("\n") { it.trimEnd() }
-
-        for (index in mathFragments.indices) {
-            val braille = formulaToBraille(mathFragments[index])
-            text = text.replace("$MATH_MARK_OPEN$index$MATH_MARK_CLOSE", " $braille ")
-        }
-
-        return text
-            .lineSequence()
-            // 公式替换时前后各留了一个空格；整行只有公式时去掉行首空方。
-            .joinToString("\n") { it.trim() }
-            .replace(THREE_NEWLINES, "\n\n")
-            .trim()
-    }
-
     /** OMML → MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。 */
-    private fun formulaToBraille(omml: String): String = try {
+    internal fun formulaToBraille(omml: String): String = try {
         MathBraille.encode(OmmlToMathml.convert(omml)).unicode
     } catch (_: Exception) {
         visibleMathText(omml)
@@ -301,18 +239,8 @@ object EbookTextExtractor {
         return pieces.ifEmpty { "〔公式〕" }
     }
 
-    private val MATH_ELEMENT = Regex(
-        """<(?:m:)?oMathPara\b[^>]*>.*?</(?:m:)?oMathPara>|<(?:m:)?oMath\b[^>]*>.*?</(?:m:)?oMath>""",
-        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-    )
-
     private val MATH_TEXT = Regex(
         """<m:t(?:\s[^>]*)?>(.*?)</m:t>""",
-        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-    )
-
-    private val WORD_TOKEN = Regex(
-        """<w:t(?:\s[^>]*)?>(.*?)</w:t>|<w:br\b[^>]*/>|<w:tab\b[^>]*/>|<w:tc\b[^>]*>|</w:tc>|</w:tr>|</w:tbl>|</w:p>""",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
     )
 
@@ -418,65 +346,24 @@ object EbookTextExtractor {
     // ------------------------------------------------------------------
 
     /**
-     * 去标签、解码实体、按块级元素断行。
-     *
-     * 不做 HTML 解析器级别的严格校验：EPUB 里的 XHTML 与网页 HTML 都能过，
-     * 目标只是给翻译链路一段文字，不还原排版。
-     *
-     * XHTML/EPUB 里的 `<math>` 走公式通道：整段 MathML 先换成占位符，剥完标签再
-     * 换成盲文点位（与 DOCX 的 OMML 同一套做法），否则分数线、上下标会被当成
-     * 一串平铺文字读出来（`1/2` 读作「12」）。
+     * 兼容旧调用：HTML / XHTML 仍可只取明眼文字；结构化解析在
+     * [HtmlDocumentParser] 中完成，公式占位与盲文转换保持同一套行为。
      */
-    internal fun htmlToText(html: String): String {
-        val mathFragments = ArrayList<String>()
-        var text = HTML_MATH.replace(html) { match ->
-            val index = mathFragments.size
-            mathFragments.add(match.value)
-            "$MATH_MARK_OPEN$index$MATH_MARK_CLOSE"
-        }
-        text = COMMENT.replace(text, "")
-        text = SCRIPT_STYLE_HEAD.replace(text, "")
-        text = BLOCK_TAG.replace(text, "\n")
-        text = ANY_TAG.replace(text, "")
-        text = decodeEntities(text)
-        text = text.replace("\r\n", "\n").replace('\r', '\n')
-        for (index in mathFragments.indices) {
-            val braille = mathmlToBraille(mathFragments[index])
-            text = text.replace("$MATH_MARK_OPEN$index$MATH_MARK_CLOSE", " $braille ")
-        }
-        text = text.lineSequence()
-            .joinToString("\n") { it.trimEnd() }
-            .replace(THREE_NEWLINES, "\n\n")
-            .trim()
-        return text
-    }
+    internal fun htmlToText(html: String): String =
+        HtmlDocumentParser.parse(html).render().text
 
     /** MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。 */
-    private fun mathmlToBraille(mathml: String): String = try {
+    internal fun mathmlToBraille(mathml: String): String = try {
         MathBraille.encode(mathml).unicode
     } catch (_: Exception) {
         val visible = ANY_TAG.replace(mathml, "")
         decodeEntities(visible).trim().ifEmpty { "〔公式〕" }
     }
 
-    private val HTML_MATH = Regex(
-        """<math\b[^>]*>.*?</math>""",
-        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-    )
-
-    private val COMMENT = Regex("(?is)<!--.*?-->")
-    private val SCRIPT_STYLE_HEAD = Regex("(?is)<(script|style|head)[^>]*>.*?</\\1>")
-    private val BLOCK_TAG = Regex(
-        "(?i)<(?:br|p|div|li|tr|h[1-6]|section|article|header|footer|" +
-            "blockquote|pre|table|ul|ol|dl|dt|dd|hr)[^>]*>|" +
-            "</(?:p|div|li|tr|h[1-6]|section|article|header|footer|" +
-            "blockquote|pre|table|ul|ol|dl|dt|dd)>"
-    )
     private val ANY_TAG = Regex("<[^>]+>")
-    private val THREE_NEWLINES = Regex("\n{3,}")
 
     /** 具名实体覆盖中文电子书最常见的几种；其余交给数字实体处理。 */
-    private fun decodeEntities(source: String): String {
+    internal fun decodeEntities(source: String): String {
         var text = source
         text = NUMERIC_ENTITY.replace(text) { match ->
             val isHex = match.groupValues[1].isNotEmpty()

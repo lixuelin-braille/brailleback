@@ -135,6 +135,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             // 文件没下完时 mobi 只解出前半本：文本照常显示，但要当场说清楚，
             // 否则用户读到结尾会以为书就到这儿。
             var incomplete = false
+            var document: StructuredDocument? = null
             val decoded: Pair<String, String?>? = try {
                 val name = displayNameOf(uri)
                 checkSupportedFormat(name)
@@ -220,7 +221,10 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     // 老式办公文档：.doc（POI/HWPF）、.odt/.fodt（zip + XML）、.rtf（控制字剥离）。
                     LegacyTextExtractor.supports(name) ->
                         when (val extracted = LegacyTextExtractor.extract(bytes, name)) {
-                            is LegacyTextExtractor.Result.Success -> extracted.text
+                            is LegacyTextExtractor.Result.Success -> {
+                                document = extracted.structured
+                                extracted.text
+                            }
                             is LegacyTextExtractor.Result.Failure ->
                                 if (extracted == LegacyTextExtractor.Result.Failure.NoText) {
                                     embeddedImageText(bytes, name, uri)
@@ -232,7 +236,10 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         }
                     EbookTextExtractor.supports(name) ->
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
-                            is EbookTextExtractor.Result.Success -> extracted.text
+                            is EbookTextExtractor.Result.Success -> {
+                                document = extracted.structured
+                                extracted.text
+                            }
                             is EbookTextExtractor.Result.Failure ->
                                 if (extracted == EbookTextExtractor.Result.Failure.NoText) {
                                     embeddedImageText(bytes, name, uri)
@@ -337,6 +344,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 }
                 when (kind) {
                     BrailleFileDecoder.ContentKind.TEXT -> {
+                        val layout = document?.render()?.layout
+                        mDocumentLayout = layout
                         mSourceText = text
                         mSourceKind = ReaderSourceKind.TEXT
                         // 普通文档：正文首行当书名（规则见 bookshelf/DocTitles）。
@@ -349,12 +358,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         startTranslation(text, name, uri, resetPosition, targetOffset)
                     }
                     BrailleFileDecoder.ContentKind.ASCII -> {
+                        mDocumentLayout = null
                         mSourceText = ""
                         mSourceKind = ReaderSourceKind.ASCII
                         setBrailleStream(text, name, uri, resetPosition, targetOffset,
                             preserveLayout = preserveLayout)
                     }
                     BrailleFileDecoder.ContentKind.BRAILLE -> {
+                        mDocumentLayout = null
                         mSourceText = ""
                         mSourceKind = ReaderSourceKind.BRAILLE
                         setBrailleStream(text, name, uri, resetPosition, targetOffset,
@@ -664,6 +675,7 @@ private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
 private fun BrailleReaderActivity.showImageText(uri: Uri, name: String?, text: String) {
     mFileUri = uri
     mFileName = name
+    mDocumentLayout = null
     readerBookTitle(name).takeIf { it.isNotEmpty() }?.let { setReaderTitle(it) }
     mSourceText = text
     mSourceKind = ReaderSourceKind.TEXT

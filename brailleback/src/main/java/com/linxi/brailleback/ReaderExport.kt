@@ -245,7 +245,8 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         // 大书的展开与页数预估一起放后台，并显示可取消的进度对话框。
         val streamSnapshot = mStream
         // 列表项的格序号也在主线程拍快照：页数播报、体检、写盘三处必须认同一份列表。
-        val listCells = ListIndent.startCells(mSourceText, mCellSpans, mCellSpans?.size ?: 0)
+        val listCells = ListIndent.startCells(
+            mSourceText, mCellSpans, mCellSpans?.size ?: 0, mDocumentLayout?.listStartOffsets)
         // 避头尾规则表同样进线程前拍快照：页数预估要和写盘按同一张表折行，
         // 否则预览页数会按「无避头尾」算，与文件里的真实页数对不上。
         val previewRules = mCellSpans?.let {
@@ -421,11 +422,13 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         val streamSnapshot = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
+        val layout = mDocumentLayout
         val header = if (format == BrailleExportFormat.BRF) pageHeaderProvider() else null
         val breakRules = cellSources?.let {
             BrailleBreakRules.fromCellSources(it.size, sourceText, it)
         }
-        val listCells = ListIndent.startCells(sourceText, cellSources, cellSources?.size ?: 0)
+        val listCells = ListIndent.startCells(
+            sourceText, cellSources, cellSources?.size ?: 0, layout?.listStartOffsets)
         val job = ExportJob(
             uri = uri,
             format = format,
@@ -889,12 +892,13 @@ internal fun BrailleReaderActivity.startTocExport() {
             return
         }
         val sourceText = mSourceText
+        val layout = mDocumentLayout
         tocExportJob?.cancel()
         tocExportToken++
         val token = tocExportToken
         tocExportJob = lifecycleScope.launch {
             val outcome = withContext(Dispatchers.Default) {
-                runCatching { ReaderChapters.detect(sourceText) }
+                runCatching { ReaderChapters.detect(sourceText, layout = layout) }
             }
             withContext(Dispatchers.Main) {
                 if (!tocExportResultStillValid(token, sourceText)) return@withContext
@@ -961,10 +965,12 @@ internal fun BrailleReaderActivity.onTocExportUri(uri: Uri?) {
         val streamSnapshot = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
+        val layout = mDocumentLayout
         Thread {
             val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
-            val chapters = ReaderChapters.detect(sourceText)
-            val listCells = ListIndent.startCells(sourceText, cellSources, cellSources?.size ?: 0)
+            val chapters = ReaderChapters.detect(sourceText, layout = layout)
+            val listCells = ListIndent.startCells(
+                sourceText, cellSources, cellSources?.size ?: 0, layout?.listStartOffsets)
             val content = try {
                 val entries = BrailleToc.pageEntries(
                     stream, chapters, cellSources, geometry, wrapMode, pageNumbers, listCells)

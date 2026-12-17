@@ -67,9 +67,12 @@ object ListIndent {
         sourceText: String?,
         cellSources: List<CellSource>?,
         cellCount: Int,
+        explicitOffsets: Set<Int>? = null,
     ): Set<Int> {
         if (sourceText.isNullOrEmpty() || cellSources == null || cellCount <= 0) return emptySet()
-        val offsets = listStartOffsets(sourceText)
+        // 结构化文档直接给出列表行首；非空集合或显式空集都以它为准，
+        // 不再用行首符号猜测（避免把正文里的「1.」误当列表）。
+        val offsets = explicitOffsets ?: listStartOffsets(sourceText)
         if (offsets.isEmpty()) return emptySet()
         val limit = minOf(cellCount, cellSources.size)
         val result = HashSet<Int>()

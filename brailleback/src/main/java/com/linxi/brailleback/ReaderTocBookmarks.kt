@@ -59,12 +59,13 @@ internal fun BrailleReaderActivity.showToc() {
 private fun BrailleReaderActivity.scheduleTocDetect(table: CellPositionSource) {
     val sourceText = mSourceText
     val itemNumbering = mMathBook
+    val layout = mDocumentLayout
     tocDetectJob?.cancel()
     tocDetectToken++
     val token = tocDetectToken
     tocDetectJob = lifecycleScope.launch {
         val outcome = withContext(Dispatchers.Default) {
-            runCatching { ReaderChapters.detect(sourceText, itemNumbering = itemNumbering) }
+            runCatching { ReaderChapters.detect(sourceText, itemNumbering = itemNumbering, layout = layout) }
         }
         withContext(Dispatchers.Main) {
             if (!tocResultStillValid(token, sourceText)) return@withContext

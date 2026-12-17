@@ -149,6 +149,7 @@ private fun BrailleReaderActivity.scheduleTextFind(query: String) {
     findToken++
     val token = findToken
     val sourceText = mSourceText
+    val layout = mDocumentLayout
     val stream = mStream
     val table = (mCellSpans as? CellPositionSource)
         ?.takeIf { it.sourceText == sourceText }
@@ -159,7 +160,7 @@ private fun BrailleReaderActivity.scheduleTextFind(query: String) {
                 TextFindOutcome(emptyList(), emptyList(), emptyList(), truncated = false)
             } else {
                 val offsets = findStreamOffsets(result.hits, query, table, stream)
-                val chapters = ReaderChapters.detect(sourceText)
+                val chapters = ReaderChapters.detect(sourceText, layout = layout)
                 TextFindOutcome(result.hits, offsets, chapters, result.truncated)
             }
         }

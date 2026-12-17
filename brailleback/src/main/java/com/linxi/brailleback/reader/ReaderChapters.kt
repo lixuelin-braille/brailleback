@@ -11,6 +11,8 @@
 
 package com.linxi.brailleback.reader
 
+import com.linxi.brailleback.DocumentLayout
+
 object ReaderChapters {
 
     /**
@@ -156,10 +158,19 @@ object ReaderChapters {
      * 行用 `splitToSequence` 惰性产出：大合集不再一次性把整本书的行表铺进堆；
      * 正则匹配只在向前扫描时逐行发生。本函数是纯 JVM 同步计算，调用方应放到后台线程。
      *
+     * [layout] 来自 DOCX / ODT / EPUB / HTML / Markdown 的结构化解析；只要里面有
+     * 至少两条真实标题，就直接以真实标题作目录，不再从正文猜「第X章」。
+     *
      * @param text 明眼原文（翻译前的文本）
      */
-    fun detect(text: String, itemNumbering: Boolean = false): List<Chapter> {
+    fun detect(
+        text: String,
+        itemNumbering: Boolean = false,
+        layout: DocumentLayout? = null,
+    ): List<Chapter> {
         if (text.isEmpty()) return emptyList()
+        val structured = structuredChapters(text, layout)
+        if (structured.size >= 2) return structured
         if (itemNumbering) {
             val items = itemChapters(text.splitToSequence('\n'))
             if (items.size >= MIN_ITEM_CHAPTERS) return items
@@ -168,6 +179,40 @@ object ReaderChapters {
         val out = buildChapters(dropTocPageEntries(candidates))
         return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
     }
+
+    /** 真实标题转目录：同级扁平，多级时最高一级当卷、其余当章。 */
+    private fun structuredChapters(text: String, layout: DocumentLayout?): List<Chapter> {
+        val headings = layout?.headings.orEmpty()
+        if (headings.size < 2) return emptyList()
+        val valid = headings.filter { heading ->
+            val title = heading.text.trim()
+            title.isNotEmpty() && title.length <= MAX_TITLE_CHARS &&
+                heading.startChar >= 0 && heading.startChar < text.length &&
+                !isNonHeading(title)
+        }.sortedBy { it.startChar }
+        if (valid.size < 2) return emptyList()
+        val levels = valid.map { it.level }.distinct().sorted()
+        val topLevel = levels.first()
+        val hasHierarchy = levels.size >= 2
+        val out = ArrayList<Chapter>()
+        for (heading in valid) {
+            val title = normalizeTitle(heading.text.trim())
+            if (title.isEmpty()) continue
+            if (out.isNotEmpty() && out.last().title == title) continue
+            if (out.isNotEmpty() && out.last().startChar == heading.startChar) continue
+            val chapterLevel = if (hasHierarchy && heading.level == topLevel) {
+                LEVEL_VOLUME
+            } else {
+                LEVEL_CHAPTER
+            }
+            out += Chapter(title, heading.startChar, chapterLevel)
+            if (out.size >= MAX_ENTRIES) break
+        }
+        return out
+    }
+
+    private fun normalizeTitle(raw: String): String =
+        raw.replace(Regex("\\s+"), " ").trim()
 
     /**
      * 题号目录：只给「题目文档 / 试卷」这种一份题单用（`1.`、`2．`、`一、`）。

@@ -19,11 +19,8 @@ package com.linxi.brailleback
 
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
-import org.xml.sax.Attributes
-import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
-import javax.xml.parsers.SAXParserFactory
 
 object LegacyTextExtractor {
 
@@ -33,11 +30,17 @@ object LegacyTextExtractor {
     /** ODF 的正文固定在这个条目里。 */
     private const val ODF_CONTENT_PATH = "content.xml"
 
+    /** ODF 的样式表条目（可选）。 */
+    private const val ODF_STYLES_PATH = "styles.xml"
+
     /** 单个 zip 条目的解压上限，防 zip 炸弹。 */
     private const val MAX_ENTRY_BYTES = 32L * 1024 * 1024
 
     sealed interface Result {
-        data class Success(val text: String) : Result
+        data class Success(
+            val text: String,
+            val structured: StructuredDocument? = null,
+        ) : Result
 
         sealed interface Failure : Result {
             /** 空文件。 */
@@ -85,9 +88,14 @@ object LegacyTextExtractor {
     // ------------------------------------------------------------------
 
     private fun fromOdf(bytes: ByteArray, flat: Boolean): Result = try {
-        val xml = if (flat) bytes else unzipEntry(bytes, ODF_CONTENT_PATH)
+        val contentBytes = if (flat) bytes else unzipEntry(bytes, ODF_CONTENT_PATH)
             ?: return Result.Failure.Broken
-        succeeded(odfXmlToText(xml))
+        val stylesXml = if (flat) null else unzipEntry(bytes, ODF_STYLES_PATH)
+            ?.let { BrailleFileDecoder.decode(it) }
+        val contentXml = BrailleFileDecoder.decode(contentBytes)
+        val document = OdtDocumentParser.parse(contentXml, stylesXml)
+        val text = document.render().text
+        if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
     } catch (e: Exception) {
         Result.Failure.Broken
     }
@@ -117,78 +125,6 @@ object LegacyTextExtractor {
             out.write(buffer, 0, read)
         }
         return out.toByteArray()
-    }
-
-    /** 用平台自带的 SAX 解析 ODF 的 content.xml（或平铺的整个文档）。 */
-    private fun odfXmlToText(xml: ByteArray): String {
-        val handler = OdfHandler()
-        val factory = SAXParserFactory.newInstance()
-        factory.isNamespaceAware = true
-        val parser = factory.newSAXParser()
-        parser.parse(ByteArrayInputStream(xml), handler)
-        return handler.text()
-    }
-
-    /**
-     * ODF 正文取字：段落、标题结尾换行，制表与换行元素照原样，表格单元格用制表符分开。
-     *
-     * 逐段攒文本再输出：content.xml 是缩进过的 XML，元素之间的换行与缩进空格会在
-     * 字符回调里出现，不按段落收口就会在每段开头多出空格。
-     */
-    private class OdfHandler : DefaultHandler() {
-        private val result = StringBuilder()
-        private val paragraph = StringBuilder()
-        private var insideNote = 0
-
-        override fun startElement(
-            uri: String?,
-            localName: String?,
-            qName: String?,
-            attributes: Attributes?,
-        ) {
-            when (name(localName, qName)) {
-                "s" -> {
-                    // text:s c="3" —— 三个空格；异常值钳到 1..1024，防止超大属性撑爆文本。
-                    val count = (attributes?.getValue("c")?.toIntOrNull() ?: 1).coerceIn(1, 1024)
-                    repeat(count) { paragraph.append(' ') }
-                }
-                "tab" -> paragraph.append('\t')
-                "line-break" -> paragraph.append('\n')
-                "note" -> insideNote++
-            }
-        }
-
-        override fun endElement(uri: String?, localName: String?, qName: String?) {
-            when (name(localName, qName)) {
-                "p", "h" -> {
-                    result.append(paragraph.trim()).append('\n')
-                    paragraph.clear()
-                }
-                "table-cell" -> paragraph.append('\t')
-                "table-row" -> {
-                    result.append(paragraph.trim()).append('\n')
-                    paragraph.clear()
-                }
-                "note" -> if (insideNote > 0) insideNote--
-            }
-        }
-
-        override fun characters(ch: CharArray, start: Int, length: Int) {
-            // 脚注/尾注的正文不该混进正文流。
-            if (insideNote > 0) return
-            paragraph.appendRange(ch, start, start + length)
-        }
-
-        fun text(): String {
-            if (paragraph.isNotEmpty()) {
-                result.append(paragraph)
-                paragraph.clear()
-            }
-            return normalize(result)
-        }
-
-        private fun name(localName: String?, qName: String?): String =
-            (localName ?: qName?.substringAfterLast(':')).orEmpty()
     }
 
     // ------------------------------------------------------------------

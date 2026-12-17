@@ -62,6 +62,22 @@ class ListIndentTest {
     }
 
     @Test
+    fun startCellsPrefersStructuredExplicitOffsets() {
+        val source = "1. 正文编号\n• 真列表\n"
+        val cells = listOf(
+            CellSource(SourceSpan(0, 3, "1. "), "1. "),
+            CellSource(SourceSpan(3, 7, "正文编号"), "正文编号"),
+            CellSource(SourceSpan(8, 9, "•"), "•"),
+            CellSource(SourceSpan(10, 13, "真列表"), "真列表"),
+        )
+        // 结构化解析明确指出第 8 字符才是列表项；正文里的「1.」不再误缩进。
+        assertEquals(setOf(2), ListIndent.startCells(source, cells, cells.size, setOf(8)))
+        assertEquals(emptySet<Int>(), ListIndent.startCells(source, cells, cells.size, emptySet()))
+        // 没有结构元数据时保持旧启发式，向后兼容纯文本。
+        assertEquals(setOf(0, 2), ListIndent.startCells(source, cells, cells.size))
+    }
+
+    @Test
     fun wrapIndentsEveryLineOfListItem() {
         val lines = BrailleLineWrap.wrap(
             "ABCDEFGHIJKLM", 10, BrailleWrapMode.WORD, ' ', null, 0, "  ")

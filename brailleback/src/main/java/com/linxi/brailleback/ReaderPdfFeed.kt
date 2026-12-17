@@ -43,6 +43,7 @@ private const val FEED_PAGES_PER_RUN = 6
  * 按 txt 存进度等于每批都从第 1 页开始；按 PDF uri 存才能接着上次的位置读。
  */
 internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
+    mDocumentLayout = null
     mTranslationCacheUri = null
     val source = intent?.getStringExtra(PDF_OCR_EXTRA_PDF_URI)?.let(Uri::parse) ?: return
     // 缺省 -1 表示「没有下一批」：全部页都已就绪时 openInReader 不带 NEXT_PAGE，

@@ -204,6 +204,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** TEXT 源原始明文；盲文源为空。屏幕回显原文用，不参与点显/导出。 */
     internal var mSourceText = ""
+    /** 普通结构化文档的标题 / 列表版面元数据；扫描 PDF、纯文本等为 null。 */
+    internal var mDocumentLayout: DocumentLayout? = null
     /** 当前屏显来源类型：TEXT 回显原文，其余回显点字。 */
     internal var mSourceKind = ReaderSourceKind.BRAILLE
 
@@ -887,6 +889,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         mPendingRestoreOffset = targetOffset
         // 边翻边落盘：下次打开这本书直接读点位，不用再翻一遍。
         ReaderTranslationCache.begin(this, cacheUri, table)
+        val layout = mDocumentLayout
+        val layoutWidth = mDisplayCells
         Thread {
             translateParagraphs(text, translator,
                 onPersist = { deltaText, deltaCells ->
@@ -896,7 +900,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     runOnUiThread {
                         applyTranslatedChunk(chunk, name, uri, resetPosition, targetOffset)
                     }
-                })
+                },
+                documentLayout = layout,
+                layoutWidth = layoutWidth)
         }.start()
     }
 
