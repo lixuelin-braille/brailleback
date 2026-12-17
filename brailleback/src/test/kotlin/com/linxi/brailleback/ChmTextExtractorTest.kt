@@ -80,4 +80,20 @@ class ChmTextExtractorTest {
             ChmTextExtractor.extract(b),
         )
     }
+
+    @Test
+    fun truncatedLzxHeaderReturnsFailureWithoutAioobe() {
+        // 截断到只剩两字节的 LZX 流：位流读取与 32 位读取都要显式判失败，不能抛 AIOOBE。
+        val decoder = LzxDecoder(15)
+        val out = ByteArray(1024)
+        assertFalse(decoder.decompress(byteArrayOf(0, 0), 0, 2, out, 1024))
+    }
+
+    @Test
+    fun truncatedLzxUncompressedBlockReturnsFailure() {
+        // 块类型 3（不压缩）但源数据不足 4 字节：readLe32 应返回 null 并判失败。
+        val decoder = LzxDecoder(15)
+        val out = ByteArray(1024)
+        assertFalse(decoder.decompress(byteArrayOf(0, 0x60), 0, 2, out, 1024))
+    }
 }

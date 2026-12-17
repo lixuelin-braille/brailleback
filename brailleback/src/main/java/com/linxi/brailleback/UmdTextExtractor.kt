@@ -45,6 +45,8 @@ object UmdTextExtractor {
     private const val BLOCK_LIMIT_BYTES = 64 * 1024
     /** 一块至少这么多字节才当正文块，避免把偶然凑巧的假 zlib 头算进来。 */
     private const val MIN_BLOCK_BYTES = 16
+    /** 连续解压零输出的次数上限：损坏流在既不需要输入也不需要字典时不能空转死循环。 */
+    private const val MAX_ZERO_OUTPUT = 4
 
     fun supports(fileName: String?): Boolean =
         fileName?.substringAfterLast('.', "")?.lowercase() == "umd"
@@ -125,6 +127,7 @@ object UmdTextExtractor {
             inflater.setInput(bytes, offset, bytes.size - offset)
             val out = ByteArrayOutputStream(32 * 1024)
             val buf = ByteArray(32 * 1024)
+            var zeroOutput = 0
             while (!inflater.finished()) {
                 val n = try {
                     inflater.inflate(buf)
@@ -133,8 +136,12 @@ object UmdTextExtractor {
                 }
                 if (n == 0) {
                     if (inflater.needsInput() || inflater.needsDictionary()) break
+                    // 既不需要输入也不需要字典却一直解不出东西：损坏/特制数据会在这里空转，
+                    // 连续零输出超过阈值就判这块失败。
+                    if (++zeroOutput >= MAX_ZERO_OUTPUT) break
                     continue
                 }
+                zeroOutput = 0
                 out.write(buf, 0, n)
                 if (out.size() > BLOCK_LIMIT_BYTES) break
             }

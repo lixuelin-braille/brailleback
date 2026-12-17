@@ -158,8 +158,14 @@ abstract class EditBufferContracted(
         } else {
             val hunkBeforeCursor =
                 imeConnection.inputConnection.getTextBeforeCursor(DELETE_WORD_MAX, 0)
+            if (hunkBeforeCursor == null) {
+                // 部分编辑器或连接抖动时 getTextBeforeCursor 返回 null；回退逐字删除，不越位删除。
+                BrailleCommonUtils.performKeyAction(
+                    imeConnection.inputConnection, KeyEvent.KEYCODE_DEL)
+                return
+            }
             val charactersToDeleteCount =
-                BrailleCommonUtils.getLastWordLengthForDeletion(hunkBeforeCursor!!)
+                BrailleCommonUtils.getLastWordLengthForDeletion(hunkBeforeCursor)
             if (charactersToDeleteCount > 0) {
                 imeConnection.inputConnection.deleteSurroundingText(charactersToDeleteCount, 0)
             }

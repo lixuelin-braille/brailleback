@@ -109,6 +109,12 @@ class LabelProviderClient(context: Context, authority: String) {
         } catch (e: RemoteException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
         } ?: run {
             LogUtils.log(this, Log.WARN, "Failed to insert label.")
             return null
@@ -148,6 +154,12 @@ class LabelProviderClient(context: Context, authority: String) {
         } catch (e: RemoteException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
         } finally {
             cursor?.close()
         }
@@ -182,6 +194,12 @@ class LabelProviderClient(context: Context, authority: String) {
 
             return getPackageSummaryFromCursor(cursor)
         } catch (e: RemoteException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
         } finally {
@@ -232,6 +250,12 @@ class LabelProviderClient(context: Context, authority: String) {
 
             return getLabelMapFromCursor(cursor)
         } catch (e: RemoteException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
         } finally {
@@ -299,6 +323,12 @@ class LabelProviderClient(context: Context, authority: String) {
         } catch (e: RemoteException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
         } finally {
             cursor?.close()
         }
@@ -334,6 +364,12 @@ class LabelProviderClient(context: Context, authority: String) {
         } catch (e: RemoteException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return null
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
+        } catch (e: IllegalStateException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return null
         } finally {
             cursor?.close()
         }
@@ -347,6 +383,7 @@ class LabelProviderClient(context: Context, authority: String) {
      * @param label The label with updated values to store.
      * @return `true` if the update succeeded, or `false` otherwise.
      */
+    @Suppress("ReturnCount")
     fun updateLabel(label: Label?): Boolean {
         LogUtils.log(this, Log.DEBUG, "Updating label: %s.", label)
 
@@ -378,6 +415,12 @@ class LabelProviderClient(context: Context, authority: String) {
         } catch (e: RemoteException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return false
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return false
+        } catch (e: IllegalStateException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return false
         }
     }
 
@@ -389,6 +432,7 @@ class LabelProviderClient(context: Context, authority: String) {
      * @param label The label to delete.
      * @return `true` if the delete succeeded, or `false` otherwise.
      */
+    @Suppress("ReturnCount")
     fun deleteLabel(label: Label?): Boolean {
         LogUtils.log(this, Log.DEBUG, "Deleting label: %s.", label)
 
@@ -417,6 +461,12 @@ class LabelProviderClient(context: Context, authority: String) {
             )
             return rowsAffected > 0
         } catch (e: RemoteException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return false
+        } catch (e: SecurityException) {
+            LogUtils.log(this, Log.ERROR, e.toString())
+            return false
+        } catch (e: IllegalStateException) {
             LogUtils.log(this, Log.ERROR, e.toString())
             return false
         }

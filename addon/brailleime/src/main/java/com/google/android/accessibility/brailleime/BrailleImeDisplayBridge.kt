@@ -55,6 +55,10 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
   }
 
   override fun performImeAction(action: ImeAction): Boolean {
+    if (!isBrailleImeActive()) {
+      BrailleImeLog.d(TAG, "performImeAction: not in Braille IME")
+      return false
+    }
     val result = ime.brailleImeActor!!.performAction(action as BrailleImeAction)
     if (result) {
       ime.showOnBrailleDisplay(/* retranslate= */ false)
@@ -63,13 +67,11 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
   }
 
   override fun sendBrailleDots(brailleCharacter: BrailleCharacter): Boolean {
-    if (ime.brailleImeActor == null || ime.editBuffer == null || !ime.isConnectionValid()) {
+    if (!isBrailleImeActive()) {
       BrailleImeLog.d(TAG, "sendBrailleDots: not in Braille IME")
       return false
     }
-    if (ime.keyboardView != null && ime.keyboardView!!.getStripView() != null) {
-      ime.keyboardView!!.getStripView()!!.animateInput(brailleCharacter.toDotNumbers())
-    }
+    ime.keyboardView?.getStripView()?.animateInput(brailleCharacter.toDotNumbers())
     val result: Boolean
     if (brailleCharacter.isEmpty()) {
       result = ime.brailleImeActor!!.performAction(BrailleImeAction.ADD_SPACE_OR_NEXT_ITEM)
@@ -88,6 +90,10 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
   }
 
   override fun moveTextFieldCursor(toIndex: Int): Boolean {
+    if (!isBrailleImeActive()) {
+      BrailleImeLog.d(TAG, "moveTextFieldCursor: not in Braille IME")
+      return false
+    }
     val result = ime.editBuffer!!.moveTextFieldCursor(ime.getImeConnection(), toIndex)
     if (result) {
       ime.showOnBrailleDisplay(/* retranslate= */ false)
@@ -96,6 +102,10 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
   }
 
   override fun moveHoldingsCursor(toIndex: Int): Boolean {
+    if (!isBrailleImeActive()) {
+      BrailleImeLog.d(TAG, "moveHoldingsCursor: not in Braille IME")
+      return false
+    }
     val result = ime.editBuffer!!.moveHoldingsCursor(ime.getImeConnection(), toIndex)
     if (result) {
       ime.showOnBrailleDisplay(/* retranslate= */ false)
@@ -111,10 +121,11 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
 
   override fun commitHoldingsAndPerformEnterKeyAction(): Boolean {
     commitHoldings()
-    if (ime.currentInputConnection!!.sendKeyEvent(
+    val connection = ime.currentInputConnection ?: return false
+    if (connection.sendKeyEvent(
       KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
     ) {
-      return ime.currentInputConnection!!.sendKeyEvent(
+      return connection.sendKeyEvent(
         KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
     }
     return false
@@ -130,11 +141,11 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
 
   override fun handleBrailleKeyForBARDMobile(keyCode: Int): Boolean {
     // Only handle Bard application.
-    if (ime.currentInputEditorInfo == null ||
-      !Objects.equals(ime.currentInputEditorInfo!!.packageName, BARD_PACKAGE_NAME)
-    ) {
+    val editorInfo = ime.currentInputEditorInfo ?: return false
+    if (!Objects.equals(editorInfo.packageName, BARD_PACKAGE_NAME)) {
       return false
     }
+    val connection = ime.currentInputConnection ?: return false
     // To allow BARD Mobile to receive keyboard shortcuts, must use English computer braille.
     // See BARD Mobile keyboard shortcuts:
     // https://nlsbard.loc.gov/apidocs/BARDMobile.userguide.iOS.1.0.html#BrailleShortcutKeys7.3
@@ -142,7 +153,12 @@ class BrailleImeDisplayBridge(private val ime: BrailleIme) : BrailleImeForBraill
       BrailleUserPreferences.readTranslatorFactory(ime)
         .create(ime, Code.EN_NABCC.name, /* contractedMode= */ false)
     val key = translator.translateToPrint(BrailleWord(byteArrayOf(keyCode.toByte())))
-    return ime.currentInputConnection!!.commitText(key, /* newCursorPosition= */ 1)
+    return connection.commitText(key, /* newCursorPosition= */ 1)
+  }
+
+  /** 前置判定：演员、编辑缓冲就绪且输入连接有效，判定口径与 [sendBrailleDots] 一致。 */
+  private fun isBrailleImeActive(): Boolean {
+    return ime.brailleImeActor != null && ime.editBuffer != null && ime.isConnectionValid()
   }
 
   private companion object {

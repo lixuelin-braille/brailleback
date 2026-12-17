@@ -61,6 +61,18 @@ class UmdTextExtractorTest {
     }
 
     @Test
+    fun `damaged zlib stream does not hang`() {
+        // 只有 0x78 0x9C 头、后面没有压缩数据的截断流：解压必须有限步内判失败，不能空转。
+        val junk = ByteArray(18)
+        byteArrayOf(0x89.toByte(), 0x9B.toByte(), 0x9A.toByte(), 0xDE.toByte()).copyInto(junk, 0)
+        junk[9] = 1
+        junk[16] = 0x78
+        junk[17] = 0x9C.toByte()
+        val result = UmdTextExtractor.extract(junk)
+        assertTrue("应当判为失败，实际是 $result", result is UmdTextExtractor.Result.Failure)
+    }
+
+    @Test
     fun `supports umd suffix only`() {
         assertTrue(UmdTextExtractor.supports("book.UMD"))
         assertTrue(!UmdTextExtractor.supports("book.pdb"))

@@ -140,25 +140,37 @@ class BrfSplitActivity : AppCompatActivity() {
         Thread { loadSource(uri) }.start()
     }
 
+    /**
+     * 读源文件：文件名与字节都在后台线程取。provider 可能抛 IllegalStateException /
+     * IllegalArgumentException，大文件 `readBytes` 可能 OOM，故整体兜底：任何异常 /
+     * Error 都在主线程统一走读取失败播报，不让后台线程崩掉页面。
+     */
+    @Suppress("TooGenericExceptionCaught")
     private fun loadSource(uri: Uri) {
-        val name = displayName(uri)
-        val bytes = try {
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (e: IOException) {
+        var name: String? = null
+        var bytes: ByteArray? = null
+        var failure: Throwable? = null
+        try {
+            name = displayName(uri)
+            bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (e: Exception) {
             Log.w(TAG, "读文件失败: ${e.message}")
-            null
-        } catch (e: SecurityException) {
-            Log.w(TAG, "没有读权限: ${e.message}")
-            null
+            failure = e
+        } catch (e: Throwable) {
+            // OutOfMemoryError 及其他 Error：同样兜底成读取失败，不往线程外抛。
+            Log.w(TAG, "读文件内存不足: ${e.message}")
+            failure = e
         }
         val limit = MAX_BYTES
         runOnUiThread {
             when {
+                failure != null ->
+                    finishWith(getString(R.string.brf_split_read_fail))
                 bytes == null || bytes.isEmpty() ->
                     finishWith(getString(R.string.brf_split_read_fail))
                 bytes.size > limit ->
                     finishWith(getString(R.string.brf_split_too_big, limit / (1024 * 1024)))
-                else -> acceptSource(uri, name, bytes)
+                else -> acceptSource(uri, name ?: "", bytes)
             }
         }
     }

@@ -40,6 +40,9 @@ private const val MAX_SOURCE_CHARS = 24_000_000
 /** 图片识别的解码长边：与拍照识字页一致，再大只是烧内存。 */
 private const val IMAGE_MAX_SIDE = 2000
 
+/** 单个文件读入内存的字节上限：128MB，再大直接判「文件过大」，避免整包进堆 OOM。 */
+private const val MAX_FILE_BYTES = 128L * 1024 * 1024
+
 internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null) {
         // 书架里存着的图片：不送文本解码（JPEG 会解出一堆乱码），
         // 就在这个阅读页里认出文字，认完照常翻译、翻页、存进度。
@@ -99,6 +102,13 @@ internal fun Throwable.isPermissionDenial(): Boolean {
             msg.contains("ACTION_OPEN_DOCUMENT")
     }
 
+/** 取下一次加载的代际号：新一次加载递增，旧线程回调比对不上即丢弃。 */
+private fun BrailleReaderActivity.nextLoadGeneration(): Int = loadGeneration.incrementAndGet()
+
+/** 当前是否仍是最新一次加载的代际。 */
+private fun BrailleReaderActivity.isCurrentLoadGeneration(gen: Int): Boolean =
+    loadGeneration.get() == gen
+
     /**
      * 读取并解码文件，重建阅读流。
      *
@@ -111,6 +121,9 @@ internal fun Throwable.isPermissionDenial(): Boolean {
      *   null 则按 [resetPosition] 决定从 0 还是按比例保持。
      */
 internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null) {
+        // 本次加载代际号：进入后台线程前取好，回调回到主线程时比对，代际已变说明
+        // 用户又开了新书/重读过，旧结果一律丢弃，不弹旧 Toast、不启动旧翻译、不覆盖标题/流。
+        val myGen = nextLoadGeneration()
         // 读文件 + 解码是 IO/CPU 密集操作（txt/bdo 可能数 MB），放在后台线程，
         // 避免阻塞主线程导致打开大书时卡顿/ANR；UI 更新（startTranslation /
         // setBrailleStream）回到主线程执行。失败时在主线程 Toast 提示。
@@ -234,6 +247,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 Log.w(BrailleReaderActivity.LOG_TAG, "scanned pdf: ${e.message}")
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
+                    if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
                     Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                     val intent = Intent(this, PdfOcrActivity::class.java).apply {
                         data = e.uri
@@ -252,6 +266,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
                 if (!isFinishing) {
                     runOnUiThread {
+                        if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
                         Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
                         if (e.isPermissionDenial()) {
                             pendingRecoverOffset = targetOffset
@@ -261,13 +276,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 }
                 null
             }
-            if (decoded == null || isFinishing) {
+            if (decoded == null || isFinishing || !isCurrentLoadGeneration(myGen)) {
                 return@Thread
             }
             val text = decoded.first
             val name = decoded.second
             Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
             runOnUiThread {
+                if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
                 // 音乐文档：.musicxml/.xml 认文件名，.txt 认内容（正文像简谱才算），
                 // 判出来就按「乐谱虚拟书」打开，不再走通用翻译路径。
                 val musicKind = MusicFileImport.classify(name, text)
@@ -671,13 +687,39 @@ private fun BrailleReaderActivity.decodeImage(uri: Uri): android.graphics.Bitmap
     }
 }
 
+/** 查 provider 登记的文件大小；查不到/无此列/负值时返回 null，交给读取循环兜底。 */
+private fun BrailleReaderActivity.queryDeclaredSize(uri: Uri): Long? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (idx < 0 || !cursor.moveToFirst()) return null
+                val size = cursor.getLong(idx)
+                if (size < 0) null else size
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+@Suppress("ThrowsCount")
 internal fun BrailleReaderActivity.readAllBytes(uri: Uri): ByteArray {
+        // 先按 provider 给出的文件大小预判超限：query 可能返回 null/无列/负值，一律安全忽略。
+        val declaredSize = queryDeclaredSize(uri)
+        if (declaredSize != null && declaredSize > MAX_FILE_BYTES) {
+            throw IllegalStateException(getString(R.string.braille_reader_err_too_large))
+        }
         contentResolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
+            var total = 0L
             while (true) {
                 val n = input.read(buf)
                 if (n <= 0) break
+                total += n
+                // 读取循环累计超限同样立即抛出，避免继续读入/拷贝撑爆堆。
+                if (total > MAX_FILE_BYTES) {
+                    throw IllegalStateException(getString(R.string.braille_reader_err_too_large))
+                }
                 out.write(buf, 0, n)
             }
             return out.toByteArray()

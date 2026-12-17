@@ -41,11 +41,13 @@ class EditBufferKorean2(
 
   private val koreanContext: Context = context
   private val exceptionalCase = KoreanContractedExceptionalCase()
+  private val previousResultMap = HashMap<String, String>()
   private var appendBrailleState = false
   private var deleteWordState = false
 
   init {
     (this.translator as Korean2BrailleTranslator).setExceptionalCase(exceptionalCase)
+    (this.translator as Korean2BrailleTranslator).setPreviousResultMap(previousResultMap)
     previousResultMap.clear()
     BrailleTranslateUtilsKorean.loadCompletedHangul(context)
   }
@@ -61,11 +63,11 @@ class EditBufferKorean2(
     imeConnection: ImeConnection, brailleCharacter: BrailleCharacter
   ): String {
     appendBrailleState = true
-    if (getNumeric()!!.equals(brailleCharacter)) {
+    if (getNumeric()?.equals(brailleCharacter) == true) {
       exceptionalCase.setNumericMode(true)
       BrailleCommonLog.d(TAG, "numericMode = true by getNumeric().equals(brailleCharacter)")
     }
-    return super.appendBraille(imeConnection, brailleCharacter)!!
+    return super.appendBraille(imeConnection, brailleCharacter) ?: ""
   }
 
   override fun deleteCharacterBackward(imeConnection: ImeConnection) {
@@ -94,10 +96,10 @@ class EditBufferKorean2(
     if (deleteWordState) {
       return if (index == 0)
           BrailleTranslateUtilsKorean.generateToInputText(
-              previousResultMap[brailleWord.toString()]!!)
+              previousResultMap[brailleWord.toString()] ?: "")
         else ""
     }
-    var result = getAppendResult(brailleWord, exceptionalCase)
+    var result = getAppendResult(brailleWord, exceptionalCase, previousResultMap)
     if (!TextUtils.isEmpty(result)) {
       previousResultMap[brailleWord.toString()] = result
     } else {
@@ -115,21 +117,15 @@ class EditBufferKorean2(
   private fun getAnnouncement(brailleWord: BrailleWord, index: Int, append: Boolean): String {
     val prevWord: BrailleWord? = if (index > 0) brailleWord.subword(0, index) else null
     val fullWord = brailleWord.subword(0, brailleWord.size())
-    var prevStr = if (prevWord == null) "" else previousResultMap[prevWord.toString()]
-    var fullStr = previousResultMap[fullWord.toString()]
-    if (prevStr == null) {
-      prevStr = ""
-    }
-    if (fullStr == null) {
-      fullStr = ""
-    }
+    var prevStr = if (prevWord == null) "" else previousResultMap[prevWord.toString()] ?: ""
+    var fullStr = previousResultMap[fullWord.toString()] ?: ""
     if (!append) {
       prevStr = Normalizer.normalize(prevStr, NFD)
       fullStr = Normalizer.normalize(fullStr, NFD)
     } else {
       return Normalizer.normalize(fullStr, NFC)
     }
-    var result = findCommonString(prevStr!!, fullStr!!)
+    var result = findCommonString(prevStr, fullStr)
     if (TextUtils.isEmpty(result)) {
       result = BrailleTranslateUtils.getDotsText(
           koreanContext.getResources(), brailleWord.get(index))
@@ -193,9 +189,14 @@ class EditBufferKorean2(
   ) : BrailleTranslator {
     private var appendNewLine = false
     private var exceptionalCase: KoreanContractedExceptionalCase? = null
+    private var previousResultMap: HashMap<String, String>? = null
 
     fun setExceptionalCase(exceptionalCase: KoreanContractedExceptionalCase) {
       this.exceptionalCase = exceptionalCase
+    }
+
+    fun setPreviousResultMap(previousResultMap: HashMap<String, String>) {
+      this.previousResultMap = previousResultMap
     }
 
     fun appendedNewLine(inputType: Int) {
@@ -209,15 +210,19 @@ class EditBufferKorean2(
         return ""
       }
       if (appendNewLine) {
-        checkLastDotForSymbol(word)
+        checkLastDotForSymbol(word, previousResultMap ?: return "")
         appendNewLine = false
       }
-      var result: String? = previousResultMap[word.toString()]
+      var result: String? = previousResultMap?.get(word.toString())
       if (TextUtils.isEmpty(result)) {
-        result = getAppendResult(word, exceptionalCase!!)
+        val map = previousResultMap ?: HashMap<String, String>()
+        result = getAppendResult(
+            word,
+            exceptionalCase ?: return "",
+            map)
       }
       BrailleCommonLog.d(TAG, "translateForCommit: $result")
-      return result!!
+      return result ?: ""
     }
 
     override fun translateToPrintPartial(brailleWord: BrailleWord): String {
@@ -414,16 +419,17 @@ class EditBufferKorean2(
                   BrailleTranslateUtilsKorean.appendSymbol(current, lastDot, inputDot),
                   NFD))
         } else {
+          val syllableText = syllable ?: ""
           if (BrailleTranslateUtilsKorean.isFinalHangul(lastChar) &&
-              BrailleTranslateUtilsKorean.isFinalHangul(syllable!!)) {
+              BrailleTranslateUtilsKorean.isFinalHangul(syllableText)) {
             if (current.length > 0) {
               current.deleteCharAt(current.length - 1)
             }
-            current.append(Normalizer.normalize(lastChar + syllable, NFC))
+            current.append(Normalizer.normalize(lastChar + syllableText, NFC))
           } else {
-            appendSyllable(current, lastChar, lastDot, syllable!!)
+            appendSyllable(current, lastChar, lastDot, syllableText)
           }
-          BrailleTranslateUtilsKorean.convertToSymbol(current, syllable!!, lastDot, inputDot)
+          BrailleTranslateUtilsKorean.convertToSymbol(current, syllableText, lastDot, inputDot)
         }
       }
     }
@@ -431,7 +437,6 @@ class EditBufferKorean2(
 
   companion object {
     const val TAG = "EditBufferKorean2"
-    val previousResultMap = HashMap<String, String>()
     val ABBREVIATION_VOWELS: ImmutableMap<String, String> =
         ImmutableMap.builder<String, String>()
             .put("1456", "ᅥᆨ")
@@ -511,7 +516,7 @@ class EditBufferKorean2(
             .put("1-156", "그리하여")
             .buildOrThrow()
 
-    fun checkLastDotForSymbol(word: BrailleWord) {
+    fun checkLastDotForSymbol(word: BrailleWord, previousResultMap: MutableMap<String, String>) {
       if (word.isEmpty()) {
         return
       }
@@ -524,13 +529,15 @@ class EditBufferKorean2(
       if (BrailleTranslateUtilsKorean.shouldChangeToSymbol(current, lastDot, "")) {
         val result =
             BrailleTranslateUtilsKorean.changeToSymbolAboutLastChar(current, lastDot, "")
-        current.append(result!!.replace(" ", ""))
+        current.append((result ?: "").replace(" ", ""))
         previousResultMap[word.toString()] = current.toString()
       }
     }
 
     fun getAppendResult(
-      fullWord: BrailleWord, exceptionalCase: KoreanContractedExceptionalCase
+      fullWord: BrailleWord,
+      exceptionalCase: KoreanContractedExceptionalCase,
+      previousResultMap: MutableMap<String, String>,
     ): String {
       val prevWord: BrailleWord =
           if (fullWord.size() > 1) fullWord.subword(0, fullWord.size() - 1) else BrailleWord()
@@ -557,7 +564,7 @@ class EditBufferKorean2(
       } else {
         result =
             BrailleTranslateUtilsKorean.correctIfPossible(
-                fullWord, prevTrans!!, lastDot, inputDot, exceptionalCase)
+                fullWord, prevTrans ?: "", lastDot, inputDot, exceptionalCase)
       }
       BrailleCommonLog.d(TAG, "result: $result")
       if (result == null) {

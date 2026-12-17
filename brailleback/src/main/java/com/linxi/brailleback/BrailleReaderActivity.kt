@@ -66,6 +66,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import java.nio.charset.StandardCharsets
 import kotlin.math.min
 import kotlinx.coroutines.Job
@@ -131,6 +132,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var cursorBlinkJob: Job? = null
     internal var mConnected = false
     internal var mFileUri: Uri? = null
+
+    /**
+     * 加载代际号：每次打开/换书/重读递增，旧后台线程回到主线程发现代际已变就丢弃回调，
+     * 避免慢旧线程覆盖新书的正文、书名与进度。活动级字段，多实例互不串号。
+     */
+    internal val loadGeneration = AtomicInteger(0)
 
     /** 上一次已推送到点显器的页号（unit）；同页重复重铺不重复推屏。 */
     internal var lastPushedUnit = -1

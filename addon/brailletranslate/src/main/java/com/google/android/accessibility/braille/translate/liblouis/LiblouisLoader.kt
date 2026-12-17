@@ -22,13 +22,12 @@ import com.google.android.accessibility.braille.translate.R
 import com.google.android.accessibility.braille.translate.TableLoader
 import com.google.android.accessibility.utils.BuildVersionUtils
 import java.io.File
-import java.lang.ref.WeakReference
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** A singleton class that loads LibLouis tables to device storage. */
 class LiblouisLoader private constructor(context: Context) : TableLoader {
-  private val context: WeakReference<Context>
+  private val appContext: Context
   private val ioExecutor: ExecutorService
   private val tablesDir: File
 
@@ -36,23 +35,25 @@ class LiblouisLoader private constructor(context: Context) : TableLoader {
   private var dataFileState = TableLoader.FileState.FILES_NOT_EXTRACTED
 
   init {
-    var appContext = context
-    this.context = WeakReference(appContext)
+    var resolvedContext = context.applicationContext ?: context
+    appContext = resolvedContext
     ioExecutor = Executors.newSingleThreadExecutor()
     // Extract tables to device storage so we can read tables before device is unlocked after
     // reboot.
     if (BuildVersionUtils.isAtLeastN()) {
-      appContext = ContextCompat.createDeviceProtectedStorageContext(appContext) ?: appContext
+      resolvedContext =
+          ContextCompat.createDeviceProtectedStorageContext(resolvedContext) ?: resolvedContext
     }
-    val customTablesDir = appContext.getExternalFilesDir(/* type= */ null)
-    val customTablesSubDir = File(customTablesDir, "/liblouis/tables")
-    val files = customTablesSubDir.listFiles()
+    val customTablesDir = resolvedContext.getExternalFilesDir(/* type= */ null)
+    val customTablesSubDir =
+        if (customTablesDir != null) File(customTablesDir, "/liblouis/tables") else null
+    val files = customTablesSubDir?.listFiles()
     tablesDir =
         if (files != null && files.size != 0) {
           // For external developer to use custom tables.
           customTablesDir!!
         } else {
-          appContext.getDir("translator", Context.MODE_PRIVATE)
+          resolvedContext.getDir("translator", Context.MODE_PRIVATE)
         }
     if (files == null || files.size == 0) {
       ensureDataFiles()
@@ -66,7 +67,7 @@ class LiblouisLoader private constructor(context: Context) : TableLoader {
     }
     if (BuildVersionUtils.isRobolectric()) {
       extractFiles()
-    } else {
+    } else if (!ioExecutor.isShutdown) {
       ioExecutor.execute(this::extractFiles)
     }
   }
@@ -78,7 +79,7 @@ class LiblouisLoader private constructor(context: Context) : TableLoader {
   private fun extractFiles() {
     val loaded =
         TranslateUtils.extractTables(
-            context.get()!!.resources, R.raw.translationtables, tablesDir)
+            appContext.resources, R.raw.translationtables, tablesDir)
     if (loaded) {
       dataFileState = TableLoader.FileState.FILES_EXTRACTED
     } else {
@@ -86,20 +87,25 @@ class LiblouisLoader private constructor(context: Context) : TableLoader {
     }
   }
 
+  /** Shuts down the background executor; safe to call more than once. */
+  fun shutdown() {
+    ioExecutor.shutdown()
+  }
+
   @VisibleForTesting
   fun reset() {
+    ioExecutor.shutdown()
     instance = null
   }
 
   companion object {
+    @Volatile
     var instance: LiblouisLoader? = null
 
     @JvmStatic
+    @Synchronized
     fun getInstance(context: Context): LiblouisLoader {
-      if (instance == null) {
-        instance = LiblouisLoader(context)
-      }
-      return instance!!
+      return instance ?: LiblouisLoader(context).also { instance = it }
     }
   }
 }

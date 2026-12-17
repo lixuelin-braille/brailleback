@@ -466,6 +466,7 @@ class BrailleIME : BrailleIme {
          * 宿主已在（无障碍服务在跑）时什么也不做，保持完整读屏能力。
          */
         @JvmStatic
+        @Suppress("TooGenericExceptionCaught")
         fun ensureStandaloneHostIfNeeded(context: Context) {
             if (com.google.android.accessibility.brailleime.BrailleIme.hasHost()) return
             try {

@@ -120,9 +120,12 @@ internal class LzxDecoder(windowBits: Int) {
                         intelStarted = true
                         ensureBits(16)
                         if (bitsleft > 16) srcPos -= 2
-                        r0 = readLe32()
-                        r1 = readLe32()
-                        r2 = readLe32()
+                        val v0 = readLe32() ?: return false
+                        val v1 = readLe32() ?: return false
+                        val v2 = readLe32() ?: return false
+                        r0 = v0
+                        r1 = v1
+                        r2 = v2
                     }
                     else -> return false
                 }
@@ -237,7 +240,9 @@ internal class LzxDecoder(windowBits: Int) {
         return buildTable(LENGTH_MAXSYMBOLS, LENGTH_TABLEBITS, lengthLen, lengthTable)
     }
 
-    private fun readLe32(): Int {
+    /** 读小端 32 位；源数据不足 4 字节时返回 null，由调用方判失败。 */
+    private fun readLe32(): Int? {
+        if (srcPos + 4 > src.size) return null
         val v = (src[srcPos].toInt() and 0xFF) or
             ((src[srcPos + 1].toInt() and 0xFF) shl 8) or
             ((src[srcPos + 2].toInt() and 0xFF) shl 16) or
@@ -287,6 +292,8 @@ internal class LzxDecoder(windowBits: Int) {
 
     private fun ensureBits(n: Int) {
         while (bitsleft < n) {
+            // 源已耗尽：不再越界取字节，剩余位按零填充，后续码表 / 长度读不出有效符号时返回失败。
+            if (srcPos >= src.size) return
             val lo = src[srcPos].toInt() and 0xFF
             val hi = if (srcPos + 1 < src.size) src[srcPos + 1].toInt() and 0xFF else 0
             srcPos += 2

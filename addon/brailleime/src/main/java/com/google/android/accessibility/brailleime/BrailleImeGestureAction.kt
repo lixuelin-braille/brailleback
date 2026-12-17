@@ -304,7 +304,12 @@ class BrailleImeGestureAction private constructor() {
         val gestures: ImmutableList<Gesture>
         if (DEFAULT_ACTION_GESTURE.containsKey(action)) {
           gestures = getDefaultGestures(action)
-        } else if (action != action.getRootAction()) {
+        } else if (
+          action != action.getRootAction() &&
+            DEFAULT_ACTION_GESTURE.containsKey(action.getRootAction())
+        ) {
+          // 根动作本身没有默认手势（如 DELETE_WORD 被从默认表移除）时，
+          // 继承它的子动作同样落到 UnassignedGesture，不能对 null 取 !!。
           gestures = getDefaultGestures(action.getRootAction())
         } else {
           gestures = ImmutableList.of(UnassignedGesture())

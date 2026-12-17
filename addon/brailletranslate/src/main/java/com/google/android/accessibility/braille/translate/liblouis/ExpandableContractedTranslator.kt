@@ -107,33 +107,33 @@ class ExpandableContractedTranslator(
     // Assign the position of braille byte array to each character in text.
     for (i in 0 until wholeText.length) {
       if (i < beforeWord.length) {
-        textToBraille.add(beforeWordTextToBraillePositions[i])
+        textToBraille.add(beforeWordTextToBraillePositions.getOrElse(i) { -1 })
       } else if (i < beforeWord.length + expandableString.length) {
         textToBraille.add(
             beforeWordWord.size() +
-                expandableWordTextToBraillePositions[i - beforeWord.length])
+                expandableWordTextToBraillePositions.getOrElse(i - beforeWord.length) { -1 })
       } else if (i < wholeText.length) {
         textToBraille.add(
             beforeWordWord.size() +
                 expandableWord.size() +
-                afterWordTextToBraillePositions[
-                    i - beforeWord.length - expandableString.length])
+                afterWordTextToBraillePositions.getOrElse(
+                    i - beforeWord.length - expandableString.length) { -1 })
       }
     }
     // Assign the position of character in text to each byte in braille byte array.
     for (i in 0 until all.size()) {
       if (i < beforeWordWord.size()) {
-        brailleToText.add(beforeWordBrailleToTextPositions[i])
+        brailleToText.add(beforeWordBrailleToTextPositions.getOrElse(i) { -1 })
       } else if (i < beforeWordWord.size() + expandableWord.size()) {
         brailleToText.add(
             beforeWord.length +
-                expandableWordBrailleToTextPositions[i - beforeWordWord.size()])
+                expandableWordBrailleToTextPositions.getOrElse(i - beforeWordWord.size()) { -1 })
       } else if (i < all.size()) {
         brailleToText.add(
             beforeWord.length +
                 expandableString.length +
-                afterWordBrailleToTextPositions[
-                    i - beforeWordWord.size() - expandableWord.size()])
+                afterWordBrailleToTextPositions.getOrElse(
+                    i - beforeWordWord.size() - expandableWord.size()) { -1 })
       }
     }
     return TranslationResult.builder()

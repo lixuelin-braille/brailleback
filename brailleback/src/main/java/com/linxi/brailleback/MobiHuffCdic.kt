@@ -31,6 +31,9 @@ internal class MobiHuffCdic(huffRecord: ByteArray, cdicRecords: List<ByteArray>)
 
     private val dictionary = ArrayList<Entry>(4096)
 
+    /** 词典项递归展开的深度上限：超出就安全返回空，不再向下解。 */
+    private val maxExpandDepth = 64
+
     init {
         require(huffRecord.size >= 16 && readAscii(huffRecord, 0, 4) == "HUFF") {
             "HUFF 记录头不对"
@@ -79,7 +82,9 @@ internal class MobiHuffCdic(huffRecord: ByteArray, cdicRecords: List<ByteArray>)
         }
     }
 
-    fun decode(record: ByteArray): ByteArray {
+    fun decode(record: ByteArray): ByteArray = decode(record, 0, HashSet())
+
+    private fun decode(record: ByteArray, depth: Int, active: MutableSet<Int>): ByteArray {
         if (record.isEmpty()) return ByteArray(0)
         // 尾部留 8 个 0，读满 64 位窗口时不必反复判边界。
         val data = record.copyOf(record.size + 8)
@@ -108,16 +113,20 @@ internal class MobiHuffCdic(huffRecord: ByteArray, cdicRecords: List<ByteArray>)
             if (bitsLeft < 0) break
             val slot = ((maxCode - code) ushr (32 - length)).toInt()
             if (slot !in dictionary.indices) break
-            out.write(expand(slot))
+            out.write(expand(slot, depth, active))
         }
         return out.toByteArray()
     }
 
-    private fun expand(slot: Int): ByteArray {
+    private fun expand(slot: Int, depth: Int, active: MutableSet<Int>): ByteArray {
         val entry = dictionary[slot]
         if (entry.expanded) return entry.slice
+        // 循环引用（自己正在展开中）或嵌套超过深度上限：返回空，不再向下递归，避免栈溢出 / 死循环。
+        if (depth >= maxExpandDepth || slot in active) return ByteArray(0)
+        active.add(slot)
         // 词典项本身是压缩的：解开后替换掉原切片，免得同一个词反复解。
-        val plain = decode(entry.slice)
+        val plain = decode(entry.slice, depth + 1, active)
+        active.remove(slot)
         dictionary[slot] = Entry(plain, true)
         return plain
     }

@@ -63,6 +63,7 @@ import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.R
 import com.linxi.brailleback.tactile.TactileStripCaptionBridge
 import com.linxi.brailleback.tactile.TactileStripDisplay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +98,7 @@ class TranslateActivity : AppCompatActivity(), Display.OnConnectionStateChangeLi
     private var observeClient: DisplayClient? = null
 
     /** 翻译桥；懒建，[onDestroy] 里在后台线程关闭（创建与销毁同一线程的约定）。 */
+    @Volatile
     private var bridge: TactileStripCaptionBridge? = null
 
     private var inputField by mutableStateOf(TextFieldValue(""))
@@ -218,10 +220,12 @@ class TranslateActivity : AppCompatActivity(), Display.OnConnectionStateChangeLi
      * 后台翻译 → 主线程回填。桥在本线程创建（桥内部自建 HandlerThread 并 post，
      * 不阻塞），随后同步等它返回。
      *
-     * 异常面只有两种来源，都只能落一句「翻译失败」：桥自身抛 IllegalStateException
+     * 异常面分三类，都只能落一句「翻译失败」：桥自身抛 IllegalStateException
      * （未就绪 / 超时 / 线程不在 / 空结果），Binder 把远端异常（服务崩溃、DeadObject）
-     * 转成 RuntimeException。这里显式吞宽异常并上抛给 [onFailure]，是本页唯一的
-     * 调用边界兜底，故豁免 TooGenericExceptionCaught。
+     * 转成 RuntimeException，桥 / 依赖抛出的 Error（OOM、AssertionError 等）。
+     * 普通异常原样上抛给 [onFailure]；非 Exception 的 Throwable 包成 IllegalStateException
+     * 再交 [onFailure]（签名仍是 [Exception]）；协程取消（CancellationException）
+     * 按正常路径向上抛，不折算成失败。本页唯一的调用边界兜底，故豁免 TooGenericExceptionCaught。
      */
     @Suppress("TooGenericExceptionCaught")
     private fun <T> runAsync(
@@ -236,12 +240,16 @@ class TranslateActivity : AppCompatActivity(), Display.OnConnectionStateChangeLi
             var failure: Exception? = null
             try {
                 returned = block(bridgeOrCreate())
-            } catch (e: IllegalStateException) {
-                // 桥自己抛的：未就绪、超时、线程不在、翻译空结果。
+            } catch (e: CancellationException) {
+                // 协程取消是正常路径：原样上抛，不算翻译失败。
+                throw e
+            } catch (e: Exception) {
+                // 桥自己抛的 IllegalStateException，或 Binder 转来的 RuntimeException。
                 failure = e
-            } catch (e: RuntimeException) {
-                // Binder 把远端异常（DeadObject / 服务崩溃）转成 RuntimeException。
-                failure = e
+            } catch (e: Throwable) {
+                // 桥 / 依赖抛 Error（OOM、AssertionError 等）：包成 Exception 交给
+                // onFailure，不让它逃出协程崩页面。
+                failure = IllegalStateException(e.message, e)
             }
             withContext(Dispatchers.Main) {
                 working = false
