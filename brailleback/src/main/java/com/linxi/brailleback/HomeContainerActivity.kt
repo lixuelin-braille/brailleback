@@ -140,8 +140,8 @@ class HomeContainerActivity : AppCompatActivity(),
             wireCategory(R.string.pref_category_sound_behavior_key, SoundBehaviorComposeActivity::class.java),
             wireCategory(R.string.pref_category_developer_key, DeveloperOptionsComposeActivity::class.java),
             wireCategory(R.string.pref_category_stability_key, StabilityComposeActivity::class.java),
-            // 屏幕盲文键盘（移植自 TalkBack brailleime）不走这张表：它需要先判断服务是否
-            // 已启用，见 openBrailleKeyboardSettings()。
+            // 屏幕盲文键盘（移植自 TalkBack brailleime）不走这张表：入口在
+            // onEntryClicked 里单独处理，见 openBrailleKeyboardSettings()。
         ).toMap()
     }
 
@@ -404,19 +404,15 @@ class HomeContainerActivity : AppCompatActivity(),
     }
 
     private fun openBrailleKeyboardSettings() {
-        if (BrailleBackService.getActiveInstance() == null) {
-            Toast.makeText(
-                this, R.string.pref_braille_keyboard_need_service, Toast.LENGTH_LONG
-            ).show()
-        } else {
-            startActivity(
-                Intent(
-                    this,
-                    com.google.android.accessibility.brailleime.settings
-                        .BrailleImePreferencesActivity::class.java,
-                )
+        // 设置页本身能处理无障碍服务未启用的情况（TalkBackForBrailleIme 为空时
+        // 引导去系统输入法设置），不再拦着不让进；未开服务也能先看键盘选项。
+        startActivity(
+            Intent(
+                this,
+                com.google.android.accessibility.brailleime.settings
+                    .BrailleImePreferencesActivity::class.java,
             )
-        }
+        )
     }
 
     // ------------------------------------------------------------------
