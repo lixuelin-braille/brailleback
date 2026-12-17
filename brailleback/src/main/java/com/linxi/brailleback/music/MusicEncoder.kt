@@ -284,7 +284,7 @@ internal class MusicEncoder(
             Pitch(
                 step = step.uppercaseChar(),
                 degree = MusicTables.degreeOf(step),
-                octave = octaveText.toInt(),
+                octave = octaveText.toIntOrNull() ?: 4,
             )
         }
         return NoteInfo(

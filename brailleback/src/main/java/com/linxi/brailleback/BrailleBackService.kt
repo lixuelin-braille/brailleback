@@ -526,7 +526,10 @@ class BrailleBackService : AccessibilityService(),
         LogFileWriter.init(this)
         // 触摸探索透传探针（实验性临时代码，见 PassthroughProbe）。
         // 只注册广播监听，不自动生效；收到 adb 广播后才置 flag 与区域，并会在 60 秒后自行撤销。
-        PassthroughProbe.install(this)
+        // 接收器以 RECEIVER_EXPORTED 注册，任意应用可广播开关直通区，故仅 debug 包安装，release 不注册。
+        if (BuildConfig.DEBUG) {
+            PassthroughProbe.install(this)
+        }
         if (isInfrastructureInitialized) {
             return
         }

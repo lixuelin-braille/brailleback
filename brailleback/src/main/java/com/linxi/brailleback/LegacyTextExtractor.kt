@@ -148,8 +148,8 @@ object LegacyTextExtractor {
         ) {
             when (name(localName, qName)) {
                 "s" -> {
-                    // text:s c="3" —— 三个空格。
-                    val count = attributes?.getValue("c")?.toIntOrNull() ?: 1
+                    // text:s c="3" —— 三个空格；异常值钳到 1..1024，防止超大属性撑爆文本。
+                    val count = (attributes?.getValue("c")?.toIntOrNull() ?: 1).coerceIn(1, 1024)
                     repeat(count) { paragraph.append(' ') }
                 }
                 "tab" -> paragraph.append('\t')

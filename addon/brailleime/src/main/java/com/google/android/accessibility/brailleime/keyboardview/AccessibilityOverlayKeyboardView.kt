@@ -118,7 +118,7 @@ class AccessibilityOverlayKeyboardView(
   }
 
   override fun tearDownInternal() {
-    if (windowManager != null) {
+    if (windowManager != null && viewContainer != null) {
       windowManager!!.removeViewImmediate(viewContainer!!)
     }
   }

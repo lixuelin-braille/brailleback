@@ -105,7 +105,8 @@ internal fun BrailleIME.moveCursor(direction: Int, granularity: Int): Boolean {
             if (newPos < 0 || newPos > mCurrentText.length) {
                 return false
             }
-            return setCursor(getCurrentInputConnection(), newPos)
+            val ic = getCurrentInputConnection() ?: return false
+            return setCursor(ic, newPos)
         }
     }
     return false

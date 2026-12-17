@@ -39,6 +39,10 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.Executor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
@@ -87,6 +91,9 @@ class HidDisplayConnection : DriverThread.OnInitListener {
   private val mInputEventListener: DriverThread.OnInputEventListener
   private val mExecutor: Executor
   private val mMainHandler = Handler(Looper.getMainLooper())
+  // 与 UsbDisplayConnection 同款：独立 SupervisorJob + IO 调度器，生命周期不挂在
+  // 任何 teardown 路径上，连接对象释放后在途的 stop 协程仍能跑完把线程停掉。
+  private val mScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val mLifecycle = HidConnectionLifecycle()
 
   @Volatile private var mController: BrailleDisplayController? = null
@@ -563,7 +570,20 @@ class HidDisplayConnection : DriverThread.OnInitListener {
     // 先摘下引用再停止：其它线程可能已经把它清掉了。
     val driverThread = mDriverThread
     mDriverThread = null
-    driverThread?.stop()
+    if (driverThread == null) {
+      return
+    }
+    // DriverThread.stop() 内部 join 最多 1000ms，三个调用点（startTeardown /
+    // completeDisconnected / onConnectionFailed）都在主线程，不能让主线程等待。
+    // 与 UsbDisplayConnection 同款：引用已在主线程摘干净，停止与 join 移交 IO
+    // 协程后台执行；协程不依赖连接对象的生命周期，在途 stop 一定能跑完。
+    mScope.launch {
+      driverThread.stop()
+      // 诊断：stop 返回后线程仍存活，说明 join 超时放行，紧接着的重连就是
+      // 「旧线程未停、新线程已起」的双实例现场。
+      LogUtils.event(LOG_TAG, "HID driver stop returned; alive threads=%d",
+          DriverThread.aliveInstanceCount())
+    }
   }
 
   private class NoOpOutputStream : OutputStream() {

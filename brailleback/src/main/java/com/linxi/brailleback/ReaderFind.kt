@@ -20,6 +20,34 @@ import com.linxi.brailleback.search.FindHit
 import com.linxi.brailleback.search.FindHits
 import android.os.SystemClock
 import android.util.Log
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 书内查找后台任务：新一次确认或关弹窗时取消上一次，过期结果不再落地。 */
+private var findJob: Job? = null
+
+/** 查找请求序号：后台结果回来时与当前序号比对，防止旧请求覆盖新结果。 */
+private var findToken: Int = 0
+
+/** 明眼文字书查找的后台计算结果：纯数据，标签/弹窗回主线程再拼。 */
+private data class TextFindOutcome(
+    val hits: List<FindHit>,
+    val offsets: List<Int>,
+    val chapters: List<ReaderChapters.Chapter>,
+    val truncated: Boolean,
+)
+
+/** 点位查找的后台计算结果。 */
+private data class DotFindOutcome(
+    val hits: List<Int>,
+    val shown: List<Int>,
+    val offsets: List<Int>,
+    val cells: IntArray,
+    val sourceTable: CellPositionSource?,
+)
 
 /** 「更多」→「查找」：明眼文字书按汉字找，盲文文件按点位串找。 */
 internal fun BrailleReaderActivity.showFindInput() {
@@ -109,31 +137,69 @@ internal fun BrailleReaderActivity.onFindConfirmed(query: String) {
         confirmDotFind(q)
         return
     }
-    val result = FindHits.find(mSourceText, q)
-    if (result.hits.isEmpty()) {
+    scheduleTextFind(q)
+}
+
+/**
+ * 明眼文字书查找：原文扫描、偏移映射、章节检测都丢到后台，主线程只收结果上弹窗、播报。
+ * 重复确认会取消上一次任务；关弹窗、退出页面或结果过期后，旧结果直接丢弃。
+ */
+private fun BrailleReaderActivity.scheduleTextFind(query: String) {
+    findJob?.cancel()
+    findToken++
+    val token = findToken
+    val sourceText = mSourceText
+    val stream = mStream
+    val table = (mCellSpans as? CellPositionSource)
+        ?.takeIf { it.sourceText == sourceText }
+    findJob = lifecycleScope.launch {
+        val computed = withContext(Dispatchers.Default) {
+            val result = FindHits.find(sourceText, query)
+            if (result.hits.isEmpty()) {
+                TextFindOutcome(emptyList(), emptyList(), emptyList(), truncated = false)
+            } else {
+                val offsets = findStreamOffsets(result.hits, query, table, stream)
+                val chapters = ReaderChapters.detect(sourceText)
+                TextFindOutcome(result.hits, offsets, chapters, result.truncated)
+            }
+        }
+        withContext(Dispatchers.Main) {
+            if (!findResultStillValid(token, query)) return@withContext
+            applyTextFind(query, computed)
+        }
+    }
+}
+
+/** 后台结果回到主线程后落地：拼标签、弹结果列表、播报第一处（文案与原流程一致）。 */
+private fun BrailleReaderActivity.applyTextFind(query: String, outcome: TextFindOutcome) {
+    if (outcome.hits.isEmpty()) {
         announce(getString(R.string.braille_reader_find_not_found))
         return
     }
-    val table = (mCellSpans as? CellPositionSource)?.takeIf { it.sourceText == mSourceText }
-    val offsets = findStreamOffsets(result.hits, q, table)
-    val chapters = ReaderChapters.detect(mSourceText)
-    val labels = result.hits.mapIndexed { ordinal, hit ->
-        findHitLabel(ordinal, result.hits.size, hit, q, chapters)
+    val labels = outcome.hits.mapIndexed { ordinal, hit ->
+        findHitLabel(ordinal, outcome.hits.size, hit, query, outcome.chapters)
     }
     readerDialog = ReaderDialog.FindHits(
-        title = getString(R.string.braille_reader_find_results_title, result.hits.size),
+        title = getString(R.string.braille_reader_find_results_title, outcome.hits.size),
         labels = labels,
-        offsets = offsets,
+        offsets = outcome.offsets,
         current = 0,
     )
     mFindHitsOpenedAt = SystemClock.uptimeMillis()
     // 一句话同时给出「找到几处」和第一处的位置/上下文，避免连着播报两句互相打断。
-    var spoken = getString(R.string.braille_reader_find_found_detail, result.hits.size, labels[0])
-    if (result.truncated) {
+    var spoken = getString(R.string.braille_reader_find_found_detail, outcome.hits.size, labels[0])
+    if (outcome.truncated) {
         spoken += "，" + getString(R.string.braille_reader_find_truncated, FindHits.MAX_HITS)
     }
     // 只把结果列出来，不自动跳：正文动不动，要等用户在列表里按「确定」。
     announce(spoken)
+}
+
+/** 后台结果落地前的防过期校验：任务未被新请求取代、页面未销毁、弹窗仍是本次查找输入。 */
+private fun BrailleReaderActivity.findResultStillValid(token: Int, query: String): Boolean {
+    if (token != findToken || isFinishing || isDestroyed) return false
+    val dialog = readerDialog as? ReaderDialog.FindInput ?: return false
+    return dialog.text.trim() == query
 }
 
 /**
@@ -148,31 +214,53 @@ private fun BrailleReaderActivity.confirmDotFind(query: String) {
     }
     // 大文件扫一遍要点时间，先报一声，别让人以为没反应。
     announce(getString(R.string.braille_reader_find_dot_scanning))
-    val hits = BrailleFileDecoder.findDotPattern(mStream, pattern)
+    findJob?.cancel()
+    findToken++
+    val token = findToken
+    val stream = mStream
+    val kind = mSourceKind
+    val sourceTable = (mCellSpans as? CellPositionSource)
+        ?.takeIf { it.sourceText == mSourceText }
+    findJob = lifecycleScope.launch {
+        val computed = withContext(Dispatchers.Default) {
+            val hits = BrailleFileDecoder.findDotPattern(stream, pattern)
+            val shown = hits.take(ReaderFindLimits.DOT_LIST_MAX)
+            val maxOffset = (stream.length - 1).coerceAtLeast(0)
+            val offsets = shown.map { it.coerceIn(0, maxOffset) }
+            val cells = if (kind == ReaderSourceKind.TEXT) {
+                cellIndicesForOffsets(stream, offsets)
+            } else {
+                IntArray(offsets.size) { -1 }
+            }
+            DotFindOutcome(hits, shown, offsets, cells, sourceTable)
+        }
+        withContext(Dispatchers.Main) {
+            if (!findResultStillValid(token, query)) return@withContext
+            applyDotFind(computed)
+        }
+    }
+}
+
+/** 点位查找结果回到主线程后落地：拼标签、弹列表、铺首处预览、播报。 */
+private fun BrailleReaderActivity.applyDotFind(outcome: DotFindOutcome) {
+    val hits = outcome.hits
     if (hits.isEmpty()) {
         announce(getString(R.string.braille_reader_find_not_found))
         return
     }
-    // 命中太多时只列前 DOT_LIST_MAX 条，但播报里给的是全书总数。
-    val shown = hits.take(ReaderFindLimits.DOT_LIST_MAX)
-    val offsets = shown.map { it.coerceIn(0, maxOffset()) }
+    val shown = outcome.shown
+    val offsets = outcome.offsets
+    val withContext = mSourceKind == ReaderSourceKind.TEXT
+    val cells = outcome.cells
     // 列表报「第几处、共几处、第几页」。
     // 只有汉字原文的书，才在后面再念一小段原文；盲文书不念——
     // 反译出来的字读屏念得又慢又不准，盲文那一段直接到点显器上摸。
-    val withContext = mSourceKind == ReaderSourceKind.TEXT
-    val sourceTable = (mCellSpans as? CellPositionSource)
-        ?.takeIf { it.sourceText == mSourceText }
-    val cells = if (withContext) {
-        cellIndicesForOffsets(mStream, offsets)
-    } else {
-        IntArray(offsets.size) { -1 }
-    }
     val labels = shown.mapIndexed { index, offset ->
         val head = getString(
             R.string.braille_reader_find_dot_item_page,
             index + 1, hits.size, pageOfOffset(offset) + 1)
         val tail = if (withContext && index < ReaderFindLimits.CONTEXT_ITEMS) {
-            hitContextAfter(sourceTable, cells[index], offset)
+            hitContextAfter(outcome.sourceTable, cells[index], offset)
         } else {
             ""
         }
@@ -335,6 +423,9 @@ internal fun BrailleReaderActivity.previewFindHit(offset: Int) {
 
 /** 关掉当前弹窗；若刚才在预览命中，点显器退回正文那一屏。 */
 internal fun BrailleReaderActivity.closeReaderDialog() {
+    // 弹窗关掉时还在跑的查找后台任务一并取消，旧结果不得再弹列表/播报。
+    findJob?.cancel()
+    findToken++
     val wasPreview = mFindPreviewAt >= 0
     readerDialog = null
     if (wasPreview) {
@@ -427,37 +518,39 @@ private fun BrailleReaderActivity.findStreamOffsets(
     hits: List<FindHit>,
     query: String,
     table: CellPositionSource?,
+    stream: CharSequence,
 ): List<Int> {
     if (table != null) {
         val index = findIndexCache.of(table)
+        val cellOffsets = streamCellOffsets(stream)
         return List(hits.size) { i ->
             val cell = index.cellForSourceChar(hits[i].charOffset)
-            if (cell < 0) -1 else streamOffsetForCell(cell)
+            if (cell < 0) -1 else cellOffsets.getOrElse(cell) { -1 }
         }
     }
     // 流里已经有盲文点位却没有源表：映射不出来。宁可报「还没翻译到」，
     // 也不能把原文字下标当流偏移用——那会静默跳到完全无关的位置。
-    if (mStream.any { it.code in 0x2800..0x28FF }) {
+    if (stream.any { it.code in 0x2800..0x28FF }) {
         return List(hits.size) { -1 }
     }
     // 还没翻成点位：阅读流本身就是原文（空行折叠不改变命中顺序），
     // 按同一序号取流内位置即可，不必硬套格表。
-    val direct = FindHits.hits(mStream, query)
+    val direct = FindHits.hits(stream, query)
     return List(hits.size) { i ->
         direct.getOrNull(i)?.charOffset ?: hits[i].charOffset
     }
 }
 
-/** 第 [cell] 个盲文格在阅读流里的字符位置（流里还有段间换行，不是格 + 1）。 */
-private fun BrailleReaderActivity.streamOffsetForCell(cell: Int): Int {
-    var count = 0
-    for (i in mStream.indices) {
-        if (mStream[i].code in 0x2800..0x28FF) {
-            if (count == cell) return i
-            count++
-        }
+/**
+ * 一次遍历阅读流，建立「格序号 → 流内字符位置」表；命中直接查表，
+ * 不再每处命中都从头数格（结果口径不变：换行/回车不计格）。
+ */
+private fun streamCellOffsets(stream: CharSequence): IntArray {
+    val offsets = ArrayList<Int>()
+    for (i in 0 until stream.length) {
+        if (stream[i].code in 0x2800..0x28FF) offsets.add(i)
     }
-    return -1
+    return offsets.toIntArray()
 }
 
 /**

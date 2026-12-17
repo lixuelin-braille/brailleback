@@ -90,12 +90,17 @@ class AccessibilityNodeInfoUtils private constructor() {
                 return null
             }
 
-            var current: AccessibilityNodeInfoCompat? = null
-            var parent: AccessibilityNodeInfoCompat? = AccessibilityNodeInfoCompat.obtain(node)
+            var current: AccessibilityNodeInfoCompat? = AccessibilityNodeInfoCompat.obtain(node)
+            var parent: AccessibilityNodeInfoCompat? = null
 
+            // 向上遍历祖先链：每轮拿到下一层 parent 后回收旧的 current；
+            // 最终返回的 root 不回收，传入的 node 属于调用方，也不回收。
             do {
-                current = parent
                 parent = current?.parent
+                if (parent != null) {
+                    current?.recycle()
+                    current = parent
+                }
             } while (parent != null)
 
             return current
@@ -784,10 +789,16 @@ class AccessibilityNodeInfoUtils private constructor() {
             queue.add(AccessibilityNodeInfoCompat.obtain(node))
 
             while (!queue.isEmpty()) {
-                val item = queue.removeFirst() ?: continue
+                val item = queue.removeFirst()
 
                 if (filter.accept(context, item)) {
-                    return AccessibilityNodeInfoCompat.obtain(item)
+                    // 命中：obtain 出的副本留给调用方，item 与队列中剩余节点全部回收，避免提前 return 泄漏。
+                    val result = AccessibilityNodeInfoCompat.obtain(item)
+                    item.recycle()
+                    while (queue.isNotEmpty()) {
+                        recycleNodes(queue.removeFirst())
+                    }
+                    return result
                 }
 
                 val childCount = item.childCount
@@ -799,6 +810,9 @@ class AccessibilityNodeInfoUtils private constructor() {
                         queue.addLast(child)
                     }
                 }
+
+                // 未命中：取完 children 后回收 item；入队的 child 留待后续出队时按同样路径回收。
+                item.recycle()
             }
 
             return null
@@ -823,7 +837,7 @@ class AccessibilityNodeInfoUtils private constructor() {
             queue.add(AccessibilityNodeInfoCompat.obtain(node))
 
             while (!queue.isEmpty()) {
-                val item = queue.removeFirst() ?: continue
+                val item = queue.removeFirst()
 
                 if (filter.accept(context, item)) {
                     toReturn.add(AccessibilityNodeInfoCompat.obtain(item))
@@ -838,6 +852,9 @@ class AccessibilityNodeInfoUtils private constructor() {
                         queue.addLast(child)
                     }
                 }
+
+                // 命中/未命中都在本轮结束后回收 item；返回列表里的是 obtain 出的副本，不回收。
+                item.recycle()
             }
 
             return toReturn

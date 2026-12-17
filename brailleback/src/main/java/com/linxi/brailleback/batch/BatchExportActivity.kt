@@ -202,7 +202,14 @@ class BatchExportActivity : AppCompatActivity() {
         destroyed = true
         // 有前台服务在跑就让它跑完：页面销毁不再等于任务中止（锁屏、按返回都走这条路）。
         // 真正中止只有两种：用户点停止、或在通知上点取消。
-        if (!BatchRunTracker.running) {
+        if (BatchRunTracker.running && pendingConflicts.isNotEmpty()) {
+            // 覆盖确认挂起、尚未真正开跑：清单线程已退出，没有在跑的书；
+            // 兜底回收状态板与前台服务，避免通知常驻、服务不退出。
+            stopRequested = true
+            translatorManager?.shutdown()
+            BatchRunTracker.stop()
+            BatchExportService.stop(this)
+        } else if (!BatchRunTracker.running) {
             stopRequested = true
             translatorManager?.shutdown()
         }
@@ -377,6 +384,9 @@ class BatchExportActivity : AppCompatActivity() {
         confirmLabel = null
         phase = BatchPhase.RUNNING
         val planned = pendingPlanned
+        // 确认已通过：挂起现场清空，pendingConflicts 不再作为「等待确认」的标记。
+        pendingPlanned = emptyList()
+        pendingConflicts = emptyList()
         Thread {
             val translator = awaitTranslator(TRANSLATOR_WAIT_MS)
             runQueue(dir, planned, translator, DuplicatePolicy.OVERWRITE)

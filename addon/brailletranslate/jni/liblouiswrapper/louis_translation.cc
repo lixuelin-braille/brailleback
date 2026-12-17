@@ -68,6 +68,35 @@ jobject create_array_list(JNIEnv* env, jintArray int_array) {
   return list_object;
 }
 
+// RAII guard that releases GetStringChars chars when leaving the function.
+struct JniStringCharsRelease {
+  JNIEnv* env;
+  jstring str;
+  const jchar* chars;
+  JniStringCharsRelease(JNIEnv* e, jstring s, const jchar* c)
+      : env(e), str(s), chars(c) {}
+  ~JniStringCharsRelease() {
+    if (chars) {
+      env->ReleaseStringChars(str, chars);
+    }
+  }
+};
+
+// RAII guard that releases GetStringUTFChars UTF-8 bytes when leaving the
+// function.
+struct JniStringUtfRelease {
+  JNIEnv* env;
+  jstring str;
+  const char* utf;
+  JniStringUtfRelease(JNIEnv* e, jstring s, const char* u)
+      : env(e), str(s), utf(u) {}
+  ~JniStringUtfRelease() {
+    if (utf) {
+      env->ReleaseStringUTFChars(str, utf);
+    }
+  }
+};
+
 // Translates print-characters to braille-cells. It returns a TranslationResult
 // object.
 JNIEXPORT jobject JNICALL JNI_METHOD(translateNative)(JNIEnv* env, jclass clazz,
@@ -75,8 +104,16 @@ JNIEXPORT jobject JNICALL JNI_METHOD(translateNative)(JNIEnv* env, jclass clazz,
                                                       jstring tableName,
                                                       jint cursorPosition) {
   jstring text = (jstring)env->CallObjectMethod(charSequence, method_toString);
+  if (text == nullptr) {
+    return nullptr;
+  }
   const jchar* text_utf16 = env->GetStringChars(text, nullptr);
   const char* table_name_utf8 = env->GetStringUTFChars(tableName, nullptr);
+  JniStringCharsRelease text_utf16_guard(env, text, text_utf16);
+  JniStringUtfRelease table_utf8_guard(env, tableName, table_name_utf8);
+  if (text_utf16 == nullptr || table_name_utf8 == nullptr) {
+    return nullptr;
+  }
   const int in_len = env->GetStringLength(text);
   std::vector<int> output_pos(in_len);  // Maps char -> cell pos.
 
@@ -186,6 +223,7 @@ JNIEXPORT jstring JNICALL JNI_METHOD(backTranslateNative)(
   if (!table_name_utf8) {
     return nullptr;
   }
+  JniStringUtfRelease table_utf8_guard(env, tableName, table_name_utf8);
 
   const int in_len = env->GetArrayLength(cells);
   jbyte* cells_bytes = env->GetByteArrayElements(cells, nullptr);

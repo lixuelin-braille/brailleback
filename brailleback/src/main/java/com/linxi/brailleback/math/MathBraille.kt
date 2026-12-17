@@ -96,7 +96,20 @@ object MathBraille {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = false
         factory.isValidating = false
+        // 公式来自外部粘贴；关闭 DTD、外部实体与 XInclude。部分 XML 实现不支持
+        // 这些特性时会抛异常，忽略即可，不影响普通 MathML 解析。
+        runCatching {
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            factory.isXIncludeAware = false
+        }
+        factory.isExpandEntityReferences = false
         val builder = factory.newDocumentBuilder()
+        builder.setEntityResolver(org.xml.sax.EntityResolver { _, _ ->
+            org.xml.sax.InputSource(StringReader(""))
+        })
         return try {
             builder.parse(org.xml.sax.InputSource(StringReader(text)))
         } catch (e: org.xml.sax.SAXException) {

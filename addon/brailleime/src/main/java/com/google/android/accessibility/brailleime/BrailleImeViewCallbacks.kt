@@ -91,7 +91,8 @@ class BrailleImeViewCallbacks(private val ime: BrailleIme) {
       }
 
       override fun isHideScreenMode(): Boolean {
-        return BrailleIme.talkBackForBrailleIme!!.isHideScreenMode()
+        return BrailleIme.talkBackForBrailleIme != null &&
+          BrailleIme.talkBackForBrailleIme!!.isHideScreenMode()
       }
     }
 

@@ -108,7 +108,7 @@ class EscapeReminder(context: Context, private val callback: Callback) {
   /** Increase exit keyboard counter to decide whether to announce reminder. */
   fun increaseExitKeyboardCounter() {
     exitKeyboardCounter++
-    if (optionsDialogCounter <= MAX_EXIT_KEYBOARD_COUNT) {
+    if (exitKeyboardCounter <= MAX_EXIT_KEYBOARD_COUNT) {
       BrailleUserPreferences.writeExitKeyboardCount(context, exitKeyboardCounter)
     }
   }

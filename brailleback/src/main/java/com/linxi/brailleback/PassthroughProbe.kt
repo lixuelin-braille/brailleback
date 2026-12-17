@@ -39,6 +39,9 @@ import kotlinx.coroutines.launch
 /**
  * 触摸探索透传探针（实验性，临时验证代码）。
  *
+ * <p>安全门控：仅 debug 构建由 BrailleBackService 在 {@link #install} 处注册；release 构建不安装本探针，
+ * 不注册导出的 {@code RECEIVER_EXPORTED} 接收器，第三方应用无法广播 {@link #ACTION} 开关触摸探索直通区。
+ *
  * <p>目的只有一个：回答一个此前只有文档推断、没有真机证据的问题—— {@code
  * setTouchExplorationPassthroughRegion()} 设下的区域，是只对调用者自己生效，还是对所有正在运行的读屏软件
  * 一起生效（display 级共享）。

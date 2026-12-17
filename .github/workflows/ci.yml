@@ -2,6 +2,7 @@ name: CI
 
 # 两条门禁：JVM 单元测试 + lint（error 级）。
 # 本机实测：单元测试 211 个套件 / 1671 个用例（app 168/1412 + service 43/259），约 1 分钟；lint 首次约 2 分钟。
+# 单测门禁已覆盖 addon/braillecommon、addon/brailleime；addon 的 detekt/lint 基线问题另行处理。
 #
 # 三个与仓库形态有关的必要处理，别删：
 #   1. 仓库在 Windows 上维护，gradlew 在索引里是 100644（无执行位），
@@ -41,8 +42,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # addon 下仅 braillecommon、brailleime 有测试源，已纳入单测门禁；其余 addon 模块无测试。
       - name: 跑单元测试
-        run: ./gradlew :brailleback:testDebugUnitTest :service:testDebugUnitTest --console=plain -x verifyNativeLibs
+        run: ./gradlew :brailleback:testDebugUnitTest :service:testDebugUnitTest :addon:braillecommon:testDebugUnitTest :addon:brailleime:testDebugUnitTest --console=plain -x verifyNativeLibs
 
       - name: 汇总用例数
         if: always()
@@ -52,7 +54,9 @@ jobs:
           total = fail = 0
           suites = 0
           for path in glob.glob('brailleback/build/test-results/testDebugUnitTest/TEST-*.xml') + \
-                      glob.glob('service/build/test-results/testDebugUnitTest/TEST-*.xml'):
+                      glob.glob('service/build/test-results/testDebugUnitTest/TEST-*.xml') + \
+                      glob.glob('addon/braillecommon/build/test-results/testDebugUnitTest/TEST-*.xml') + \
+                      glob.glob('addon/brailleime/build/test-results/testDebugUnitTest/TEST-*.xml'):
               root = ET.parse(path).getroot()
               suites += 1
               total += int(root.get('tests', 0))
@@ -68,6 +72,8 @@ jobs:
           path: |
             brailleback/build/test-results/testDebugUnitTest
             service/build/test-results/testDebugUnitTest
+            addon/braillecommon/build/test-results/testDebugUnitTest
+            addon/brailleime/build/test-results/testDebugUnitTest
           retention-days: 14
 
   detekt:
