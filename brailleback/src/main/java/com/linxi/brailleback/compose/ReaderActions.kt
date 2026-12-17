@@ -76,6 +76,8 @@ internal class ReaderDialogActions(
     val onDeletePick: (Int) -> Unit = {},
     val onGotoConfirm: (Int) -> Unit = {},
     val onExportPick: (Int) -> Unit = {},
+    /** 导出进行中的「取消导出」按钮：设协作式取消标记并切到正在取消提示。 */
+    val onExportCancel: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
 )
 

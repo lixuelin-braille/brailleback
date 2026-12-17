@@ -22,6 +22,46 @@ object BrailleAudit {
         return AuditReport(issues)
     }
 
+    /**
+     * 流式体检：逐段消费 [paragraphs]，不在内存里保留整本行模型，也不多次遍历它。
+     *
+     * 检查口径与 [audit] 完全一致，问题顺序也按「未覆盖字符 → 超宽行 → 避头尾 →
+     * 缩写密度 → 末行孤字」汇总，便于导出链路把整份体检适配层换成惰性序列。
+     */
+    fun auditStreaming(
+        paragraphs: Sequence<List<AuditLine>>,
+        geometry: AuditGeometry = AuditGeometry(),
+        sourceParagraphs: List<String> = emptyList(),
+        coveredChars: Set<Char> = emptySet(),
+        segments: List<AuditSegment> = emptyList(),
+        abbreviationThreshold: Double = AuditInput.DEFAULT_ABBREVIATION_THRESHOLD,
+    ): AuditReport {
+        val metadata = AuditInput(
+            sourceParagraphs = sourceParagraphs,
+            coveredChars = coveredChars,
+            segments = segments,
+            geometry = geometry,
+            abbreviationThreshold = abbreviationThreshold,
+        )
+        val overwide = ArrayList<AuditIssue>()
+        val punctuation = ArrayList<AuditIssue>()
+        val orphan = ArrayList<AuditIssue>()
+        paragraphs.forEachIndexed { index, lines ->
+            for (line in lines) {
+                checkOverwideLine(line, geometry.columns, overwide)
+                checkPunctuationLine(line, punctuation)
+            }
+            checkOrphanParagraph(index, lines, orphan)
+        }
+        val issues = ArrayList<AuditIssue>()
+        issues += checkUnmappedCharacters(metadata)
+        issues += overwide
+        issues += punctuation
+        issues += checkContractionDensity(metadata)
+        issues += orphan
+        return AuditReport(issues)
+    }
+
     // ── 1. 未覆盖字符 ──────────────────────────────────────────────────────
 
     private fun checkUnmappedCharacters(input: AuditInput): List<AuditIssue> {
@@ -55,19 +95,25 @@ object BrailleAudit {
     private fun checkOverwideLines(input: AuditInput): List<AuditIssue> {
         val columns = input.geometry.columns
         val out = ArrayList<AuditIssue>()
-        for (line in input.paragraphs.flatten()) {
-            val cells = line.text.count { it != '\r' && it != '\n' }
-            if (cells > columns) {
-                out += AuditIssue(
-                    kind = AuditIssueKind.OVERWIDE_LINE,
-                    message = "第 ${line.page} 页第 ${line.lineInPage} 行超宽，" +
-                        "$cells 方，超出 ${cells - columns} 方",
-                    page = line.page,
-                    line = line.lineInPage,
-                )
+        for (paragraph in input.paragraphs) {
+            for (line in paragraph) {
+                checkOverwideLine(line, columns, out)
             }
         }
         return out
+    }
+
+    private fun checkOverwideLine(line: AuditLine, columns: Int, out: MutableList<AuditIssue>) {
+        val cells = line.text.count { it != '\r' && it != '\n' }
+        if (cells > columns) {
+            out += AuditIssue(
+                kind = AuditIssueKind.OVERWIDE_LINE,
+                message = "第 ${line.page} 页第 ${line.lineInPage} 行超宽，" +
+                    "$cells 方，超出 ${cells - columns} 方",
+                page = line.page,
+                line = line.lineInPage,
+            )
+        }
     }
 
     // ── 3. 避头尾点违例 ────────────────────────────────────────────────────
@@ -94,29 +140,35 @@ object BrailleAudit {
 
     private fun checkPunctuationAvoidance(input: AuditInput): List<AuditIssue> {
         val out = ArrayList<AuditIssue>()
-        for (line in input.paragraphs.flatten()) {
-            val head = endpointChar(line, fromHead = true)
-            if (head != null && head in closingPunctuation) {
-                out += AuditIssue(
-                    kind = AuditIssueKind.PUNCTUATION_AVOIDANCE,
-                    message = "第 ${line.page} 页第 ${line.lineInPage} 行行首为闭标点" +
-                        "「$head」，违反避头点规则",
-                    page = line.page,
-                    line = line.lineInPage,
-                )
-            }
-            val tail = endpointChar(line, fromHead = false)
-            if (tail != null && tail in openingPunctuation) {
-                out += AuditIssue(
-                    kind = AuditIssueKind.PUNCTUATION_AVOIDANCE,
-                    message = "第 ${line.page} 页第 ${line.lineInPage} 行行尾为开标点" +
-                        "「$tail」，违反避尾点规则",
-                    page = line.page,
-                    line = line.lineInPage,
-                )
+        for (paragraph in input.paragraphs) {
+            for (line in paragraph) {
+                checkPunctuationLine(line, out)
             }
         }
         return out
+    }
+
+    private fun checkPunctuationLine(line: AuditLine, out: MutableList<AuditIssue>) {
+        val head = endpointChar(line, fromHead = true)
+        if (head != null && head in closingPunctuation) {
+            out += AuditIssue(
+                kind = AuditIssueKind.PUNCTUATION_AVOIDANCE,
+                message = "第 ${line.page} 页第 ${line.lineInPage} 行行首为闭标点" +
+                    "「$head」，违反避头点规则",
+                page = line.page,
+                line = line.lineInPage,
+            )
+        }
+        val tail = endpointChar(line, fromHead = false)
+        if (tail != null && tail in openingPunctuation) {
+            out += AuditIssue(
+                kind = AuditIssueKind.PUNCTUATION_AVOIDANCE,
+                message = "第 ${line.page} 页第 ${line.lineInPage} 行行尾为开标点" +
+                    "「$tail」，违反避尾点规则",
+                page = line.page,
+                line = line.lineInPage,
+            )
+        }
     }
 
     /** 取行首/行尾第一个非空字符；优先用原文，缺失时退回中间态文本。 */
@@ -155,20 +207,24 @@ object BrailleAudit {
     private fun checkOrphanLines(input: AuditInput): List<AuditIssue> {
         val out = ArrayList<AuditIssue>()
         input.paragraphs.forEachIndexed { index, lines ->
-            val last = lines.lastOrNull { line -> line.text.any { !isBlankCell(it) } }
-                ?: return@forEachIndexed
-            val realChars = last.text.filter { !isBlankCell(it) }
-            if (realChars.length == 1) {
-                val ch = last.sourceText?.lastNonBlank() ?: realChars[0]
-                out += AuditIssue(
-                    kind = AuditIssueKind.ORPHAN_LINE,
-                    message = "第 ${index + 1} 段末行只剩 1 个字「$ch」，属孤字",
-                    page = last.page,
-                    line = last.lineInPage,
-                )
-            }
+            checkOrphanParagraph(index, lines, out)
         }
         return out
+    }
+
+    private fun checkOrphanParagraph(index: Int, lines: List<AuditLine>, out: MutableList<AuditIssue>) {
+        val last = lines.lastOrNull { line -> line.text.any { !isBlankCell(it) } }
+            ?: return
+        val realChars = last.text.filter { !isBlankCell(it) }
+        if (realChars.length == 1) {
+            val ch = last.sourceText?.lastNonBlank() ?: realChars[0]
+            out += AuditIssue(
+                kind = AuditIssueKind.ORPHAN_LINE,
+                message = "第 ${index + 1} 段末行只剩 1 个字「$ch」，属孤字",
+                page = last.page,
+                line = last.lineInPage,
+            )
+        }
     }
 
     // ── 工具 ───────────────────────────────────────────────────────────────

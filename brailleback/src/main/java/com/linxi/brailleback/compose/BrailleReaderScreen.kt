@@ -198,6 +198,17 @@ internal sealed interface ReaderDialog {
         val descriptions: List<String>,
         val hint: String,
     ) : ReaderDialog
+    /**
+     * 导出进度：确定进度给 [progress]（0..1），null 表示不确定进度。
+     * 取消按钮触发后 [cancelEnabled] 变 false 并切到「正在取消…」，防止重复触发。
+     */
+    data class ExportProgress(
+        val title: String,
+        val message: String,
+        val cancelLabel: String,
+        val progress: Float? = null,
+        val cancelEnabled: Boolean = true,
+    ) : ReaderDialog
     data class FontSize(val title: String, val labels: List<String>) : ReaderDialog
     /** 翻译菜单：标题、条目、每条的说明、以及每条对应的动作。 */
     data class Translate(
@@ -405,7 +416,8 @@ private fun ReaderDialogHost(
         is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters -> TocDialogHost(dialog, labels, actions)
         is ReaderDialog.DeleteBookmark, is ReaderDialog.Goto,
         is ReaderDialog.PageLine -> PageDialogHost(dialog, labels, actions, scroll)
-        is ReaderDialog.ExportFormat -> ExportDialogHost(dialog, labels, actions)
+        is ReaderDialog.ExportFormat, is ReaderDialog.ExportProgress ->
+            ExportDialogHost(dialog, labels, actions)
         is ReaderDialog.FontSize, is ReaderDialog.Translate,
         is ReaderDialog.More -> MoreDialogHost(dialog, labels, actions)
         is ReaderDialog.FindInput, is ReaderDialog.FindHits -> FindDialogHost(dialog, labels, actions)
@@ -482,6 +494,10 @@ private fun ExportDialogHost(
             ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
                 descriptions = dialog.descriptions, hint = dialog.hint),
             onPick = d.onExportPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportProgress -> ExportProgressDialog(
+            dialog = dialog,
+            onCancel = d.onExportCancel,
+        )
         else -> Unit
     }
 }

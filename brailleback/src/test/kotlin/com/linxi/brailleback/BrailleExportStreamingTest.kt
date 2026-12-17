@@ -132,6 +132,32 @@ class BrailleExportStreamingTest {
     }
 
     @Test
+    fun progressCallbackIsMonotonicAndReachesSourceTotal() {
+        val big = buildString {
+            repeat(1500) {
+                append(cell(1).toString().repeat(5)).append(blank)
+                append(cell(2).toString().repeat(5)).append('\n')
+            }
+        }
+        val total = BrailleExporter.normalizeStream(big).length
+        for (format in listOf(
+            BrailleExportFormat.BRF,
+            BrailleExportFormat.BRL,
+            BrailleExportFormat.UNICODE_TXT,
+        )) {
+            val seen = ArrayList<Int>()
+            BrailleExporter.exportStreaming(
+                big, format, PageGeometry(20, 25), BrailleWrapMode.WORD,
+                onProgress = { processed -> seen += processed },
+            ) { _ -> }
+            assertTrue("$format 应回调进度", seen.isNotEmpty())
+            assertEquals("$format 最终进度应等于源总长", total, seen.last())
+            assertTrue("$format 进度必须单调不减",
+                seen.zipWithNext().all { (a, b) -> b >= a })
+        }
+    }
+
+    @Test
     fun txtCancellationStillRespectsBatchBoundary() {
         val big = buildString { repeat(20_000) { append(cell(1)) } }
         var calls = 0

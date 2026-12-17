@@ -323,6 +323,13 @@
     <string name="braille_reader_export_toc_empty">No chapters found in this book; table of contents not generated</string>
     <string name="braille_reader_export_fail">Export failed: cannot write to the selected location, try another folder</string>
     <string name="braille_reader_export_cancelled">Export cancelled</string>
+    <string name="braille_reader_export_progress_title">Exporting</string>
+    <string name="braille_reader_export_progress_message">Exporting… %1$d%%</string>
+    <string name="braille_reader_export_progress_preparing">Counting pages and preparing to export…</string>
+    <string name="braille_reader_export_progress_checking">Checking layout…</string>
+    <string name="braille_reader_export_cancel_action">Cancel export</string>
+    <string name="braille_reader_export_cancelling">Cancelling…</string>
+    <string name="braille_reader_export_cancelled_cleaned">Export cancelled; the unfinished file was deleted</string>
     <string name="braille_reader_export_empty">Nothing to export</string>
     <string name="braille_reader_export_warn_unmappable">Unmappable cells: %1$d</string>
     <string name="braille_reader_export_warn_dropped">Dropped print characters: %1$d</string>

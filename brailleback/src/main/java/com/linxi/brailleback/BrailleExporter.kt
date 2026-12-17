@@ -249,8 +249,9 @@ object BrailleExporter {
     private const val CRLF = "\r\n"
     private const val BLANK = '\u2800'
 
-    /** 文本流式分批交给 sink 的字符数；同时是取消检查的粒度。 */
+    /** 文本流式分批交给 sink 的字符数；同时是取消检查与进度回调的粒度。 */
     private const val TXT_BATCH_CHARS = 4096
+    private const val PROGRESS_BATCH_CHARS = 4096
 
     /**
      * 把阅读流 [stream] 按 [format] 编码，版面取 [geometry]。
@@ -259,11 +260,15 @@ object BrailleExporter {
      * 整行找不到空方（超长词、长英文数字串）才按方数硬切。
      * 传 [BrailleWrapMode.CELL] 可回到改造前的纯方数硬切，用于字节基线对照。
      *
+     * 实现上直接复用 [exportStreaming] 并收集全部片段，不再保留另一套整份编码路径；
+     * 字节输出、页眉、计数与取消口径因此在结构上只有一份。
+     *
      * 计数口径：
      * - unmappableCells：八点（点位 ≥64）或 NABCC 表外的盲方；BRF 回写成 `?`，
      *   BRL / 文本格式保留原字符但仍计数。
      * - droppedChars：混入的明眼字符（非盲文、非结构符），导出时丢弃并计数。
      */
+    @Suppress("LongParameterList")
     fun export(
         stream: String,
         format: BrailleExportFormat,
@@ -273,37 +278,32 @@ object BrailleExporter {
         pageHeader: ((Int) -> String)? = null,
         listCells: Set<Int> = emptySet(),
     ): BrailleExportResult {
-        // 阳光格式（U+E234～U+E273）先逐字换成 Unicode 盲文再编码：
-        // 阅读流按点心点位发到点显器没问题，但写盘侧只认 U+2800 系列，
-        // 不转码会把整本书当作「明眼字符」全部丢弃。
-        val source = normalizeStream(stream)
-        return when (format) {
-            BrailleExportFormat.BRF ->
-                exportBrf(source, geometry, wrapMode, rules, pageHeader, listCells)
-            BrailleExportFormat.BRL -> exportBrl(source, geometry, wrapMode, rules, listCells)
-            BrailleExportFormat.UNICODE_TXT -> exportUnicodeTxt(source)
-            // 汉字版要过反译引擎，不是点位重排：走 ReaderExport.startHanziExport。
-            BrailleExportFormat.HANZI_TXT ->
-                error("汉字版走反译导出，不应调用 BrailleExporter.export")
-            // 原文件另存不走编码层：字节原样复制在 ReaderExport.onOriginalExportUri。
-            BrailleExportFormat.ORIGINAL ->
-                error("原文件另存不经过编码层，不应调用 BrailleExporter.export")
-            // 目录页是独立生成的一小份 BRF：走 ReaderExport.startTocExport。
-            BrailleExportFormat.TOC_BRF ->
-                error("目录导出走独立入口，不应调用 BrailleExporter.export")
-        }
+        val content = StringBuilder()
+        val result = exportStreaming(
+            stream = stream,
+            format = format,
+            geometry = geometry,
+            wrapMode = wrapMode,
+            rules = rules,
+            pageHeader = pageHeader,
+            listCells = listCells,
+        ) { part -> content.append(part) }
+        return result.copy(content = content.toString())
     }
 
     /**
      * 流式导出：成型的页 / 行 / 字符逐段交给 [sink]，不驻留整份输出串与整份字节数组。
      *
-     * 折行、缩进、避头尾、页眉口径与 [export] 完全一致；区别只在产物落点——
+     * 折行、缩进、避头尾、页眉口径就是导出唯一实现（[export] 也委托到这里）；
      * 千万格级大书走这条路径时，堆里不再同时持有「全部原始行 + 全部折行结果 +
      * 整份输出串 + 整份字节数组」四份大对象。[isCancelled] 在段落 / 分页边界回调，
      * 返回真即抛 [ExportCancelledException] 中止；为 null 时不检查（旧调用方默认行为）。
      *
+     * [onProgress] 按已处理的源字符数周期回调（约每 4096 字符一次，结束时补一次），
+     * 供导出界面显示进度；为 null 时不统计。
+     *
      * [sink] 收到的片段已带必要分隔（CRLF、FF+CRLF），调用方直接写盘即可。
-     * 返回的 [BrailleExportResult.content] 为空串，只带三类计数；需要整份内容仍用 [export]。
+     * 返回的 [BrailleExportResult.content] 为空串，只带三类计数；需要整份内容用 [export]。
      */
     @Suppress("LongParameterList")
     fun exportStreaming(
@@ -315,25 +315,35 @@ object BrailleExporter {
         pageHeader: ((Int) -> String)? = null,
         listCells: Set<Int> = emptySet(),
         isCancelled: (() -> Boolean)? = null,
+        onProgress: ((processedChars: Int) -> Unit)? = null,
         sink: (String) -> Unit,
     ): BrailleExportResult {
         val source = normalizeStream(stream)
         return when (format) {
             BrailleExportFormat.BRF ->
-                exportStreamingBrf(source, geometry, wrapMode, rules, pageHeader, listCells, isCancelled, sink)
+                exportStreamingBrf(
+                    source, geometry, wrapMode, rules, pageHeader, listCells,
+                    isCancelled, onProgress, sink)
             BrailleExportFormat.BRL ->
-                exportStreamingBrl(source, geometry, wrapMode, rules, listCells, isCancelled, sink)
-            BrailleExportFormat.UNICODE_TXT -> exportStreamingTxt(source, isCancelled, sink)
+                exportStreamingBrl(
+                    source, geometry, wrapMode, rules, listCells,
+                    isCancelled, onProgress, sink)
+            BrailleExportFormat.UNICODE_TXT ->
+                exportStreamingTxt(source, isCancelled, onProgress, sink)
+            // 汉字版要过反译引擎，不是点位重排：走 ReaderExport.startHanziExport。
             BrailleExportFormat.HANZI_TXT ->
                 error("汉字版走反译导出，不应调用 BrailleExporter.exportStreaming")
+            // 原文件另存不走编码层：字节原样复制在 ReaderExport.onOriginalExportUri。
             BrailleExportFormat.ORIGINAL ->
                 error("原文件另存不经过编码层，不应调用 BrailleExporter.exportStreaming")
+            // 目录页是独立生成的一小份 BRF：走 ReaderExport.startTocExport。
             BrailleExportFormat.TOC_BRF ->
                 error("目录导出走独立入口，不应调用 BrailleExporter.exportStreaming")
         }
     }
 
-    /** BRF 流式：逐页交给 [BraillePagedWriter]，页间补 FF+CRLF（与 [exportBrf] 分隔一致）。 */
+    /** BRF 流式：逐页交给 [BraillePagedWriter]，页间补 FF+CRLF（整份导出同口径）。 */
+    @Suppress("LongParameterList")
     private fun exportStreamingBrf(
         source: String,
         geometry: PageGeometry,
@@ -342,6 +352,7 @@ object BrailleExporter {
         pageHeader: ((Int) -> String)?,
         listCells: Set<Int>,
         isCancelled: (() -> Boolean)?,
+        onProgress: ((Int) -> Unit)?,
         sink: (String) -> Unit,
     ): BrailleExportResult {
         val pager = BraillePagedWriter(
@@ -351,6 +362,7 @@ object BrailleExporter {
             pageHeader = pageHeader,
             listCells = listCells,
             isCancelled = isCancelled,
+            onProgress = onProgress,
         ) { index, text ->
             if (index > 0) sink("$FORM_FEED$CRLF")
             sink(text)
@@ -360,7 +372,8 @@ object BrailleExporter {
         return BrailleExportResult("", pager.unmappable, pager.dropped, pager.eightDot)
     }
 
-    /** BRL 流式：逐段折行后逐行交给 sink，行间 CRLF；计数口径同 [exportBrl]。 */
+    /** BRL 流式：逐段折行后逐行交给 sink，行间 CRLF；计数口径与整份导出一致。 */
+    @Suppress("LongParameterList")
     private fun exportStreamingBrl(
         source: String,
         geometry: PageGeometry,
@@ -368,12 +381,15 @@ object BrailleExporter {
         rules: BrailleBreakRules?,
         listCells: Set<Int>,
         isCancelled: (() -> Boolean)?,
+        onProgress: ((Int) -> Unit)?,
         sink: (String) -> Unit,
     ): BrailleExportResult {
         var dropped = 0
         var eightDot = 0
         var cellsBefore = 0
         var firstLine = true
+        var processed = 0
+        var sinceProgress = 0
         val line = StringBuilder()
 
         fun flushRawLine() {
@@ -395,6 +411,11 @@ object BrailleExporter {
         }
 
         for (c in source) {
+            processed++
+            if (onProgress != null && ++sinceProgress >= PROGRESS_BATCH_CHARS) {
+                onProgress(processed)
+                sinceProgress = 0
+            }
             when {
                 c == '\n' -> flushRawLine()
                 c == '\r' -> Unit
@@ -407,20 +428,24 @@ object BrailleExporter {
             }
         }
         flushRawLine()
+        onProgress?.invoke(processed)
         return BrailleExportResult("", 0, dropped, eightDot)
     }
 
-    /** 文本流式：逐字符过滤后分批交给 sink；不折行、不插分页符，口径同 [exportUnicodeTxt]。 */
+    /** 文本流式：逐字符过滤后分批交给 sink；不折行、不插分页符，口径同整份导出。 */
     private fun exportStreamingTxt(
         source: String,
         isCancelled: (() -> Boolean)?,
+        onProgress: ((Int) -> Unit)?,
         sink: (String) -> Unit,
     ): BrailleExportResult {
         var dropped = 0
         var eightDot = 0
+        var processed = 0
         val batch = StringBuilder()
         var sinceCheck = 0
         for (c in source) {
+            processed++
             when {
                 c == '\n' || c == '\r' -> batch.append(c)
                 c.code in 0x2800..0x28FF -> {
@@ -434,9 +459,11 @@ object BrailleExporter {
                 sink(batch.toString())
                 batch.clear()
                 sinceCheck = 0
+                onProgress?.invoke(processed)
             }
         }
         if (batch.isNotEmpty()) sink(batch.toString())
+        onProgress?.invoke(processed)
         return BrailleExportResult("", 0, dropped, eightDot)
     }
 
@@ -453,96 +480,6 @@ object BrailleExporter {
      */
     fun normalizeStream(stream: String): String =
         BrailleFileDecoder.sunshineToUnicode(stream)
-
-    /** BRF：Unicode 盲文回写 NABCC ASCII，按几何折行、CRLF、每 [linesPerPage] 行一个 FF。 */
-    private fun exportBrf(
-        stream: String,
-        geometry: PageGeometry,
-        wrapMode: BrailleWrapMode,
-        rules: BrailleBreakRules? = null,
-        pageHeader: ((Int) -> String)? = null,
-        listCells: Set<Int> = emptySet(),
-    ): BrailleExportResult {
-        val lines = ArrayList<String>()
-        // 每段的起始格号（不含段落换行）：避头尾规则表按格下标查，折行时必须
-        // 知道这一段从第几格开始，否则跨段后会整体错位一格。
-        val lineStarts = ArrayList<Int>()
-        var cellsBefore = 0
-        var unmappable = 0
-        var dropped = 0
-        var eightDot = 0
-        val line = StringBuilder()
-
-        fun flushLine() {
-            lines.add(line.toString())
-            lineStarts.add(cellsBefore - line.length)
-            line.clear()
-        }
-
-        for (c in stream) {
-            when {
-                c == '\n' -> flushLine()
-                c == '\r' -> Unit
-                c.code in 0x2800..0x28FF -> {
-                    val dots = c.code - 0x2800
-                    if (dots >= 64) eightDot++
-                    val mask6 = dots and 0x3F
-                    if (c == BLANK || mask6 == 0) {
-                        line.append(' ')
-                    } else {
-                        val ascii = BrailleFileDecoder.dotsToAscii(mask6)
-                        if (ascii == null) {
-                            unmappable++
-                            line.append('?')
-                        } else {
-                            line.append(ascii)
-                        }
-                    }
-                    cellsBefore++
-                }
-                else -> dropped++
-            }
-        }
-        flushLine()
-
-        val wrapped = ArrayList<String>()
-        for ((idx, raw) in lines.withIndex()) {
-            // NABCC 侧空方已经回写成 ASCII 空格，按词断就以空格为断点。
-            val indent = listIndentFor(raw, lineStarts[idx], ' ', listCells, geometry.columns)
-            val body = if (indent.isEmpty()) raw else raw.substring(raw.indexOfFirst { it != ' ' })
-            val bodyStart = lineStarts[idx] + (raw.length - body.length)
-            wrapped += BrailleLineWrap.wrap(
-                body, geometry.columns, wrapMode, ' ', rules, bodyStart, indent)
-        }
-
-        val sb = StringBuilder()
-        if (pageHeader == null) {
-            wrapped.forEachIndexed { idx, l ->
-                if (idx > 0) sb.append(CRLF)
-                sb.append(l)
-                // 末页不挂尾 FF；满 linesPerPage 行且后面还有内容才插换页符。
-                if ((idx + 1) % geometry.linesPerPage == 0 && idx != wrapped.lastIndex) {
-                    sb.append(FORM_FEED)
-                }
-            }
-        } else {
-            // 页眉占每页第一行，正文容量相应少一行；只在导出路径生效，显示路径不动。
-            // 页数极少（1~2 行一页）时保底留一行正文，否则整页只剩页码。
-            val contentLines = (geometry.linesPerPage - 1).coerceAtLeast(1)
-            wrapped.forEachIndexed { idx, l ->
-                val lineInPage = idx % contentLines
-                if (lineInPage == 0) {
-                    if (idx > 0) sb.append(FORM_FEED).append(CRLF)
-                    sb.append(brfPageHeader(pageHeader(idx / contentLines + 1), geometry.columns))
-                    sb.append(CRLF)
-                } else {
-                    sb.append(CRLF)
-                }
-                sb.append(l)
-            }
-        }
-        return BrailleExportResult(sb.toString(), unmappable, dropped, eightDot)
-    }
 
     /**
      * 列表项行的悬垂缩进前缀：行首实方落在 [listCells] 里就返回两方空方，否则空串。
@@ -565,90 +502,6 @@ object BrailleExporter {
     }
 
     /**
-     * 页眉一行：把 Unicode 盲文（U+2800 系列）按正文同一套 NABCC 映射写成 ASCII 盲文，
-     * 并在方数内居中。超宽直接截断——页眉不能把版面撑破。
-     */
-    private fun brfPageHeader(cells: String, columns: Int): String {
-        val sb = StringBuilder(cells.length)
-        for (c in cells) {
-            when {
-                c.code in 0x2801..0x28FF ->
-                    sb.append(BrailleFileDecoder.dotsToAscii(c.code - 0x2800) ?: '?')
-                c == ' ' -> sb.append(' ')
-                else -> Unit
-            }
-        }
-        if (sb.length > columns) return sb.substring(0, columns)
-        val pad = (columns - sb.length) / 2
-        return " ".repeat(pad) + sb
-    }
-
-    /** BRL：保留 Unicode 盲文不退化 ASCII，按几何折行、CRLF，不插 FF。 */
-    private fun exportBrl(
-        stream: String,
-        geometry: PageGeometry,
-        wrapMode: BrailleWrapMode,
-        rules: BrailleBreakRules? = null,
-        listCells: Set<Int> = emptySet(),
-    ): BrailleExportResult {
-        val lines = ArrayList<String>()
-        val lineStarts = ArrayList<Int>()
-        var cellsBefore = 0
-        var dropped = 0
-        var eightDot = 0
-        val line = StringBuilder()
-
-        fun flushLine() {
-            lines.add(line.toString())
-            lineStarts.add(cellsBefore - line.length)
-            line.clear()
-        }
-
-        for (c in stream) {
-            when {
-                c == '\n' -> flushLine()
-                c == '\r' -> Unit
-                c.code in 0x2800..0x28FF -> {
-                    if (c.code - 0x2800 >= 64) eightDot++
-                    line.append(c)
-                    cellsBefore++
-                }
-                else -> dropped++
-            }
-        }
-        flushLine()
-
-        val wrapped = ArrayList<String>()
-        for ((idx, raw) in lines.withIndex()) {
-            // BRL 保留原字符，空方仍是 U+2800，按词断就以它作断点。
-            val indent = listIndentFor(raw, lineStarts[idx], BLANK, listCells, geometry.columns)
-            val body = if (indent.isEmpty()) raw else raw.substring(raw.indexOfFirst { it != BLANK })
-            val bodyStart = lineStarts[idx] + (raw.length - body.length)
-            wrapped += BrailleLineWrap.wrap(
-                body, geometry.columns, wrapMode, BLANK, rules, bodyStart, indent)
-        }
-        return BrailleExportResult(wrapped.joinToString(CRLF), 0, dropped, eightDot)
-    }
-
-    /** Unicode 文本：不折行，保留原有段落换行；明眼字符丢弃、八点计数。 */
-    private fun exportUnicodeTxt(stream: String): BrailleExportResult {
-        var dropped = 0
-        var eightDot = 0
-        val sb = StringBuilder()
-        for (c in stream) {
-            when {
-                c == '\n' || c == '\r' -> sb.append(c)
-                c.code in 0x2800..0x28FF -> {
-                    if (c.code - 0x2800 >= 64) eightDot++
-                    sb.append(c)
-                }
-                else -> dropped++
-            }
-        }
-        return BrailleExportResult(sb.toString(), 0, dropped, eightDot)
-    }
-
-    /**
      * 预估导出版面总页数：按 [BrailleLineWrap.wrap] 的真实折行结果统计物理行数，
      * 再按 [PageGeometry.linesPerPage] 切页。供导出前预览播报「每行 N 方、每页 M 行、
      * 共 K 页」，不写盘、不改流。
@@ -659,7 +512,10 @@ object BrailleExporter {
      * [pageNumbers] 为真时每页页眉占一行，正文容量是 `linesPerPage - 1`，
      * 页数必须按同一个容量算，否则播报的页数和文件里的页数对不上。
      * [rules] 为避头尾规则表；拿不到（盲文文件导出）时传 null，与写盘口径一致。
+     * [isCancelled] 在每段边界复查，返回真即抛 [ExportCancelledException]；
+     * 预检阶段取消不会产出文件。
      */
+    @Suppress("LongParameterList")
     fun pageCount(
         stream: String,
         geometry: PageGeometry,
@@ -667,12 +523,14 @@ object BrailleExporter {
         pageNumbers: Boolean = false,
         listCells: Set<Int> = emptySet(),
         rules: BrailleBreakRules? = null,
+        isCancelled: (() -> Boolean)? = null,
     ): Int {
         val contentLines = if (pageNumbers) (geometry.linesPerPage - 1).coerceAtLeast(1)
         else geometry.linesPerPage
         var lines = 0
         var cell = 0
         for (raw in stream.split('\n')) {
+            checkCancelled(isCancelled)
             val paragraph = raw.trimEnd('\r')
             val indent = estimateIndent(paragraph, cell, listCells, geometry.columns)
             val body = if (indent.isEmpty()) paragraph else paragraph.trimStart(BLANK).trimStart(' ')

@@ -1127,6 +1127,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             onDeletePick = ::onDeletePicked,
             onGotoConfirm = ::onGotoConfirmed,
             onExportPick = ::onExportPicked,
+            onExportCancel = ::cancelExport,
             onDismissDialog = { readerDialog = null },
         ),
         find = ReaderFindActions(

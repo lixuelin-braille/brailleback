@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -153,6 +154,40 @@ internal fun ListDialog(
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
+}
+
+/**
+ * 导出进度对话框：确定进度显示百分比进度条，预检 / 体检阶段显示不确定进度。
+ * 取消按钮可用时点击触发协作式取消；取消后按钮禁用，避免重复触发。
+ */
+@Composable
+internal fun ExportProgressDialog(
+    dialog: ReaderDialog.ExportProgress,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (dialog.cancelEnabled) onCancel() },
+        title = { Text(dialog.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val progress = dialog.progress
+                if (progress == null) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text(text = dialog.message, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            OutlinedButton(onClick = onCancel, enabled = dialog.cancelEnabled) {
+                Text(dialog.cancelLabel)
+            }
         },
     )
 }

@@ -32,8 +32,13 @@ internal class BraillePagedWriter(
      * 由调用方决定清理与播报口径。
      */
     private val isCancelled: (() -> Boolean)? = null,
+    /** 进度回调：按已处理的源字符数周期通知（约每 4096 字符一次，finish 时补一次）。 */
+    private val onProgress: ((processedChars: Int) -> Unit)? = null,
     private val sink: (pageIndex: Int, text: String) -> Unit,
 ) {
+
+    private var processedChars = 0
+    private var sinceProgress = 0
 
     /** 不可映射点位（八点或 NABCC 表外）计数，BRF 里回写成 `?`。 */
     var unmappable: Int = 0
@@ -63,6 +68,11 @@ internal class BraillePagedWriter(
     /** 喂入一条阅读流；可以分多次喂，行不会跨块丢失（未闭合的行留在缓冲里）。 */
     fun feed(stream: CharSequence) {
         for (c in stream) {
+            processedChars++
+            if (onProgress != null && ++sinceProgress >= PROGRESS_BATCH_CHARS) {
+                onProgress.invoke(processedChars)
+                sinceProgress = 0
+            }
             when {
                 c == '\n' -> flushRawLine()
                 c == '\r' -> Unit
@@ -92,6 +102,7 @@ internal class BraillePagedWriter(
     fun finish() {
         flushRawLine()
         if (linesInPage > 0 || pageIndex == 0) flushPage()
+        onProgress?.invoke(processedChars)
     }
 
     private fun flushRawLine() {
@@ -170,5 +181,6 @@ internal class BraillePagedWriter(
     private companion object {
         const val CRLF = "\r\n"
         const val BLANK = '\u2800'
+        const val PROGRESS_BATCH_CHARS = 4096
     }
 }

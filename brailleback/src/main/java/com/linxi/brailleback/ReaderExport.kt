@@ -9,12 +9,12 @@ package com.linxi.brailleback
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.audit.AuditIssue
 import com.linxi.brailleback.audit.AuditReport
-import com.linxi.brailleback.audit.BrailleAudit
 import com.linxi.brailleback.audit.ExportAuditAdapter
 import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.export.ExportPlan
@@ -49,6 +49,54 @@ internal fun BrailleReaderActivity.exportFormatDescRes(format: BrailleExportForm
         BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi_desc
         BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig_desc
         BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc_desc
+    }
+
+/** 导出取消：无论后台在预检还是写盘，都先置协作式取消标记并切到「正在取消」提示。 */
+internal fun BrailleReaderActivity.cancelExport() {
+        if (!mExporting) {
+            dismissExportProgress()
+            return
+        }
+        if (mExportCancelled) return
+        mExportCancelled = true
+        val message = getString(R.string.braille_reader_export_cancelling)
+        val current = readerDialog
+        if (current is ReaderDialog.ExportProgress) {
+            readerDialog = current.copy(message = message, cancelEnabled = false)
+        } else {
+            showExportProgress(message, progress = null, cancelEnabled = false)
+        }
+        announce(message)
+    }
+
+/** 导出进度对话框：有百分比就给确定进度，否则给不确定进度。 */
+internal fun BrailleReaderActivity.showExportProgress(
+        message: String,
+        progress: Float?,
+        cancelEnabled: Boolean = true,
+    ) {
+        readerDialog = ReaderDialog.ExportProgress(
+            title = getString(R.string.braille_reader_export_progress_title),
+            message = message,
+            cancelLabel = getString(R.string.braille_reader_export_cancel_action),
+            progress = progress,
+            cancelEnabled = cancelEnabled,
+        )
+    }
+
+/** 只关闭本链路自己的进度对话框，不误关用户可能新开的别的弹窗。 */
+internal fun BrailleReaderActivity.dismissExportProgress() {
+        if (readerDialog is ReaderDialog.ExportProgress) readerDialog = null
+    }
+
+/** 预检阶段取消：尚未选保存位置也没有目标文件，直接收尾播报。 */
+private fun BrailleReaderActivity.finishExportCancelledBeforeWrite() {
+        dismissExportProgress()
+        mExporting = false
+        mExportCancelled = false
+        announce(getString(R.string.braille_reader_export_cancelled))
+        Toast.makeText(this, R.string.braille_reader_export_cancelled,
+            Toast.LENGTH_SHORT).show()
     }
 
 /**
@@ -179,6 +227,7 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         }
         if (mExporting || isFinishing) return
         mExporting = true
+        mExportCancelled = false
         pendingFormat = format
         val geometry = resolvedGeometry()
         // 折行方式同样在进线程前定死：页数播报和实际写盘必须按同一档折行，
@@ -193,7 +242,7 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         val initialName = "$base$stamp.${format.extension}"
 
         // 播报要报「按这个版面共多少页」，得先把流铺成文本。
-        // 小书本来就是 String，直接算；千万格级的紧凑流在后台展开，别在主线程摊 100MB。
+        // 大书的展开与页数预估一起放后台，并显示可取消的进度对话框。
         val streamSnapshot = mStream
         // 列表项的格序号也在主线程拍快照：页数播报、体检、写盘三处必须认同一份列表。
         val listCells = ListIndent.startCells(mSourceText, mCellSpans, mCellSpans?.size ?: 0)
@@ -202,15 +251,25 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         val previewRules = mCellSpans?.let {
             BrailleBreakRules.fromCellSources(it.size, mSourceText, it)
         }
+        showExportProgress(
+            getString(R.string.braille_reader_export_progress_preparing),
+            progress = null,
+            cancelEnabled = true,
+        )
         fun proceed(pages: Int) {
+            if (isFinishing) {
+                dismissExportProgress()
+                mExporting = false
+                return
+            }
+            if (mExportCancelled) {
+                finishExportCancelledBeforeWrite()
+                return
+            }
             announce(getString(R.string.braille_reader_export_geometry_preview,
                 geometry.columns, geometry.linesPerPage, pages))
             Toast.makeText(this, R.string.braille_reader_export_preparing,
                 Toast.LENGTH_SHORT).show()
-            if (isFinishing) {
-                mExporting = false
-                return
-            }
             when (format) {
                 BrailleExportFormat.BRF -> brfExportLauncher.launch(initialName)
                 BrailleExportFormat.BRL,
@@ -221,22 +280,38 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                 BrailleExportFormat.TOC_BRF -> Unit
             }
         }
-        if (streamSnapshot is String) {
-            proceed(BrailleExporter.pageCount(
-                streamSnapshot, geometry, wrapMode, header != null, listCells, previewRules))
-        } else {
-            Thread {
-                val text = streamSnapshot.sliceOf(0)
-                val pages = try {
-                    BrailleExporter.pageCount(
-                        text, geometry, wrapMode, header != null, listCells, previewRules)
-                } catch (e: Exception) {
-                    Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
-                    0
+        Thread {
+            val text = try {
+                streamSnapshot.sliceOf(0)
+            } catch (e: Exception) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出流展开失败: ${e.message}")
+                runOnUiThread {
+                    dismissExportProgress()
+                    exportFail()
                 }
-                runOnUiThread { proceed(pages) }
-            }.start()
-        }
+                return@Thread
+            }
+            val pages = try {
+                BrailleExporter.pageCount(
+                    text, geometry, wrapMode, header != null, listCells, previewRules,
+                    isCancelled = { mExportCancelled || isFinishing })
+            } catch (e: ExportCancelledException) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出页数预检已取消: ${e.message}")
+                runOnUiThread {
+                    if (isFinishing) {
+                        dismissExportProgress()
+                        mExporting = false
+                    } else {
+                        finishExportCancelledBeforeWrite()
+                    }
+                }
+                return@Thread
+            } catch (e: Exception) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
+                0
+            }
+            runOnUiThread { proceed(pages) }
+        }.start()
     }
 
 /**
@@ -326,10 +401,12 @@ internal fun BrailleReaderActivity.onOriginalExportUri(uri: Uri?) {
 
 internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         if (isFinishing) {
+            dismissExportProgress()
             mExporting = false
             return
         }
         if (uri == null) {
+            dismissExportProgress()
             mExporting = false
             announce(getString(R.string.braille_reader_export_cancelled))
             Toast.makeText(this, R.string.braille_reader_export_cancelled,
@@ -337,90 +414,217 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
             return
         }
         val format = pendingFormat ?: BrailleExportFormat.BRF
-        // 后台线程不碰 Activity 状态：先把版面定死再进线程，
-        // 保证「播报的页数」和「写进文件的行列」是同一个版面。
+        // 后台线程不碰 Activity 状态：先把版面、折行、页眉与阅读流快照定死再进线程。
+        // 体检与写盘必须看同一份流：导出期间在别处换书会改写这些字段。
         val geometry = resolvedGeometry()
-        // 折行方式同样在主线程定死，后台线程只按参数编码。
         val wrapMode = exportWrapMode()
-        // 体检与写盘必须看同一份流：导出期间在别处换书会改写这三个字段，
-        // 那样体检的是新书、写盘的是旧书。和 geometry/wrapMode 一样进线程前拍快照。
         val streamSnapshot = mStream
         val cellSources = mCellSpans
         val sourceText = mSourceText
-        // 页眉函数也在这里拍快照：页数播报、体检、写盘必须按同一份页码口径。
         val header = if (format == BrailleExportFormat.BRF) pageHeaderProvider() else null
-        // 避头尾规则表也在这里拍快照：它和 cellSources 必须对应同一份阅读流，
-        // 进线程后再取会被换书改写，导出结果与体检就会判定不一致。
         val breakRules = cellSources?.let {
             BrailleBreakRules.fromCellSources(it.size, sourceText, it)
         }
         val listCells = ListIndent.startCells(sourceText, cellSources, cellSources?.size ?: 0)
+        val job = ExportJob(
+            uri = uri,
+            format = format,
+            geometry = geometry,
+            wrapMode = wrapMode,
+            header = header,
+            snapshot = ExportSnapshot(streamSnapshot, cellSources, sourceText, listCells, breakRules),
+        )
+        showExportProgress(
+            getString(R.string.braille_reader_export_progress_message, 0),
+            progress = 0f,
+            cancelEnabled = true,
+        )
+        runExportJob(job)
+    }
+
+/** 一次导出的全部快照：后台线程只读这些字段，不再回看 Activity。 */
+private class ExportJob(
+    val uri: Uri,
+    val format: BrailleExportFormat,
+    val geometry: PageGeometry,
+    val wrapMode: BrailleWrapMode,
+    val header: ((Int) -> String)?,
+    val snapshot: ExportSnapshot,
+)
+
+private class ExportSnapshot(
+    val stream: CharSequence,
+    val cellSources: List<CellSource>?,
+    val sourceText: String,
+    val listCells: Set<Int>,
+    val breakRules: BrailleBreakRules?,
+)
+
+private sealed interface ExportWriteOutcome {
+    data class Success(val result: BrailleExportResult) : ExportWriteOutcome
+    data class Cancelled(val cleaned: Boolean) : ExportWriteOutcome
+    data object Failed : ExportWriteOutcome
+}
+
+/** 后台导出主线：展开流 → 流式写盘 → 成功后流式体检；失败/取消回主线程收尾。 */
+private fun BrailleReaderActivity.runExportJob(job: ExportJob) {
         Thread {
-            // 紧凑流在这里展开成文本：导出与体检都按 String 走，形状不变。
-            // 阳光格式的书（正文是 U+E234～U+E273 私用区点位）在这里统一换成
-            // Unicode 盲文：写盘侧只认 U+2800，体检也按同一份流重建行，
-            // 两边必须看同一份编码，否则格数与行列对不上。
-            val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
-            // 协作式取消：编码 / 写盘在段落、分页与文本批次边界复查；页面销毁或外部
-            // 置取消标记后，下一个边界即中止，不会把整本书编码完才响应。
-            val cancelled = { mExportCancelled || isFinishing }
-            val result = try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    val charset = if (format == BrailleExportFormat.BRF) {
-                        StandardCharsets.US_ASCII
-                    } else {
-                        StandardCharsets.UTF_8
+            // 紧凑流在这里展开成文本；阳光 PUA 点位在这里统一换成 Unicode 盲文，
+            // 写盘与体检必须看同一份编码，否则格数与行列对不上。
+            val stream = BrailleExporter.normalizeStream(job.snapshot.stream.sliceOf(0))
+            when (val outcome = writeStreamingExport(job, stream)) {
+                is ExportWriteOutcome.Success ->
+                    runExportAuditAndFinish(job, stream, outcome.result)
+                is ExportWriteOutcome.Cancelled ->
+                    runOnUiThread { finishExportCancelled(outcome.cleaned) }
+                ExportWriteOutcome.Failed ->
+                    runOnUiThread {
+                        dismissExportProgress()
+                        exportFail()
                     }
-                    // 流式逐段落盘：不在堆里攒整份输出串与整份字节数组，
-                    // 大书常驻内存只剩「当前页 / 行 / 一个文本批次」。
-                    BrailleExporter.exportStreaming(
-                        stream, format, geometry, wrapMode, breakRules, header, listCells,
-                        isCancelled = cancelled,
-                    ) { text ->
-                        out.write(text.toByteArray(charset))
-                    }
-                } ?: throw IOException("openOutputStream returned null")
-            } catch (e: ExportCancelledException) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "导出已取消", e)
-                runOnUiThread {
-                    mExporting = false
-                    announce(getString(R.string.braille_reader_export_cancelled))
-                    Toast.makeText(this, R.string.braille_reader_export_cancelled,
-                        Toast.LENGTH_SHORT).show()
-                }
-                return@Thread
-            } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "导出写盘失败: ${e.message}")
-                runOnUiThread { exportFail() }
-                return@Thread
-            }
-            try {
-                // 体检也在后台线程做：要按真实折行重走一遍全书，主线程扛不住。
-                // 纯文本导出不折行、不插换页符，按版面切行只会报出文件里根本没有的问题，
-                // 所以这种格式不做体检（不是静默失败：文件本来就没有行列）。
-                val audit = if (format == BrailleExportFormat.UNICODE_TXT) {
-                    null
-                } else {
-                    // 页眉占了每页第一行：体检的「页内行号」必须按正文容量算，
-                    // 否则每条问题都会差一行，用户按提示翻页永远对不上。
-                    val auditGeometry = if (header != null && format == BrailleExportFormat.BRF) {
-                        geometry.copy(linesPerPage = (geometry.linesPerPage - 1).coerceAtLeast(1))
-                    } else {
-                        geometry
-                    }
-                    ExportAuditOutcome(
-                        report = auditReport(
-                            stream, cellSources, sourceText, auditGeometry, wrapMode, listCells),
-                        paginated = format == BrailleExportFormat.BRF,
-                        linesPerPage = auditGeometry.linesPerPage,
-                    )
-                }
-                runOnUiThread { exportSuccess(uri, result, audit) }
-            } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "导出写盘失败: ${e.message}")
-                runOnUiThread { exportFail() }
             }
         }.start()
+    }
+
+/**
+ * 流式写盘：逐段落盘并回报进度；取消时删除 SAF 半成品，失败时清理已打开的半成品。
+ * 这里返回结构化结果，主线程收尾与 UI 状态更新分离开，避免单个方法过长过复杂。
+ */
+private fun BrailleReaderActivity.writeStreamingExport(
+        job: ExportJob,
+        stream: String,
+    ): ExportWriteOutcome {
+        val uri = job.uri
+        // 协作式取消：编码 / 写盘在段落、分页与文本批次边界复查；页面销毁或外部
+        // 置取消标记后，下一个边界即中止，不会把整本书编码完才响应。
+        val cancelled = { mExportCancelled || isFinishing }
+        val onProgress = exportProgressReporter(stream.length)
+        var outputOpened = false
+        return try {
+            val result = contentResolver.openOutputStream(uri)?.use { out ->
+                outputOpened = true
+                val charset = if (job.format == BrailleExportFormat.BRF) {
+                    StandardCharsets.US_ASCII
+                } else {
+                    StandardCharsets.UTF_8
+                }
+                // 流式逐段落盘：不在堆里攒整份输出串与整份字节数组，
+                // 大书常驻内存只剩「当前页 / 行 / 一个文本批次」。
+                BrailleExporter.exportStreaming(
+                    stream, job.format, job.geometry, job.wrapMode,
+                    job.snapshot.breakRules, job.header, job.snapshot.listCells,
+                    isCancelled = cancelled,
+                    onProgress = onProgress,
+                ) { text ->
+                    out.write(text.toByteArray(charset))
+                }
+            } ?: throw IOException("openOutputStream returned null")
+            ExportWriteOutcome.Success(result)
+        } catch (e: ExportCancelledException) {
+            // 取消时不管文件写到哪一步都删掉半成品，避免留下截断的盲文文件。
+            val cleaned = ExportFileCleanup.deletePartial(contentResolver, uri)
+            Log.w(BrailleReaderActivity.LOG_TAG, "导出已取消，半成品清理=$cleaned", e)
+            ExportWriteOutcome.Cancelled(cleaned)
+        } catch (e: Exception) {
+            val cleaned = if (outputOpened) {
+                ExportFileCleanup.deletePartial(contentResolver, uri)
+            } else {
+                false
+            }
+            Log.w(BrailleReaderActivity.LOG_TAG,
+                "导出写盘失败（半成品清理=$cleaned）: ${e.message}")
+            ExportWriteOutcome.Failed
+        }
+    }
+
+/** 进度回调：按字符比例节流投递到主线程，只更新本链路自己的进度对话框。 */
+private fun BrailleReaderActivity.exportProgressReporter(totalChars: Int): (Int) -> Unit {
+        var lastReportedPercent = -1
+        var lastReportMs = 0L
+        return { done ->
+            val percent = ExportProgress.percent(done, totalChars)
+            val now = SystemClock.elapsedRealtime()
+            if (ExportProgress.shouldReport(lastReportedPercent, percent, now - lastReportMs)) {
+                lastReportedPercent = percent
+                lastReportMs = now
+                runOnUiThread {
+                    if (mExporting && !mExportCancelled && !isFinishing &&
+                        readerDialog is ReaderDialog.ExportProgress) {
+                        showExportProgress(
+                            getString(R.string.braille_reader_export_progress_message, percent),
+                            progress = percent / 100f,
+                            cancelEnabled = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+/** 写盘阶段取消已清理半成品后回主线程收尾播报。 */
+private fun BrailleReaderActivity.finishExportCancelled(cleaned: Boolean) {
+        dismissExportProgress()
+        mExporting = false
+        mExportCancelled = false
+        val message = getString(
+            if (cleaned) R.string.braille_reader_export_cancelled_cleaned
+            else R.string.braille_reader_export_cancelled)
+        announce(message)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+/** 写盘成功后做流式体检，再回主线程播报；体检失败不影响已写好的文件。 */
+private fun BrailleReaderActivity.runExportAuditAndFinish(
+        job: ExportJob,
+        stream: String,
+        result: BrailleExportResult,
+    ) {
+        val format = job.format
+        try {
+            // 纯文本导出不折行、不插换页符，按版面切行只会报出文件里根本没有的问题。
+            val audit = if (format == BrailleExportFormat.UNICODE_TXT) {
+                null
+            } else {
+                runOnUiThread {
+                    if (mExporting && !isFinishing) {
+                        showExportProgress(
+                            getString(R.string.braille_reader_export_progress_checking),
+                            progress = null,
+                            cancelEnabled = false,
+                        )
+                    }
+                }
+                // 页眉占了每页第一行：体检的「页内行号」必须按正文容量算。
+                val auditGeometry = if (job.header != null && format == BrailleExportFormat.BRF) {
+                    job.geometry.copy(
+                        linesPerPage = (job.geometry.linesPerPage - 1).coerceAtLeast(1))
+                } else {
+                    job.geometry
+                }
+                ExportAuditOutcome(
+                    report = auditReport(
+                        stream,
+                        job.snapshot.cellSources,
+                        job.snapshot.sourceText,
+                        auditGeometry,
+                        job.wrapMode,
+                        job.snapshot.listCells,
+                    ),
+                    paginated = format == BrailleExportFormat.BRF,
+                    linesPerPage = auditGeometry.linesPerPage,
+                )
+            }
+            runOnUiThread {
+                dismissExportProgress()
+                exportSuccess(job.uri, result, audit)
+            }
+        } catch (e: Exception) {
+            Log.w(BrailleReaderActivity.LOG_TAG, "导出体检收尾失败: ${e.message}")
+            runOnUiThread {
+                dismissExportProgress()
+                exportFail()
+            }
+        }
     }
 
 /**
@@ -439,9 +643,10 @@ internal data class ExportAuditOutcome(
 )
 
 /**
- * 导出体检：按本次真实版面与折行方式重建行，跑五类检查。
+ * 导出体检：按本次真实版面与折行方式逐段折行并流式统计五类检查，
+ * 不再整本重建 `AuditInput.paragraphs` 行模型。
  *
- * 只在后台线程调用（要整体重走一遍流）。入参是进线程前拍好的快照，不读 Activity 字段。
+ * 只在后台线程调用。入参是进线程前拍好的快照，不读 Activity 字段。
  * 体检自身出任何问题都不能牵连「文件已导出成功」这件事，所以异常一律吞掉并记日志，
  * 返回 null 由调用方播报「体检没做完」——不能让盲用户以为「没跑」等于「干净」。
  */
@@ -453,15 +658,13 @@ private fun BrailleReaderActivity.auditReport(
         wrapMode: BrailleWrapMode,
         listCells: Set<Int> = emptySet(),
     ): AuditReport? = try {
-        BrailleAudit.audit(
-            ExportAuditAdapter.build(
-                stream = stream,
-                geometry = geometry,
-                wrapMode = wrapMode,
-                cellSources = cellSources,
-                sourceText = sourceText,
-                listCells = listCells,
-            ),
+        ExportAuditAdapter.audit(
+            stream = stream,
+            geometry = geometry,
+            wrapMode = wrapMode,
+            cellSources = cellSources,
+            sourceText = sourceText,
+            listCells = listCells,
         )
     } catch (e: Exception) {
         Log.w(BrailleReaderActivity.LOG_TAG, "导出体检失败: ${e.message}")
@@ -473,7 +676,9 @@ internal fun BrailleReaderActivity.exportSuccess(
         result: BrailleExportResult,
         audit: ExportAuditOutcome? = null,
     ) {
+        dismissExportProgress()
         mExporting = false
+        mExportCancelled = false
         val warnings = buildList {
             if (result.unmappableCells > 0) {
                 add(getString(R.string.braille_reader_export_warn_unmappable,
@@ -800,7 +1005,9 @@ private fun brailleOf(cells: ByteArray): String {
     }
 
 internal fun BrailleReaderActivity.exportFail() {
+        dismissExportProgress()
         mExporting = false
+        mExportCancelled = false
         announce(getString(R.string.braille_reader_export_fail))
         Toast.makeText(this, R.string.braille_reader_export_fail,
             Toast.LENGTH_LONG).show()
