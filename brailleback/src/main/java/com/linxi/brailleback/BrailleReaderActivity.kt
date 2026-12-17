@@ -244,6 +244,14 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      */
     internal var mProgressKeyUri: String? = null
 
+    /**
+     * 扫描件的翻译缓存 key（原 PDF uri）。
+     *
+     * 正文落在每批都变的临时 txt 上，按临时 uri 存翻译缓存永远命中不了；
+     * 普通书为 null，仍按当前文件 uri 存取。
+     */
+    internal var mTranslationCacheUri: Uri? = null
+
     /** 扫描件默认一路认到最后一页（见 ReaderPdfFeed.kt）；出错或读完自动关掉。 */
     internal var mPdfFeedAuto = false
 
@@ -744,6 +752,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             return
         }
         val uri = mFileUri ?: return
+        val cacheUri = translationCacheUri() ?: return
         val labels = ArrayList<String>(3)
         val descriptions = ArrayList<String>(3)
         val actions = ArrayList<TranslateAction>(3)
@@ -756,7 +765,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             descriptions.add(getString(R.string.braille_reader_translate_retry_desc))
             actions.add(TranslateAction.RETRY)
         }
-        if (ReaderTranslationCache.isComplete(this, uri, translationTableName())) {
+        if (ReaderTranslationCache.isComplete(this, cacheUri, translationTableName())) {
             labels.add(getString(R.string.braille_reader_translate_clear))
             descriptions.add(getString(R.string.braille_reader_translate_clear_desc))
             actions.add(TranslateAction.CLEAR_CACHE)
@@ -771,6 +780,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         val action = dialog.actions.getOrNull(which) ?: return
         readerDialog = null
         val uri = mFileUri ?: return
+        val cacheUri = translationCacheUri() ?: return
         when (action) {
             TranslateAction.STOP -> {
                 // 不收流、不清屏：已经翻好的部分正在读，停下来就该原地不动。
@@ -780,7 +790,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             TranslateAction.RETRY -> {
                 // 重翻：丢掉缓存与当前译流，位置记住，靠 mPendingRestoreOffset
                 // 等新流翻到那个位置再自动落回去（与首次打开同一套机制）。
-                ReaderTranslationCache.clear(this, uri, translationTableName())
+                ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 val keep = mOffset
                 mStream = ""
                 mCellSpans = null
@@ -793,7 +803,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                     resetPosition = true, targetOffset = keep, force = true)
             }
             TranslateAction.CLEAR_CACHE -> {
-                ReaderTranslationCache.clear(this, uri, translationTableName())
+                ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 val msg = getString(R.string.braille_reader_translate_cache_cleared)
                 announce(msg)
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -815,21 +825,27 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         force: Boolean = false,
     ) {
         if (mTranslating) return
+        val table = translationTableName()
+        val cacheUri = translationCacheUri() ?: uri
         // 这本书翻过：直接用上次落盘的点位，不重翻、不播报、不碰翻译服务。
         // 翻译服务没起来也能靠这份缓存读，所以这一步放在取 translator 之前。
         if (!force) {
-            val stored = ReaderTranslationCache.read(this, uri, translationTableName())
-            if (stored != null) {
-                mSourceText = text
-                mSourceKind = ReaderSourceKind.TEXT
-                setBrailleStream(stored.text, name, uri, resetPosition, targetOffset,
-                    isTranslated = true,
-                    cellSpans = CellSourceTable(text, stored.cells),
-                    notifyLoaded = false)
-                Log.d(LOG_TAG, "translate cache hit: chars=${stored.text.length}")
-                // 扫描件：这批正文已经能读，剩下的页默认在后台一路认完。
-                enablePdfFeedAuto()
-                return
+            if (mTranslationCacheUri != null) {
+                if (resumeScannedTranslation(text, name, uri, resetPosition, targetOffset)) return
+            } else {
+                val stored = ReaderTranslationCache.read(this, cacheUri, table)
+                if (stored != null) {
+                    mSourceText = text
+                    mSourceKind = ReaderSourceKind.TEXT
+                    setBrailleStream(stored.text, name, uri, resetPosition, targetOffset,
+                        isTranslated = true,
+                        cellSpans = CellSourceTable(text, stored.cells),
+                        notifyLoaded = false)
+                    Log.d(LOG_TAG, "translate cache hit: chars=${stored.text.length}")
+                    // 扫描件：这批正文已经能读，剩下的页默认在后台一路认完。
+                    enablePdfFeedAuto()
+                    return
+                }
             }
         }
         val translator = mTranslatorManager.getTranslator()
@@ -870,12 +886,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         // 之后按间隔续块，用户不用干等整本（3MB 书整本约一分钟）。
         mPendingRestoreOffset = targetOffset
         // 边翻边落盘：下次打开这本书直接读点位，不用再翻一遍。
-        val cacheTable = translationTableName()
-        ReaderTranslationCache.begin(this, uri, cacheTable)
+        ReaderTranslationCache.begin(this, cacheUri, table)
         Thread {
             translateParagraphs(text, translator,
                 onPersist = { deltaText, deltaCells ->
-                    ReaderTranslationCache.append(this, uri, cacheTable, deltaText, deltaCells)
+                    ReaderTranslationCache.append(this, cacheUri, table, deltaText, deltaCells)
                 },
                 onChunk = { chunk ->
                     runOnUiThread {
@@ -926,35 +941,45 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             appendBrailleStream(chunk.text, chunk.cellPositions)
         }
         restorePendingOffsetIfReached()
-        if (chunk.done) {
-            mTranslating = false
-            // 扫描件：第一屏已经落地，剩下的页默认在后台接着认，不等用户翻到底。
-            enablePdfFeedAuto()
-            val stopped = mCancelTranslate
-            mCancelTranslate = false
-            // 完整翻完才写完成标记：停止或失败留下的半本不能当缓存复用，
-            // 否则下次打开会以为整本都在，读到后面直接断掉。
-            if (!stopped && chunk.failedAtParagraph == 0) {
-                ReaderTranslationCache.complete(this, uri, translationTableName())
+        if (chunk.done) onTranslatedChunkDone(chunk, uri)
+    }
+
+    /** 翻完一轮（或中途停止/失败）后的收尾：写缓存标记、续认、播报与待办导出。 */
+    private fun onTranslatedChunkDone(chunk: TranslatedChunk, uri: Uri) {
+        mTranslating = false
+        val stopped = mCancelTranslate
+        mCancelTranslate = false
+        // 完整翻完才写完成标记：停止或失败留下的半本不能当缓存复用，
+        // 否则下次打开会以为整本都在，读到后面直接断掉。
+        val cacheUri = translationCacheUri() ?: uri
+        val cacheTable = translationTableName()
+        if (!stopped && chunk.failedAtParagraph == 0) {
+            if (mTranslationCacheUri != null) {
+                ReaderTranslationCache.markScannedPrefix(
+                    this, cacheUri, cacheTable, mSourceText)
+            } else {
+                ReaderTranslationCache.complete(this, cacheUri, cacheTable)
             }
-            val msg = when {
-                stopped -> getString(R.string.braille_reader_translate_stopped)
-                chunk.overflowed -> getString(
-                    R.string.braille_reader_translate_overflow, totalUnits())
-                chunk.failedAtParagraph > 0 -> getString(
-                    R.string.braille_reader_translate_partial_stop,
-                    chunk.failedAtParagraph, totalUnits())
-                else -> getString(R.string.braille_reader_translate_done)
-            }
-            announce(msg)
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            Log.d(LOG_TAG, "translate done: paragraphs=${chunk.paragraphs} " +
-                "failedAt=${chunk.failedAtParagraph} units=${totalUnits()}")
-            // 用户是在“翻译没完”的时候点的导出，这里接着把导出弹窗打开。
-            if (mPendingExport) {
-                mPendingExport = false
-                showExportMenu()
-            }
+        }
+        // 扫描件：第一屏已经落地，剩下的页默认在后台接着认，不等用户翻到底。
+        enablePdfFeedAuto()
+        val msg = when {
+            stopped -> getString(R.string.braille_reader_translate_stopped)
+            chunk.overflowed -> getString(
+                R.string.braille_reader_translate_overflow, totalUnits())
+            chunk.failedAtParagraph > 0 -> getString(
+                R.string.braille_reader_translate_partial_stop,
+                chunk.failedAtParagraph, totalUnits())
+            else -> getString(R.string.braille_reader_translate_done)
+        }
+        announce(msg)
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        Log.d(LOG_TAG, "translate done: paragraphs=${chunk.paragraphs} " +
+            "failedAt=${chunk.failedAtParagraph} units=${totalUnits()}")
+        // 用户是在“翻译没完”的时候点的导出，这里接着把导出弹窗打开。
+        if (mPendingExport) {
+            mPendingExport = false
+            showExportMenu()
         }
     }
 

@@ -43,11 +43,16 @@ private const val FEED_PAGES_PER_RUN = 6
  * 按 txt 存进度等于每批都从第 1 页开始；按 PDF uri 存才能接着上次的位置读。
  */
 internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
+    mTranslationCacheUri = null
     val source = intent?.getStringExtra(PDF_OCR_EXTRA_PDF_URI)?.let(Uri::parse) ?: return
-    val next = intent?.getIntExtra(PDF_OCR_EXTRA_NEXT_PAGE, 0) ?: 0
+    // 缺省 -1 表示「没有下一批」：全部页都已就绪时 openInReader 不带 NEXT_PAGE，
+    // 若按 0 兜底会把整本从第 1 页又续认一遍。
+    val next = intent?.getIntExtra(PDF_OCR_EXTRA_NEXT_PAGE, -1) ?: -1
     val total = intent?.getIntExtra(PDF_OCR_EXTRA_TOTAL_PAGES, 0) ?: 0
     mProgressKeyUri = source.toString()
-    if (total > 0 && next < total) {
+    // 扫描件正文只是临时 txt，翻译缓存按原 PDF uri 存才能跨批次/重开命中。
+    mTranslationCacheUri = source
+    if (total > 0 && next in 0 until total) {
         mPdfFeed = PdfFeed(source, next, total)
         Log.i(BrailleReaderActivity.LOG_TAG, "pdf feed attached: next=${next + 1}/$total")
     }
@@ -152,9 +157,16 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     mAnnouncedEnd = false
     mCancelTranslate = false
     mPdfFeedTranslating = true
+    val cacheUri = mTranslationCacheUri ?: feed.uri
+    val cacheTable = translationTableName()
+    // 追加这一批译文前先撤掉前缀标记：中途被杀时不会把半批当完整缓存复用。
+    ReaderTranslationCache.invalidateMarker(this, cacheUri, cacheTable)
     Thread({
         translateParagraphs(delta, translator,
-            onPersist = { _, _ -> },
+            onPersist = { deltaText, deltaCells ->
+                ReaderTranslationCache.append(
+                    this, cacheUri, cacheTable, deltaText, shiftCells(deltaCells, base))
+            },
             onChunk = { chunk ->
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
@@ -167,6 +179,12 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
                     if (chunk.done) {
                         // 这一批才落完，下一批接着来：两批的流尾不能交错。
                         mPdfFeedTranslating = false
+                        val stopped = mCancelTranslate
+                        mCancelTranslate = false
+                        if (!stopped && chunk.failedAtParagraph == 0) {
+                            ReaderTranslationCache.markScannedPrefix(
+                                this, cacheUri, cacheTable, mSourceText)
+                        }
                         pumpPdfFeed()
                     }
                 }

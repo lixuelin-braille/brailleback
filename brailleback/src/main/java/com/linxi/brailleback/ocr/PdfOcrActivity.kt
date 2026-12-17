@@ -338,11 +338,10 @@ internal class PdfOcrActivity : AppCompatActivity() {
             if (auto) {
                 // 自动识别跑完（或跑到本批上限）：不停在这一页让用户再点一次，直接送进阅读器正文。
                 // 没认完就把断点一起带过去，阅读器读到文末会接着认，不需要再加一句「回书架再打开」。
+                // 这里只交本次顺序跑过的页：混合型 PDF 里更靠后的文字层页已经预写缓存，
+                // 若直接拿 cachedPages() 会把还没轮到的后文提前塞进正文，续认时又重复一遍。
                 autoPlay = false
-                val cached = withContext(Dispatchers.IO) {
-                    runCatching { ex.cachedPages() }.getOrDefault(emptyList())
-                }
-                openInReader(PdfOcrPages.join(cached), feedNext = if (index >= totalPages) -1 else index)
+                openInReader(joined, feedNext = if (index >= totalPages) -1 else index)
                 finish()
             }
         }

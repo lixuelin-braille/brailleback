@@ -34,6 +34,9 @@ internal object ReaderTranslationCache {
     /** 读回来的一份完整翻译。 */
     internal class Stored(val text: String, val cells: IntArray)
 
+    /** 扫描件已翻译前缀：只覆盖原文前 [sourceLength] 个字符，后面还可以续翻。 */
+    internal class ScannedPrefix(val stored: Stored, val sourceLength: Int)
+
     internal fun isComplete(context: Context, uri: Uri, table: String): Boolean =
         okFile(context, uri, table).isFile
 
@@ -44,10 +47,30 @@ internal object ReaderTranslationCache {
      */
     internal fun read(context: Context, uri: Uri, table: String): Stored? {
         if (!isComplete(context, uri, table)) return null
+        val stored = readFiles(context, uri, table) ?: return null
+        if (stored.text.isEmpty()) return null
+        return stored
+    }
+
+    /** 读扫描件已翻译前缀；标记与当前原文前缀不匹配（或没有标记）返回 null。 */
+    internal fun readScannedPrefix(
+        context: Context,
+        uri: Uri,
+        table: String,
+        sourceText: String,
+    ): ScannedPrefix? {
+        val marker = runCatching { okFile(context, uri, table).readText() }.getOrNull()
+        val length = ScannedTranslationMarker.matchingPrefixLength(marker, sourceText) ?: return null
+        val stored = readFiles(context, uri, table) ?: return null
+        if (stored.text.isEmpty()) return null
+        Log.d(TAG, "scanned hit: prefix=$length/${sourceText.length} chars=${stored.text.length}")
+        return ScannedPrefix(stored, length)
+    }
+
+    private fun readFiles(context: Context, uri: Uri, table: String): Stored? {
         return try {
             val text = brlFile(context, uri, table).readText(Charsets.UTF_8)
             val bytes = posFile(context, uri, table).readBytes()
-            if (text.isEmpty()) return null
             val cells = IntArray(bytes.size / 4)
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             for (i in cells.indices) cells[i] = buf.getInt()
@@ -56,6 +79,27 @@ internal object ReaderTranslationCache {
         } catch (e: Exception) {
             Log.w(TAG, "read failed, treating as miss: ${e.message}")
             null
+        }
+    }
+
+    /** 扫描件追加新批次前先撤掉标记：中途被杀/中断时整份缓存不再被误认。 */
+    internal fun invalidateMarker(context: Context, uri: Uri, table: String) {
+        runCatching { okFile(context, uri, table).delete() }
+    }
+
+    /** 扫描件一批落完：把当前已翻原文长度与 hash 写成可续用的前缀标记。 */
+    internal fun markScannedPrefix(
+        context: Context,
+        uri: Uri,
+        table: String,
+        sourceText: String,
+    ) {
+        try {
+            okFile(context, uri, table).writeText(
+                ScannedTranslationMarker.encode(sourceText))
+            Log.d(TAG, "scanned done: ${okFile(context, uri, table).name} len=${sourceText.length}")
+        } catch (e: Exception) {
+            Log.w(TAG, "mark scanned failed: ${e.message}")
         }
     }
 

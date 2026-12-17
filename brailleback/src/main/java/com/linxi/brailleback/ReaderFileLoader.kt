@@ -16,9 +16,11 @@ import com.linxi.brailleback.ocr.EmbeddedImageOcr
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
+import com.linxi.brailleback.ocr.OcrCacheStore
 import com.linxi.brailleback.ocr.OcrReaderText
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_AUTO
 import com.linxi.brailleback.ocr.PdfOcrActivity
+import com.linxi.brailleback.ocr.PdfOcrExtractor
 import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
 import java.io.ByteArrayOutputStream
@@ -185,6 +187,15 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     PdfTextExtractor.supports(name) ->
                         when (val extracted = PdfTextExtractor.extract(bytes, this)) {
                             is PdfTextExtractor.Result.Success -> extracted.text
+                            is PdfTextExtractor.Result.Mixed -> {
+                                // 混合型 PDF：有文字层的页直接写进逐页缓存，缺文字层的页交给 OCR 页补齐。
+                                PdfOcrExtractor.seedTextPages(applicationContext, uri, extracted.pageTexts)
+                                Log.i(BrailleReaderActivity.LOG_TAG,
+                                    "mixed pdf: textPages=${extracted.pageTexts.size} " +
+                                        "ocrPages=${extracted.ocrPages.size}")
+                                throw ScannedPdfException(uri,
+                                    pdfFailureMessage(PdfTextExtractor.Result.Failure.NoTextLayer))
+                            }
                             is PdfTextExtractor.Result.Failure ->
                                 if (extracted == PdfTextExtractor.Result.Failure.NoTextLayer) {
                                     throw ScannedPdfException(uri, pdfFailureMessage(extracted))
@@ -630,8 +641,7 @@ private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
             }
             OcrReaderText.of(result).also { recognized ->
                 if (recognized.isNotBlank()) {
-                    cache.parentFile?.mkdirs()
-                    runCatching { cache.writeText(recognized) }
+                    OcrCacheStore.writeText(applicationContext, cache, recognized)
                 }
             }
         } catch (e: Exception) {
@@ -662,7 +672,7 @@ private fun BrailleReaderActivity.showImageText(uri: Uri, name: String?, text: S
 
 /** 识别结果的缓存：同一张图（同一 uri）只认一次。 */
 private fun BrailleReaderActivity.imageTextCache(uri: Uri): File =
-    File(cacheDir, "ocr/image-${Integer.toHexString(uri.toString().hashCode())}.txt")
+    OcrCacheStore.imageFile(applicationContext, uri.toString())
 
 /**
  * 图片型文档（epub/docx/pptx/odt）提取不到文字时的兜底：逐张识别图里的字。
@@ -674,15 +684,14 @@ private fun BrailleReaderActivity.embeddedImageText(
     uri: Uri,
 ): String? {
     if (!EmbeddedImageOcr.supports(name)) return null
-    val cache = File(cacheDir, "ocr/doc-${Integer.toHexString(uri.toString().hashCode())}.txt")
+    val cache = OcrCacheStore.docFile(applicationContext, uri.toString())
     if (cache.isFile) {
         runCatching { cache.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
     }
     val text = EmbeddedImageOcr.run(this, bytes) { message ->
         runOnUiThread { announce(message) }
     } ?: return null
-    cache.parentFile?.mkdirs()
-    runCatching { cache.writeText(text) }
+    OcrCacheStore.writeText(applicationContext, cache, text)
     return text
 }
 

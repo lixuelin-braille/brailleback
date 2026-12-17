@@ -36,6 +36,8 @@ internal class PdfOcrExtractor(
         descriptor = context.contentResolver.openFileDescriptor(uri, "r")
             ?: throw IOException("打不开 PDF：$uri")
         renderer = PdfRenderer(descriptor)
+        // 第一次访问时把旧 cacheDir 里的识别结果迁到持久目录，免得升级后整本重认。
+        runCatching { cacheRoot() }
     }
 
     val pageCount: Int get() = renderer.pageCount
@@ -71,7 +73,8 @@ internal class PdfOcrExtractor(
         val started = SystemClock.elapsedRealtime()
         val bitmap = render(pageIndex)
         val result = try {
-            engine.run(bitmap)
+            // 扫描页统一做灰度对比度增强 + 倾斜纠偏；双栏版面由 OcrTextLayout 处理。
+            engine.run(bitmap, scanMode = true)
         } finally {
             bitmap.recycle()
         }
@@ -79,8 +82,7 @@ internal class PdfOcrExtractor(
         Log.i("PdfOcr", "page ${pageIndex + 1}: render ${SystemClock.elapsedRealtime() - started} ms " +
             "(含 ocr ${result.elapsedMs} ms) lines=${result.lines.size}")
         val text = OcrReaderText.of(result)
-        cache.parentFile?.mkdirs()
-        runCatching { cache.writeText(text) }
+        OcrCacheStore.writeText(context, cache, text)
         return text
     }
 
@@ -101,8 +103,7 @@ internal class PdfOcrExtractor(
         runCatching { index to file.readText() }.getOrNull()
     }
 
-    private fun cacheRoot(): File =
-        File(context.cacheDir, "pdf-ocr/${Integer.toHexString(uri.toString().hashCode())}")
+    private fun cacheRoot(): File = OcrCacheStore.pdfDir(context, uri.toString())
 
     override fun close() {
         // PdfRenderer.close() 只放它自己那份引用，openFileDescriptor 拿到的 fd
@@ -111,7 +112,23 @@ internal class PdfOcrExtractor(
         runCatching { descriptor.close() }
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * 把混合型 PDF 里已有文字层的页直接写进逐页缓存：
+         * 之后 PdfOcrActivity 只对缺文字层的页渲染 OCR，页序与缓存链路不变。
+         */
+        fun seedTextPages(context: Context, uri: Uri, pages: Map<Int, String>) {
+            if (pages.isEmpty()) return
+            val root = runCatching { OcrCacheStore.pdfDir(context, uri.toString()) }.getOrNull()
+                ?: return
+            root.mkdirs()
+            pages.forEach { (index, text) ->
+                val file = File(root, PdfOcrPages.cacheName(index))
+                runCatching { file.writeText(text) }
+            }
+            OcrCacheStore.enforceLimit(context, preserve = root)
+        }
+
         /** 渲染宽度：1600 px 时 A4 页高约 2263 px，单页位图约 14 MB。 */
         const val RENDER_WIDTH = 1600
     }

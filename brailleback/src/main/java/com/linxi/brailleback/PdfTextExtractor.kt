@@ -28,6 +28,15 @@ object PdfTextExtractor {
 
     sealed interface Result {
         data class Success(val text: String) : Result
+        /**
+         * 混合型 PDF：一部分页有可用文字层（[pageTexts]，已按页清洗），
+         * 另一部分页没有/文字极少（[ocrPages]，0 起页号），需要这些页单独走 OCR。
+         */
+        data class Mixed(
+            val pageTexts: Map<Int, String>,
+            val ocrPages: List<Int>,
+            val pageCount: Int,
+        ) : Result
         sealed interface Failure : Result {
             /** 不是有效 PDF，或解析中途出错。 */
             data object NotPdf : Failure
@@ -58,6 +67,7 @@ object PdfTextExtractor {
                     return Result.Failure.TooManyPages
                 }
                 // sortByPosition 按页面坐标重排，中文 PDF 的表格/双栏不至于串行。
+                val marker = PdfPageLayerPolicy.PAGE_MARKER
                 val stripper = PDFTextStripper().apply {
                     sortByPosition = true
                     // 页与页之间留一个空行：页边就是版面边界，段落重建到此为止。
@@ -66,21 +76,43 @@ object PdfTextExtractor {
                     // 还会在段间插空行，把本来接着的正文切成碎片。段落由 PdfParagraphs 重建。
                     paragraphStart = ""
                     paragraphEnd = ""
-                    pageStart = ""
+                    // 每页开头插标记，一次 getText 就能按页切开做文字层判定。
+                    pageStart = marker
                     pageEnd = "\n"
                 }
-                val text = stripper.getText(document)
-                val cleaned = clean(text)
-                if (cleaned.isBlank()) {
-                    Result.Failure.NoTextLayer
-                } else {
-                    // 段落数是这条链路的验收指标：硬换行拼回去了，段数应明显少于版面行数。
-                    Log.i(
-                        BrailleReaderActivity.LOG_TAG,
-                        "pdf pages=${document.numberOfPages} chars=${cleaned.length} " +
-                            "paragraphs=${cleaned.lines().count { it.isNotBlank() }}"
-                    )
-                    Result.Success(cleaned)
+                val raw = stripper.getText(document)
+                val pageCount = document.numberOfPages
+                val hasContents = (0 until pageCount).map { document.getPage(it).hasContents() }
+                val contentPageCount = hasContents.count { it }
+                val chunks = PdfPageLayerPolicy.splitMarkedPages(raw, marker, contentPageCount)
+                val pageRaws = chunks?.let {
+                    PdfPageLayerPolicy.expandContentPages(it, hasContents)
+                }
+                if (pageRaws == null) {
+                    return textResult(clean(raw.replace(marker, "")), pageCount)
+                }
+                val plan = PdfPageLayerPolicy.classify(pageRaws)
+                when {
+                    plan.textPages.isEmpty() -> Result.Failure.NoTextLayer
+                    plan.ocrPages.isEmpty() ->
+                        textResult(clean(raw.replace(marker, "")), pageCount)
+                    else -> {
+                        val textPages = LinkedHashMap<Int, String>()
+                        plan.textPages.forEach { (index, pageRaw) ->
+                            val pageText = clean(pageRaw)
+                            if (pageText.isNotBlank()) textPages[index] = pageText
+                        }
+                        if (textPages.isEmpty()) {
+                            Result.Failure.NoTextLayer
+                        } else {
+                            Log.i(
+                                BrailleReaderActivity.LOG_TAG,
+                                "pdf mixed pages=$pageCount textPages=${textPages.size} " +
+                                    "ocrPages=${plan.ocrPages.size}",
+                            )
+                            Result.Mixed(textPages, plan.ocrPages, pageCount)
+                        }
+                    }
                 }
             }
         } catch (e: InvalidPasswordException) {
@@ -88,6 +120,17 @@ object PdfTextExtractor {
         } catch (e: Exception) {
             Result.Failure.NotPdf
         }
+    }
+
+    private fun textResult(cleaned: String, pageCount: Int): Result {
+        if (cleaned.isBlank()) return Result.Failure.NoTextLayer
+        // 段落数是这条链路的验收指标：硬换行拼回去了，段数应明显少于版面行数。
+        Log.i(
+            BrailleReaderActivity.LOG_TAG,
+            "pdf pages=$pageCount chars=${cleaned.length} " +
+                "paragraphs=${cleaned.lines().count { it.isNotBlank() }}"
+        )
+        return Result.Success(cleaned)
     }
 
     /**

@@ -121,4 +121,45 @@ class OcrPipelineTest {
         assertEquals("test 123", OcrTextLayout.join(listOf("test", "123")))
         assertEquals("中文内容", OcrTextLayout.join(listOf("中文", "内容")))
     }
+
+    @Test
+    fun twoColumnsReadLeftColumnThenRightColumnWithTitleFirst() {
+        val title = OcrBox(20f, 10f, 180f, 30f, 1f)
+        val left = (0 until 3).map { i ->
+            OcrBox(20f, 100f + i * 40f, 80f, 115f + i * 40f, 1f)
+        }
+        val right = (0 until 3).map { i ->
+            OcrBox(120f, 100f + i * 40f, 180f, 115f + i * 40f, 1f)
+        }
+        val rows = OcrTextLayout.rows((left + right + title).reversed())
+        val order = rows.flatten()
+        assertEquals(title, order.first())
+        assertEquals(left, order.subList(1, 4))
+        assertEquals(right, order.subList(4, 7))
+    }
+
+    @Test
+    fun threeColumnsReadColumnByColumn() {
+        val cols = listOf(10f, 75f, 140f)
+        val boxes = cols.flatMap { x ->
+            (0 until 2).map { i ->
+                OcrBox(x, 80f + i * 40f, x + 40f, 95f + i * 40f, 1f)
+            }
+        }
+        val rows = OcrTextLayout.rows(boxes)
+        val order = rows.flatten()
+        assertEquals(boxes.subList(0, 2), order.subList(0, 2))
+        assertEquals(boxes.subList(2, 4), order.subList(2, 4))
+        assertEquals(boxes.subList(4, 6), order.subList(4, 6))
+        assertEquals(6, rows.size)
+    }
+
+    @Test
+    fun singleLineWithWideGapIsNotSplitIntoColumns() {
+        val a = OcrBox(10f, 100f, 40f, 115f, 1f)
+        val b = OcrBox(80f, 100f, 110f, 115f, 1f)
+        val rows = OcrTextLayout.rows(listOf(b, a))
+        assertEquals(1, rows.size)
+        assertEquals(listOf(a, b), rows.first())
+    }
 }

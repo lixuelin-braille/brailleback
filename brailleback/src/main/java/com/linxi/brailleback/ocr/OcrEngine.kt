@@ -28,6 +28,7 @@ internal data class OcrResult(val lines: List<OcrLine>, val elapsedMs: Long) {
  * 五段流水线：等比缩放 → 检测 → 连通域出框 → 逐框识别 → 按行拼文本。
  * 两个会话在构造时一次加载（约 150 ms），之后复用；run 里加锁是因为
  * ORT 的 Java 会话本身允许并发，但这里共用同一块像素数组，串行更省内存。
+ * 扫描页传 scanMode=true：先做灰度对比度增强与倾斜纠偏（纯 Kotlin），再进模型。
  */
 internal class OcrEngine(context: Context) : Closeable {
 
@@ -46,14 +47,15 @@ internal class OcrEngine(context: Context) : Closeable {
         dictionary = OcrDictionary.parse(String(assets.read(OcrModels.REC_DICT), Charsets.UTF_8))
     }
 
-    fun run(bitmap: Bitmap): OcrResult = synchronized(lock) {
+    fun run(bitmap: Bitmap, scanMode: Boolean = false): OcrResult = synchronized(lock) {
         val started = System.currentTimeMillis()
         val width = bitmap.width
         val height = bitmap.height
         if (width <= 0 || height <= 0) return OcrResult(emptyList(), 0L)
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val frame = ImageFrame(pixels, width, height)
+        var frame = ImageFrame(pixels, width, height)
+        if (scanMode) frame = OcrPreprocess.enhanceScan(frame)
 
         val boxes = detect(frame)
         if (boxes.isEmpty()) return OcrResult(emptyList(), System.currentTimeMillis() - started)
