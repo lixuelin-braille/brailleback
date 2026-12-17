@@ -260,7 +260,7 @@ internal fun BrailleReaderActivity.buildUnitSegments(u: Int, unit: Int): List<Re
         val start = mPageOffsets.getOrElse(u) { mOffset }
         val pageEnd = BrailleFileDecoder.nextOffset(mStream, start, unit)
         val brailleText = BrailleFileDecoder.screenAt(
-            mStream, start, mCellsPerLine, mLinesPerPage)
+            mStream, start, mCellsPerLine, mLinesPerPage, preserveLayout = mPreserveLayout)
         val count = (pageEnd - start).coerceIn(1, unit)
         val view = ReaderSourceModel.build(
             kind = mSourceKind,
@@ -343,7 +343,8 @@ internal fun BrailleReaderActivity.refreshPageGeometry() {
         else BrailleFileDecoder.nextOffset(mStream, pageStart, unit)
         mPageLineStarts = if (mStream.isEmpty()) intArrayOf(0)
         else BrailleFileDecoder.lineStarts(
-            mStream, pageStart, mCellsPerLine, mLinesPerPage, pageEnd)
+            mStream, pageStart, mCellsPerLine, mLinesPerPage, pageEnd,
+            preserveLayout = mPreserveLayout)
         Log.i(BrailleReaderActivity.LOG_TAG, "page geometry: unit=${currentUnit()} lines=${mPageLineStarts.size}")
         scrollState = scrollState.copy(
             lineIndex = 0,
@@ -378,7 +379,8 @@ internal fun BrailleReaderActivity.showPage(
         // 本页每一行的起点（与屏幕折行同规则），供行进度条与「跳到第 N 行」。
         mPageLineStarts = if (mStream.isEmpty()) intArrayOf(0)
         else BrailleFileDecoder.lineStarts(
-            mStream, pageStart, mCellsPerLine, mLinesPerPage, pageEnd)
+            mStream, pageStart, mCellsPerLine, mLinesPerPage, pageEnd,
+            preserveLayout = mPreserveLayout)
         val lineIndex = mPageLineStarts.indexOfLast { it <= mOffset }.coerceAtLeast(0)
         // 默认从行首铺；书内查找打开 viewportAtOffset 时从命中格铺，与点显器同一起点。
         val viewStart = if (viewportAtOffset) {
@@ -391,7 +393,8 @@ internal fun BrailleReaderActivity.showPage(
         } else {
             // 不截页末：铺满一屏，允许越过页边界，跨页连续才叫滚屏。
             BrailleFileDecoder.screenAt(
-                mStream, viewStart, mCellsPerLine, mLinesPerPage)
+                mStream, viewStart, mCellsPerLine, mLinesPerPage,
+                preserveLayout = mPreserveLayout)
         }
         // 视口可见格数截到词边界：末行不会露出半个字（屏显还原同口径）。
         val end = if (mStream.isEmpty()) viewStart

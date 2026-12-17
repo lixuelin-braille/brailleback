@@ -58,10 +58,21 @@ class MainHandler(service: DisplayService) :
         private const val MSG_USER_DISCOVERY_TIMEOUT = 21
         private const val MSG_PAIR_DEVICE = 22
         private const val MSG_PAIRING_TIMEOUT = 23
+        private const val MSG_UNREGISTER_CALLBACK = 24
     }
 
     fun registerCallback(callback: IBrailleServiceCallback?) {
         obtainMessage(MSG_REGISTER_CALLBACK, callback).sendToTarget()
+    }
+
+    /**
+     * Unregistration is serialized through the same main-thread queue as
+     * registration so the two operations run in arrival order. Running the
+     * unregister on the binder thread while its register message is still
+     * queued lets the late registration re-add a stale callback.
+     */
+    fun unregisterCallback(callback: IBrailleServiceCallback?) {
+        obtainMessage(MSG_UNREGISTER_CALLBACK, callback).sendToTarget()
     }
 
     fun onDisplayConnected(properties: BrailleDisplayProperties?) {
@@ -213,6 +224,10 @@ class MainHandler(service: DisplayService) :
         when (msg.what) {
             MSG_REGISTER_CALLBACK -> {
                 handleRegisterCallback(service,
+                        msg.obj as IBrailleServiceCallback)
+            }
+            MSG_UNREGISTER_CALLBACK -> {
+                handleUnregisterCallback(service,
                         msg.obj as IBrailleServiceCallback)
             }
             MSG_ON_DISPLAY_CONNECTED -> {

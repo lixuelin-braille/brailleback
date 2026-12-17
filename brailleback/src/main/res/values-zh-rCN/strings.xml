@@ -251,6 +251,11 @@
     <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
     <string name="braille_reader_font_size">"字号"</string>
+    <string name="braille_reader_layout_preserve_title">"原样保留原书排版"</string>
+    <string name="braille_reader_layout_preserve_desc_on">"已开启：保留原书换行、行首空方与空行，不自动折行"</string>
+    <string name="braille_reader_layout_preserve_desc_off">"已关闭：按屏幕/点显器宽度自动折行"</string>
+    <string name="braille_reader_layout_preserve_on">"已开启原样保留原书排版，当前书已重排"</string>
+    <string name="braille_reader_layout_reflow_on">"已关闭原样保留，当前书已自动重排"</string>
     <string name="braille_reader_font_size_title">"选择字号"</string>
     <string name="braille_reader_font_size_item">"%1$d sp"</string>
     <string name="braille_reader_source_position">"第 %1$d 段 / 共 %2$d 段"</string>

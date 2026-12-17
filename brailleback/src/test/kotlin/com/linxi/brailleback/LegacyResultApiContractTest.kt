@@ -116,8 +116,10 @@ class LegacyResultApiContractTest {
         assertTrue("书架导入丢了多选",
             text.contains("ActivityResultContracts.OpenMultipleDocuments()"))
         // 多选之后必须逐本入架并汇总；只取第一个 uri 是最常见的写错方式。
+        // UI-02 起逐本入架搬进后台协程，计划逻辑收进 planBatchImport（倒序插首位保序）。
         assertTrue("多选结果没有逐本入架",
-            text.contains("BatchImports.tally") && text.contains("for (uri in uris.reversed())"))
+            text.contains("BatchImports.tally") && text.contains("planBatchImport(") &&
+                text.contains("wanted.reversed()"))
     }
 
     @Test

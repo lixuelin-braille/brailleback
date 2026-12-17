@@ -124,6 +124,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
         // 本次加载代际号：进入后台线程前取好，回调回到主线程时比对，代际已变说明
         // 用户又开了新书/重读过，旧结果一律丢弃，不弹旧 Toast、不启动旧翻译、不覆盖标题/流。
         val myGen = nextLoadGeneration()
+        // 排版模式在进后台线前拍快照：解码与 setBrailleStream 使用同一口径。
+        val preserveLayout = isPreserveLayoutEnabled()
         // 读文件 + 解码是 IO/CPU 密集操作（txt/bdo 可能数 MB），放在后台线程，
         // 避免阻塞主线程导致打开大书时卡顿/ANR；UI 更新（startTranslation /
         // setBrailleStream）回到主线程执行。失败时在主线程 Toast 提示。
@@ -145,7 +147,12 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 val sunshineRaw = BrailleFileDecoder.decodeSunshineDocx(bytes)
                 val text = when {
                     sunshineRaw != null && BrailleFileDecoder.isSunshinePua(sunshineRaw) ->
-                        BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                        if (preserveLayout) {
+                            // 原样模式：只转成标准 Unicode 盲文，保留原书每行宽度/缩进/空行。
+                            BrailleFileDecoder.sunshineToUnicode(sunshineRaw)
+                        } else {
+                            BrailleFileDecoder.reflowSunshine(sunshineRaw, width = mDisplayCells)
+                        }
                     // 掌上书苑 UMD：zlib 块 + UTF-16LE 正文。
                     UmdTextExtractor.supports(name) ->
                         when (val extracted = UmdTextExtractor.extract(bytes)) {
@@ -227,7 +234,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     else ->
                         when (val document =
                                 BrailleFileDecoder.decodeDocument(
-                                    bytes, name, textCells = mDisplayCells)) {
+                                    bytes, name, textCells = mDisplayCells,
+                                    preserveLayout = preserveLayout)) {
                             is BrailleFileDecoder.DecodedDocument.Decoded -> document.text
                             is BrailleFileDecoder.DecodedDocument.Failure ->
                                 throw IllegalStateException(loadFailureMessage(document))
@@ -332,12 +340,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     BrailleFileDecoder.ContentKind.ASCII -> {
                         mSourceText = ""
                         mSourceKind = ReaderSourceKind.ASCII
-                        setBrailleStream(text, name, uri, resetPosition, targetOffset)
+                        setBrailleStream(text, name, uri, resetPosition, targetOffset,
+                            preserveLayout = preserveLayout)
                     }
                     BrailleFileDecoder.ContentKind.BRAILLE -> {
                         mSourceText = ""
                         mSourceKind = ReaderSourceKind.BRAILLE
-                        setBrailleStream(text, name, uri, resetPosition, targetOffset)
+                        setBrailleStream(text, name, uri, resetPosition, targetOffset,
+                            preserveLayout = preserveLayout)
                     }
                 }
             }
@@ -486,6 +496,7 @@ internal fun BrailleReaderActivity.umdFailureMessage(
      * 设置盲文阅读流并完成收尾：记录最近打开、重建页表、刷新屏幕与点显器。
      * 翻译模式翻译完成后也走这里，与非翻译路径完全一致。
      */
+@Suppress("LongParameterList")
 internal fun BrailleReaderActivity.setBrailleStream(
         brailleText: String,
         name: String?,
@@ -495,9 +506,12 @@ internal fun BrailleReaderActivity.setBrailleStream(
         isTranslated: Boolean = false,
         cellSpans: List<CellSource>? = null,
         notifyLoaded: Boolean = true,
+        preserveLayout: Boolean? = null,
     ) {
         val oldLength = mStream.length
-        mStream = BrailleFileDecoder.toReadingStream(brailleText)
+        val preserve = preserveLayout ?: isPreserveLayoutEnabled()
+        mPreserveLayout = preserve
+        mStream = BrailleFileDecoder.toReadingStream(brailleText, preserve)
         mIsTranslated = isTranslated
         mCellSpans = cellSpans
         // 超大盲文文件（几十兆的 brf/bdo）也走紧凑流，String 版会直接吃掉几百兆。

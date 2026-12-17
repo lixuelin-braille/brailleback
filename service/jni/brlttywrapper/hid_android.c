@@ -117,8 +117,27 @@ static ssize_t hidAndroidReadData(HidHandle *handle, unsigned char *buffer,
         env, hidHelperClass, readMethod);
     if (bytes != NULL) {
       jsize inputSize = (*env)->GetArrayLength(env, bytes);
-      (*env)->GetByteArrayRegion(env, bytes, 0, inputSize, buffer);
-      return inputSize;
+      // The Java side hands back one cached input report of arbitrary length,
+      // while the caller's buffer (see brltty-hid.c performEchoInput) is a
+      // fixed-size report buffer: bufferSize is its capacity.  Clamp the copy
+      // length to min(inputSize, bufferSize) so an over-long report is
+      // truncated instead of writing past the native heap/stack buffer.
+      jsize copySize = inputSize;
+      if (bufferSize < (size_t)copySize) {
+        copySize = (jsize)bufferSize;
+        logMessage(LOG_WARNING,
+                   "HID input report %dB truncated to buffer %zuB",
+                   inputSize, bufferSize);
+      }
+      if (copySize > 0) {
+        (*env)->GetByteArrayRegion(env, bytes, 0, copySize, buffer);
+        if ((*env)->ExceptionCheck(env)) {
+          (*env)->ExceptionClear(env);
+          logMessage(LOG_ERR, "GetByteArrayRegion failed on HID input report");
+          return -1;
+        }
+      }
+      return copySize;
     }
   }
   return 0;

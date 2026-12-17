@@ -49,9 +49,8 @@ class TranslatorService : Service() {
     private lateinit var mTableList: TableList
     private var mJiebaDict: JiebaDict? = null
     private var mSegmenter: BrailleSegmenter? = null
-    @Volatile private var mSegmenterReady = false
-    /** 分词器初始化彻底失败（词典缺失等）：此后不再等它，直接走无分词兜底。 */
-    @Volatile private var mSegmenterInitFailed = false
+    /** 分词器就绪 / 失败终态的条件门，等待方经它条件唤醒，不在 binder 线程忙等。 */
+    internal val segmenterGate = SegmenterReadyGate()
     /** 只打前若干段落的分词诊断日志，避免整本书刷屏。 */
     @Volatile private var mSegLogCount = 0
     // Logged once so the log is not flooded by repeated translate() calls
@@ -174,16 +173,16 @@ class TranslatorService : Service() {
                         }
                         // 用户分词词库（可选）：外部私有目录优先，其次内部私有目录。
                         loadUserSegDict()
-                        mSegmenterReady = true
+                        segmenterGate.signalReady()
                         Log.i(LOG_TAG, "Braille segmenter ready")
                     } else {
                         // 词典没初始化起来：不会再有 ready，别让每次长文本都白等。
-                        mSegmenterInitFailed = true
+                        segmenterGate.signalFailed()
                         Log.e(LOG_TAG, "Jieba dict not initialised, segmentation unavailable")
                     }
                 } catch (e: Exception) {
                     Log.e(LOG_TAG, "Segmenter init failed", e)
-                    mSegmenterInitFailed = true
+                    segmenterGate.signalFailed()
                 }
             },
             "BrailleSegmenterInit",
@@ -340,7 +339,7 @@ class TranslatorService : Service() {
                 cellOffset += run.length
             } else {
                 val sub =
-                    if (mChineseSegmentationEnabled && mSegmenterReady && isChineseTable(tableName)) {
+                    if (mChineseSegmentationEnabled && segmenterGate.isReady && isChineseTable(tableName)) {
                         translateWithSegment(run, tableName, -1, computerBrailleAtCursor)
                     } else {
                         LibLouisWrapper.translate(run, tableName, -1, computerBrailleAtCursor)
@@ -526,7 +525,7 @@ class TranslatorService : Service() {
                     return passThrough
                 }
             }
-            if (mChineseSegmentationEnabled && mSegmenterReady && isChineseTable(tableName)) {
+            if (mChineseSegmentationEnabled && segmenterGate.isReady && isChineseTable(tableName)) {
                 return translateWithSegment(text, tableName, cursorPosition, computerBrailleAtCursor)
             }
             // 分词器还在加载（服务刚起来那几秒）：先等它就绪，别把这段文字按
@@ -537,8 +536,8 @@ class TranslatorService : Service() {
             if (
                 mChineseSegmentationEnabled &&
                 isChineseTable(tableName) &&
-                !mSegmenterReady &&
-                !mSegmenterInitFailed
+                !segmenterGate.isReady &&
+                !segmenterGate.isFailed
             ) {
                 if (awaitSegmenter()) {
                     return translateWithSegment(
@@ -552,7 +551,7 @@ class TranslatorService : Service() {
             if (
                 mChineseSegmentationEnabled &&
                 isChineseTable(tableName) &&
-                !mSegmenterReady &&
+                !segmenterGate.isReady &&
                 !mWarnedUnsegmented
             ) {
                 // Chinese table but the segmenter is not up yet (dictionary
@@ -573,26 +572,19 @@ class TranslatorService : Service() {
         /**
          * 等分词器就绪，最多 [SEGMENTER_WAIT_MS]。
          *
-         * 只在分词器初始化线程里短暂等待，调用方（阅读器翻译线程）本来就是后台线程；
-         * 超时或初始化失败返回 false，调用方继续走无分词兜底，不让调用卡死。
+         * 经 [segmenterGate] 的条件锁 wait/notifyAll 等待终态，初始化线程
+         * 置位就绪或失败后立刻唤醒，不再在 binder 线程上 sleep 轮询。超时或
+         * 初始化失败返回 false，调用方继续走无分词兜底，不让调用卡死。
          */
         private fun awaitSegmenter(): Boolean {
-            val deadline = System.currentTimeMillis() + SEGMENTER_WAIT_MS
-            while (System.currentTimeMillis() < deadline) {
-                if (mSegmenterReady) {
-                    Log.i(LOG_TAG, "waited for segmenter before translating")
-                    return true
-                }
-                if (mSegmenterInitFailed) return false
-                try {
-                    Thread.sleep(20L)
-                } catch (e: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return false
-                }
+            val ready = segmenterGate.await(SEGMENTER_WAIT_MS)
+            if (ready) {
+                Log.i(LOG_TAG, "waited for segmenter before translating")
+            } else if (!segmenterGate.isFailed) {
+                // 初始化失败的日志已由 init 线程记录；这里只对超时未就绪告警。
+                Log.w(LOG_TAG, "segmenter still not ready after ${SEGMENTER_WAIT_MS}ms")
             }
-            Log.w(LOG_TAG, "segmenter still not ready after ${SEGMENTER_WAIT_MS}ms")
-            return false
+            return ready
         }
 
         override fun backTranslate(cells: ByteArray?, tableId: String?): String? {

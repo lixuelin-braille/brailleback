@@ -279,6 +279,11 @@
     <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s, last opened %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
     <string name="braille_reader_font_size">Font</string>
+    <string name="braille_reader_layout_preserve_title">Keep original book layout</string>
+    <string name="braille_reader_layout_preserve_desc_on">On: keeps original line breaks, leading blanks and blank lines; no auto reflow</string>
+    <string name="braille_reader_layout_preserve_desc_off">Off: automatically reflows to screen/display width</string>
+    <string name="braille_reader_layout_preserve_on">Original book layout preserved; reflowed current book</string>
+    <string name="braille_reader_layout_reflow_on">Automatic reflow enabled; reflowed current book</string>
     <string name="braille_reader_font_size_title">Text size</string>
     <string name="braille_reader_font_size_item">%1$d sp</string>
     <string name="braille_reader_source_position">Paragraph %1$d of %2$d</string>

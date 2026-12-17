@@ -32,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.utils.LogUtils
 import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleReaderActivity
@@ -53,6 +54,13 @@ import com.linxi.brailleback.bookshelf.titleSourceWins
 import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.readProgressOffsets
 import com.linxi.brailleback.reader.OpenWithFormats
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 书架里的一本书（存储条目的运行时形态）。
@@ -81,6 +89,17 @@ internal data class ShelfBook(
 )
 
 /**
+ * 多选导入时一本书的 SAF 元数据（显示名 / 大小 / 类型），在后台线程查完一次性带回来。
+ * 查不到的项按「名字兜底末段、大小 -1、类型按扩展名猜」落，单本失败不拖累整批。
+ */
+internal data class ImportMetadata(
+    val uri: String,
+    val name: String,
+    val sizeBytes: Long,
+    val kind: BookKind?,
+)
+
+/**
  * 书架的状态与动作控制器。
  *
  * 函数数超过 detekt 的 30：这里的每个函数都是「一个问题怎么答」——导入、筛选、批量、
@@ -89,7 +108,16 @@ internal data class ShelfBook(
  * DocTitles），这里剩下的是「有 Context 才能做的事」。
  */
 @Suppress("TooManyFunctions")
-internal class BookshelfController(private val activity: ComponentActivity) {
+internal class BookshelfController(
+    private val activity: ComponentActivity,
+    /** 后台调度：SAF 查询、元数据读取、偏好读写都在它上面跑；测试可换 TestDispatcher。 */
+    private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** 导入协程作用域：默认挂宿主生命周期，页面销毁自动取消。 */
+    private val scope: CoroutineScope = activity.lifecycleScope,
+) {
+
+    /** 多选导入进行中的协程；上一批未落定前再进选择器直接忽略，避免两批偏好写交错。 */
+    private var importJob: Job? = null
 
     /** 列表与对话框状态：内容来自偏好文件，onResume / 切换回来时整体刷新。 */
     internal var entries by mutableStateOf<List<BookshelfEntry>>(emptyList())
@@ -530,21 +558,29 @@ internal class BookshelfController(private val activity: ComponentActivity) {
      * 少念一句，用户就会以为文件丢了。
      */
     private fun onDocumentsSelected(uris: List<Uri>) {
-        val existing = loadBooks()
-        val tally = BatchImports.tally(
-            picked = uris.map { it.toString() },
-            existing = existing.map { it.uri }.toSet(),
-            limit = BOOK_LIMIT,
-        )
-        // 倒序加入：addBook 插到首位，倒着插完，书架顺序就和用户选取顺序一致。
-        for (uri in uris.reversed()) {
-            // 权限拿不到持久化的（部分三方 provider）也照样入架：
-            // 本次会话还能读，不能因为「下次可能失效」就把书丢掉。
-            persistPermission(uri)
-            addBook(uri)
+        if (uris.isEmpty()) return
+        // 重复点击：上一批还在后台读 SAF / 写偏好，再起一批会让两批偏好写交错。
+        if (importJob?.isActive == true) return
+        val picked = uris.map { it.toString() }
+        importJob = scope.launch {
+            val tally = withContext(backgroundDispatcher) {
+                val existing = loadBooks()
+                val metadata = LinkedHashMap<String, ImportMetadata>(uris.size)
+                for (uri in uris) {
+                    // 权限持久化是 binder 调用，随元数据一起在后台做；失败只留痕，不阻断入架。
+                    persistPermission(uri)
+                    metadata[uri.toString()] = readImportMetadata(uri)
+                }
+                val plan = planBatchImport(
+                    picked, existing, metadata, System.currentTimeMillis(), BOOK_LIMIT)
+                saveBooks(plan.first)
+                plan.second
+            }
+            // 协程已被取消（页面销毁）就不再碰界面状态与播报。
+            ensureActive()
+            refreshList()
+            announceBatch(importSummary(tally))
         }
-        refreshList()
-        announceBatch(importSummary(tally))
     }
 
     /** 一句汇总：主句 + 需要时才补的两种补充说明。 */
@@ -645,6 +681,23 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         -1L
     }
 
+    /**
+     * 一本书的 SAF 元数据，后台线程读：显示名、大小、类型一次取齐。
+     * 单本查询抛任何异常都不拖累整批——名字回退到 uri 末段，大小记 -1，类型仍按扩展名猜。
+     */
+    private fun readImportMetadata(uri: Uri): ImportMetadata {
+        val uriText = uri.toString()
+        val ext = extOf(uriText)
+        val kind = BookKinds.of(ext, null)
+        return runCatching {
+            val name = displayNameOf(uri) ?: fallbackName(uriText)
+            ImportMetadata(uriText, name, sizeOf(uri), kind)
+        }.getOrElse { e ->
+            Log.w(TAG, "读取文件元数据失败：${e.message}")
+            ImportMetadata(uriText, fallbackName(uriText), -1L, kind)
+        }
+    }
+
     private fun removeBook(uri: String) {
         val books = loadBooks().filterNot { it.uri == uri }
         saveBooks(books)
@@ -691,6 +744,48 @@ internal class BookshelfController(private val activity: ComponentActivity) {
         /** 新入库的序号 = 现有最大序号 + 1（老数据全 0，从 1 起排）。 */
         internal fun nextSeq(books: List<ShelfBook>): Long =
             (books.maxOfOrNull { it.seq } ?: 0L) + 1L
+
+        /**
+         * uri 末段当书名兜底：去掉查询串与片段，末段为空时给「file」。
+         * 纯字符串解析，不走 `Uri.parse`，可在 JVM 单测里验证。
+         */
+        internal fun fallbackName(uri: String): String =
+            uri.substringBefore('?').substringBefore('#').substringAfterLast('/').ifEmpty { "file" }
+
+        /**
+         * 批量导入的纯计划：现有书架 + 选中 uri + 后台查到的元数据 → 落盘列表 + 计数。
+         *
+         * 不碰 Context / SAF / 偏好，可在 JVM 单测里验证顺序、去重、重名替换、上限挤掉。
+         * 行为与原逐本 `addBook` 一致：倒序插首位（最终书架顺序 = 选取顺序），
+         * 已在架上的 uri 先删旧条目再补新条目，序号取当前表最大 +1。
+         */
+        internal fun planBatchImport(
+            picked: List<String>,
+            existing: List<ShelfBook>,
+            metadata: Map<String, ImportMetadata>,
+            now: Long,
+            limit: Int,
+        ): Pair<List<ShelfBook>, BatchImportTally> {
+            val wanted = picked.distinct()
+            val tally = BatchImports.tally(wanted, existing.map { it.uri }.toSet(), limit)
+            val books = existing.toMutableList()
+            for (uri in wanted.reversed()) {
+                books.removeAll { it.uri == uri }
+                val meta = metadata[uri]
+                val ext = extOf(uri)
+                books.add(0, ShelfBook(
+                    uri = uri,
+                    name = meta?.name ?: fallbackName(uri),
+                    ext = ext,
+                    openedAt = now,
+                    seq = nextSeq(books),
+                    sizeBytes = meta?.sizeBytes ?: -1L,
+                    kind = meta?.kind ?: BookKinds.of(ext, null),
+                ))
+            }
+            while (books.size > limit) books.removeAt(books.size - 1)
+            return books to tally
+        }
 
         /**
          * 从 uri 推断文件扩展名（小写，无扩展名返回空串）。

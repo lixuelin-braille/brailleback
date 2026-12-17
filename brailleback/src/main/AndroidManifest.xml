@@ -73,6 +73,13 @@
         android:name="com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE"
         android:protectionLevel="signature" />
 
+    <!-- USB 权限代理仍由系统 USB 插入事件外部拉起；额外限定为签名级权限，
+         避免第三方应用直接拉起透明代理反复弹授权框。 -->
+    <permission
+        android:name="com.linxi.brailleback.permission.USB_PERMISSION_PROXY"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.linxi.brailleback.permission.USB_PERMISSION_PROXY" />
+
     <!-- Hardware compatibility. -->
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -253,7 +260,7 @@
             android:icon="@drawable/ic_brailleback"
             android:theme="@style/BraillebackSettingsTheme"
             android:launchMode="singleTop"
-            android:exported="true" />
+            android:exported="false" />
 
         <activity
             android:name=".BrailleReaderActivity"
@@ -271,12 +278,7 @@
             android:name=".KeyBindingsActivity"
             android:title="@string/key_bindings_title"
             tools:ignore="ManifestResource"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:exported="false" />
 
         <!-- 盲文显示器按键自定义：默认全部保持原动作，修改后立即生效 -->
         <activity
@@ -351,26 +353,24 @@
         android:name=".compose.UsbPermissionProxyActivity"
         android:excludeFromRecents="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar"
+        android:permission="com.linxi.brailleback.permission.USB_PERMISSION_PROXY"
         android:exported="true">
         <!-- device_filter：插入桥接芯片时系统给出「默认用 brailleback 打开」；
-             用户勾选「始终」后系统直接授权，不再每次弹 USB 权限框。 -->
+             用户勾选「始终」后系统直接授权，不再每次弹 USB 权限框。
+             应用内主动请求由 DisplayService 按显式类名启动，不再暴露隐式 action。 -->
         <intent-filter>
             <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
         </intent-filter>
         <meta-data
             android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
             android:resource="@xml/device_filter" />
-        <!-- 应用内主动请求权限时由 DisplayService 隐式拉起本 Activity。
-             action 字符串与 UsbDisplayConnection.ACTION_USB_PERMISSION_PROXY 一致。 -->
-        <intent-filter>
-            <action android:name="com.linxi.brailleback.action.USB_PERMISSION_PROXY" />
-        </intent-filter>
     </activity>
 
-    <!-- 进程已死时由系统 USB 插拔广播拉起 DisplayService；只做唤醒与触发重扫。 -->
+    <!-- 进程已死时由系统 USB 插拔广播拉起 DisplayService；只做唤醒与触发重扫。
+         系统广播仍可送达非导出接收器，第三方应用无法伪造。 -->
     <receiver
         android:name=".compose.UsbAttachWakeReceiver"
-        android:exported="true">
+        android:exported="false">
         <intent-filter>
             <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             <action android:name="android.hardware.usb.action.USB_DEVICE_DETACHED" />
@@ -489,22 +489,12 @@
              android:label="@string/ime_setup_wizard_name"
              android:theme="@android:style/Theme.Holo.Dialog"
              android:excludeFromRecents="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:exported="false" />
 
         <activity
             android:name=".OverlayTutorialActivity"
             android:label="@string/overlay_tutorial_title"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:exported="false" />
 
         <!-- No intent-filter, so exported defaults to false. Stated explicitly
              to make the intent non-exported-by-design, and to avoid forgetting
@@ -515,12 +505,7 @@
             android:name=".SearchTutorialActivity"
             android:title="@string/search_tutorial_title"
             tools:ignore="ManifestResource"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:exported="false" />
 
         <!-- 大日志分享：超过 200 KB 走 cache 临时文件 + content:// URI。
              paths 配置只暴露 cacheDir/logs 这一条路径，不对外暴露 files 目录。 -->

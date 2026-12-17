@@ -14,9 +14,20 @@ import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.reader.ReaderChapterNumbers
 import com.linxi.brailleback.reader.ReaderChapters
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** 目录章节检测后台任务：重复打开目录取消上一次，过期结果不再落地。 */
+private var tocDetectJob: Job? = null
+
+/** 目录检测请求序号：后台结果回来时与当前序号比对，防止旧请求覆盖新目录。 */
+private var tocDetectToken: Int = 0
 
     /**
      * 目录：优先按书自己的章节标题（「第X章」「序言」「尾声」…）列，识别不到才按页分组。
@@ -24,58 +35,109 @@ import org.json.JSONObject
      * 早先一律按 10 页一组：一本 300 万字的书页数上万，目录变成上万条「第 1-10 页」，
      * 听下来全是页码，没有任何能用来找内容的线索。章节标题是书自己给的结构，
      * 出发点是「第几章 什么题目」，比页码有用得多。
+     *
+     * 章节检测（全文 split + 逐行正则）挪到后台协程，主线程只收结果上弹窗；
+     * 大合集打开目录不再卡读屏与点显器。
      */
 internal fun BrailleReaderActivity.showToc() {
-        if (mStream.isEmpty()) {
-            toastNoContent()
-            return
-        }
-        val table = mCellSpans as? CellPositionSource
-        if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
-            val chapters = ReaderChapters.detect(mSourceText, itemNumbering = mMathBook)
-            if (chapters.size >= 2) {
-                val targets = mapChaptersToStream(chapters, table)
-                if (targets.size == chapters.size) {
-                    val groups = ReaderChapters.group(chapters)
-                    // 目标偏移就是章节在阅读流里的起点，当前章直接按偏移比较，
-                    // 不再依赖逐格源下标；可读文本流本来就没有盲文码位。
-                    val currentChapter = currentChapterForOffset(targets, mOffset)
-                    mTocChapters = chapters
-                    mTocTargets = targets
-                    mTocGroups = if (groups.size > 1) groups else emptyList()
-                    mTocBlocks = emptyList()
-                    mTocBackDialog = null
-                    mTocJumpBackDialog = null
-                    if (mTocGroups.size > 1) {
-                        showVolumeList(currentChapter)
-                        Log.d(BrailleReaderActivity.LOG_TAG,
-                            "toc: volumes=${mTocGroups.size} chapters=${chapters.size} " +
-                                "focus=${groupIndexForChapter(mTocGroups, currentChapter)}")
-                        return
-                    }
-                    if (chapters.size > ReaderChapters.DEFAULT_BLOCK_SIZE) {
-                        mTocBlocks = ReaderChapters.blocks(chapters)
-                        showTopLevelBlocks(currentChapter)
-                        Log.d(BrailleReaderActivity.LOG_TAG,
-                            "toc: blocks=${mTocBlocks.size} chapters=${chapters.size} " +
-                                "focus=${blockIndexForChapter(mTocBlocks, currentChapter)}")
-                        return
-                    }
-                    readerDialog = ReaderDialog.Toc(
-                        getString(R.string.braille_reader_toc_title),
-                        chapters.mapIndexed { index, chapter ->
-                            chapter.title + currentSuffixIf(index == currentChapter)
-                        },
-                        targets,
-                        focusIndex = currentChapter)
-                    Log.d(BrailleReaderActivity.LOG_TAG,
-                        "toc: flat chapters=${chapters.size} focus=$currentChapter")
-                    return
-                }
-            }
-        }
-        showPageGroupedToc(table)
+    if (mStream.isEmpty()) {
+        toastNoContent()
+        return
     }
+    val table = mCellSpans as? CellPositionSource
+    if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
+        scheduleTocDetect(table)
+        return
+    }
+    showPageGroupedToc(table)
+}
+
+/**
+ * 后台跑章节检测：进入前拍快照（原文、题号开关），后台算完回主线程落地。
+ * 重复打开目录取消上一次任务；页面销毁、换书或结果过期后，旧回调直接丢弃。
+ */
+private fun BrailleReaderActivity.scheduleTocDetect(table: CellPositionSource) {
+    val sourceText = mSourceText
+    val itemNumbering = mMathBook
+    tocDetectJob?.cancel()
+    tocDetectToken++
+    val token = tocDetectToken
+    tocDetectJob = lifecycleScope.launch {
+        val outcome = withContext(Dispatchers.Default) {
+            runCatching { ReaderChapters.detect(sourceText, itemNumbering = itemNumbering) }
+        }
+        withContext(Dispatchers.Main) {
+            if (!tocResultStillValid(token, sourceText)) return@withContext
+            val chapters = outcome.getOrElse {
+                Log.w(BrailleReaderActivity.LOG_TAG, "toc detect failed: ${it.message}")
+                emptyList()
+            }
+            applyTocChapters(chapters, table)
+        }
+    }
+}
+
+/** 后台目录结果落地前的防过期校验：任务未被取代、页面未销毁、原文未换书。 */
+private fun BrailleReaderActivity.tocResultStillValid(token: Int, sourceText: String): Boolean {
+    if (token != tocDetectToken || isFinishing || isDestroyed) return false
+    return mSourceText === sourceText
+}
+
+/** 关闭弹窗 / 退出时取消尚未落地的目录检测：旧结果不再覆盖新界面。 */
+internal fun BrailleReaderActivity.cancelTocDetect() {
+    tocDetectJob?.cancel()
+    tocDetectToken++
+}
+
+/** 后台检测结果回到主线程后落地：映射流偏移、分组 / 分块、弹目录（口径与原同步流程一致）。 */
+private fun BrailleReaderActivity.applyTocChapters(
+    chapters: List<ReaderChapters.Chapter>,
+    table: CellPositionSource,
+) {
+    if (chapters.size < 2) {
+        showPageGroupedToc(table)
+        return
+    }
+    val targets = mapChaptersToStream(chapters, table)
+    if (targets.size != chapters.size) {
+        showPageGroupedToc(table)
+        return
+    }
+    val groups = ReaderChapters.group(chapters)
+    // 目标偏移就是章节在阅读流里的起点，当前章直接按偏移比较，
+    // 不再依赖逐格源下标；可读文本流本来就没有盲文码位。
+    val currentChapter = currentChapterForOffset(targets, mOffset)
+    mTocChapters = chapters
+    mTocTargets = targets
+    mTocGroups = if (groups.size > 1) groups else emptyList()
+    mTocBlocks = emptyList()
+    mTocBackDialog = null
+    mTocJumpBackDialog = null
+    if (mTocGroups.size > 1) {
+        showVolumeList(currentChapter)
+        Log.d(BrailleReaderActivity.LOG_TAG,
+            "toc: volumes=${mTocGroups.size} chapters=${chapters.size} " +
+                "focus=${groupIndexForChapter(mTocGroups, currentChapter)}")
+        return
+    }
+    if (chapters.size > ReaderChapters.DEFAULT_BLOCK_SIZE) {
+        mTocBlocks = ReaderChapters.blocks(chapters)
+        showTopLevelBlocks(currentChapter)
+        Log.d(BrailleReaderActivity.LOG_TAG,
+            "toc: blocks=${mTocBlocks.size} chapters=${chapters.size} " +
+                "focus=${blockIndexForChapter(mTocBlocks, currentChapter)}")
+        return
+    }
+    readerDialog = ReaderDialog.Toc(
+        getString(R.string.braille_reader_toc_title),
+        chapters.mapIndexed { index, chapter ->
+            chapter.title + currentSuffixIf(index == currentChapter)
+        },
+        targets,
+        focusIndex = currentChapter)
+    Log.d(BrailleReaderActivity.LOG_TAG,
+        "toc: flat chapters=${chapters.size} focus=$currentChapter")
+}
 
     /** 卷列表：几百卷的出版合集也只铺这一级，不把章节全塞进来。 */
 private fun BrailleReaderActivity.showVolumeList(currentChapter: Int) {

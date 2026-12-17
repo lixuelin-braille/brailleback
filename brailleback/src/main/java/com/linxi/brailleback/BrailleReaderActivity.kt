@@ -104,6 +104,13 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 阅读流：段落以 '\n' 分隔，空行已折叠。小书是 String，千万格级切到 [BrailleCellStream]。 */
     internal var mStream: CharSequence = ""
+
+    /**
+     * 当前书是否按「原样保留原书排版」模式构建：保留原书行首空方、换行与空行，
+     * 不按屏幕/点显器方数重排、不补回行缩进。由阅读器偏好持久化，默认关闭。
+     */
+    internal var mPreserveLayout = false
+
     /** 当前阅读位置（字符偏移）。 */
     internal var mOffset = 0
 
@@ -325,6 +332,13 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 导出防重入；编码与写盘都在后台线程，主线程只做弹窗/按钮态/播报。 */
     internal var mExporting = false
     internal var pendingFormat: BrailleExportFormat? = null
+
+    /**
+     * 导出协作式取消标记：后台编码 / 写盘在段落、分页边界复查，置真即中止。
+     * 新一次导出开始时复位；页面销毁（[isFinishing]）由检查 lambda 一并兜底。
+     */
+    @Volatile
+    internal var mExportCancelled = false
 
     /**
      * 点显器上报的原始方数（未连接或上报异常时为 null）。
@@ -669,9 +683,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      * 要多走好几步，正文区也被挤短；字号、导出这些低频操作收进来更划算。
      */
     internal fun showMoreMenu() {
-        val labels = ArrayList<String>(5)
-        val descriptions = ArrayList<String>(5)
-        val actions = ArrayList<MoreAction>(5)
+        val labels = ArrayList<String>(6)
+        val descriptions = ArrayList<String>(6)
+        val actions = ArrayList<MoreAction>(6)
         // 只有明眼文字书才有翻译这回事；盲文文件连这一项都不列，省得白点。
         if (mSourceKind == ReaderSourceKind.TEXT) {
             labels.add(getString(R.string.braille_reader_translate_menu))
@@ -689,6 +703,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         labels.add(getString(R.string.braille_reader_font_size))
         descriptions.add(getString(R.string.braille_reader_more_font_desc, uiState.fontSizeSp))
         actions.add(MoreAction.FONT)
+        labels.add(getString(R.string.braille_reader_layout_preserve_title))
+        descriptions.add(getString(
+            if (isPreserveLayoutEnabled()) R.string.braille_reader_layout_preserve_desc_on
+            else R.string.braille_reader_layout_preserve_desc_off
+        ))
+        actions.add(MoreAction.LAYOUT)
         if (mStream.isNotEmpty()) {
             labels.add(getString(R.string.braille_reader_export))
             descriptions.add(getString(R.string.braille_reader_more_export_desc))
@@ -708,6 +728,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             MoreAction.EXCERPT -> startExcerptExport()
             MoreAction.BOOKMARKS -> showBookmarks()
             MoreAction.FONT -> showFontSizeDialog()
+            MoreAction.LAYOUT -> togglePreserveLayout()
             MoreAction.EXPORT -> showExportMenu()
         }
     }

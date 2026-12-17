@@ -646,9 +646,10 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                 Log.e(LOG_TAG, "Unregistering null callback")
                 return
             }
-            if (!mClients.unregister(callback)) {
-                Log.w(LOG_TAG, "Failed to unregister callback" + callback)
-            }
+            // Serialize with registerCallback on the main-thread handler so
+            // a pending registration cannot re-add a callback that the
+            // caller already removed.
+            mHandler.unregisterCallback(callback)
         }
 
         override fun displayDots(patterns: ByteArray?) {

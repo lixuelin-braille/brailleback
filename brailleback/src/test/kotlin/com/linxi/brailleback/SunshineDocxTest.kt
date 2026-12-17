@@ -230,6 +230,22 @@ class SunshineDocxTest {
     }
 
     @Test
+    fun `decodeDocument preserveLayout keeps sunshine docx original lines`() {
+        val space = '\uE273'
+        val longLine = (1..30).map { pua(0x01, 0x02) }.joinToString(space.toString())
+        val decoded = BrailleFileDecoder.decodeDocument(
+            docxOf(listOf(longLine)), "book.docx", textCells = 20, preserveLayout = true)
+        val text = (decoded as? BrailleFileDecoder.DecodedDocument.Decoded)?.text
+        assertNotNull(text)
+        assertEquals(
+            "原样模式只做 PUA→Unicode 转换，不按 20 方重排",
+            BrailleFileDecoder.sunshineToUnicode(longLine),
+            text,
+        )
+        assertFalse("不得插入换行", text!!.contains('\n'))
+    }
+
+    @Test
     fun `decodeDocument routes docx through reflow but txt unchanged`() {
         val space = '\uE273'
         val longLine = (1..30).map { pua(0x01, 0x02) }.joinToString(space.toString())

@@ -60,6 +60,13 @@ fun handleRegisterCallback(
     service.sendConnectionState(callback)
 }
 
+fun handleUnregisterCallback(
+        service: DisplayService, callback: IBrailleServiceCallback?) {
+    if (!service.mClients.unregister(callback)) {
+        Timber.w("Failed to unregister callback %s", callback)
+    }
+}
+
 fun handleOnDisplayConnected(
         service: DisplayService, properties: BrailleDisplayProperties?) {
     handleConnectionEstablished(service, properties)

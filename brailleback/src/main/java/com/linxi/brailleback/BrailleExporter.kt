@@ -236,11 +236,21 @@ data class BrailleExportResult(
     val eightDotCells: Int = 0,
 )
 
+/**
+ * 协作式取消：导出循环在段落 / 分页边界发现 [BraillePagedWriter.isCancelled]
+ * （或流式编码器的同等检查）返回真时抛出。不是编码错误，调用方应按「用户取消」
+ * 播报，而不是按「导出失败」处理。
+ */
+internal class ExportCancelledException : RuntimeException("导出已取消")
+
 object BrailleExporter {
 
     private const val FORM_FEED = '\u000C'
     private const val CRLF = "\r\n"
     private const val BLANK = '\u2800'
+
+    /** 文本流式分批交给 sink 的字符数；同时是取消检查的粒度。 */
+    private const val TXT_BATCH_CHARS = 4096
 
     /**
      * 把阅读流 [stream] 按 [format] 编码，版面取 [geometry]。
@@ -282,6 +292,156 @@ object BrailleExporter {
             BrailleExportFormat.TOC_BRF ->
                 error("目录导出走独立入口，不应调用 BrailleExporter.export")
         }
+    }
+
+    /**
+     * 流式导出：成型的页 / 行 / 字符逐段交给 [sink]，不驻留整份输出串与整份字节数组。
+     *
+     * 折行、缩进、避头尾、页眉口径与 [export] 完全一致；区别只在产物落点——
+     * 千万格级大书走这条路径时，堆里不再同时持有「全部原始行 + 全部折行结果 +
+     * 整份输出串 + 整份字节数组」四份大对象。[isCancelled] 在段落 / 分页边界回调，
+     * 返回真即抛 [ExportCancelledException] 中止；为 null 时不检查（旧调用方默认行为）。
+     *
+     * [sink] 收到的片段已带必要分隔（CRLF、FF+CRLF），调用方直接写盘即可。
+     * 返回的 [BrailleExportResult.content] 为空串，只带三类计数；需要整份内容仍用 [export]。
+     */
+    @Suppress("LongParameterList")
+    fun exportStreaming(
+        stream: String,
+        format: BrailleExportFormat,
+        geometry: PageGeometry = PageGeometry.Default,
+        wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
+        rules: BrailleBreakRules? = null,
+        pageHeader: ((Int) -> String)? = null,
+        listCells: Set<Int> = emptySet(),
+        isCancelled: (() -> Boolean)? = null,
+        sink: (String) -> Unit,
+    ): BrailleExportResult {
+        val source = normalizeStream(stream)
+        return when (format) {
+            BrailleExportFormat.BRF ->
+                exportStreamingBrf(source, geometry, wrapMode, rules, pageHeader, listCells, isCancelled, sink)
+            BrailleExportFormat.BRL ->
+                exportStreamingBrl(source, geometry, wrapMode, rules, listCells, isCancelled, sink)
+            BrailleExportFormat.UNICODE_TXT -> exportStreamingTxt(source, isCancelled, sink)
+            BrailleExportFormat.HANZI_TXT ->
+                error("汉字版走反译导出，不应调用 BrailleExporter.exportStreaming")
+            BrailleExportFormat.ORIGINAL ->
+                error("原文件另存不经过编码层，不应调用 BrailleExporter.exportStreaming")
+            BrailleExportFormat.TOC_BRF ->
+                error("目录导出走独立入口，不应调用 BrailleExporter.exportStreaming")
+        }
+    }
+
+    /** BRF 流式：逐页交给 [BraillePagedWriter]，页间补 FF+CRLF（与 [exportBrf] 分隔一致）。 */
+    private fun exportStreamingBrf(
+        source: String,
+        geometry: PageGeometry,
+        wrapMode: BrailleWrapMode,
+        rules: BrailleBreakRules?,
+        pageHeader: ((Int) -> String)?,
+        listCells: Set<Int>,
+        isCancelled: (() -> Boolean)?,
+        sink: (String) -> Unit,
+    ): BrailleExportResult {
+        val pager = BraillePagedWriter(
+            geometry = geometry,
+            wrapMode = wrapMode,
+            rules = rules,
+            pageHeader = pageHeader,
+            listCells = listCells,
+            isCancelled = isCancelled,
+        ) { index, text ->
+            if (index > 0) sink("$FORM_FEED$CRLF")
+            sink(text)
+        }
+        pager.feed(source)
+        pager.finish()
+        return BrailleExportResult("", pager.unmappable, pager.dropped, pager.eightDot)
+    }
+
+    /** BRL 流式：逐段折行后逐行交给 sink，行间 CRLF；计数口径同 [exportBrl]。 */
+    private fun exportStreamingBrl(
+        source: String,
+        geometry: PageGeometry,
+        wrapMode: BrailleWrapMode,
+        rules: BrailleBreakRules?,
+        listCells: Set<Int>,
+        isCancelled: (() -> Boolean)?,
+        sink: (String) -> Unit,
+    ): BrailleExportResult {
+        var dropped = 0
+        var eightDot = 0
+        var cellsBefore = 0
+        var firstLine = true
+        val line = StringBuilder()
+
+        fun flushRawLine() {
+            checkCancelled(isCancelled)
+            val raw = line.toString()
+            line.clear()
+            val firstCell = cellsBefore - raw.length
+            val indent = listIndentFor(raw, firstCell, BLANK, listCells, geometry.columns)
+            val body = if (indent.isEmpty()) raw
+            else raw.substring(raw.indexOfFirst { it != BLANK })
+            val bodyStart = firstCell + (raw.length - body.length)
+            val wrapped = BrailleLineWrap.wrap(
+                body, geometry.columns, wrapMode, BLANK, rules, bodyStart, indent)
+            wrapped.forEach { w ->
+                if (!firstLine) sink(CRLF)
+                sink(w)
+                firstLine = false
+            }
+        }
+
+        for (c in source) {
+            when {
+                c == '\n' -> flushRawLine()
+                c == '\r' -> Unit
+                c.code in 0x2800..0x28FF -> {
+                    if (c.code - 0x2800 >= 64) eightDot++
+                    line.append(c)
+                    cellsBefore++
+                }
+                else -> dropped++
+            }
+        }
+        flushRawLine()
+        return BrailleExportResult("", 0, dropped, eightDot)
+    }
+
+    /** 文本流式：逐字符过滤后分批交给 sink；不折行、不插分页符，口径同 [exportUnicodeTxt]。 */
+    private fun exportStreamingTxt(
+        source: String,
+        isCancelled: (() -> Boolean)?,
+        sink: (String) -> Unit,
+    ): BrailleExportResult {
+        var dropped = 0
+        var eightDot = 0
+        val batch = StringBuilder()
+        var sinceCheck = 0
+        for (c in source) {
+            when {
+                c == '\n' || c == '\r' -> batch.append(c)
+                c.code in 0x2800..0x28FF -> {
+                    if (c.code - 0x2800 >= 64) eightDot++
+                    batch.append(c)
+                }
+                else -> dropped++
+            }
+            if (++sinceCheck >= TXT_BATCH_CHARS) {
+                checkCancelled(isCancelled)
+                sink(batch.toString())
+                batch.clear()
+                sinceCheck = 0
+            }
+        }
+        if (batch.isNotEmpty()) sink(batch.toString())
+        return BrailleExportResult("", 0, dropped, eightDot)
+    }
+
+    private fun checkCancelled(isCancelled: (() -> Boolean)?) {
+        if (isCancelled != null && isCancelled.invoke()) throw ExportCancelledException()
     }
 
     /**
@@ -489,11 +649,16 @@ object BrailleExporter {
     }
 
     /**
-     * 预估导出版面总页数：按几何折行后统计物理行数，再按 [PageGeometry.linesPerPage]
-     * 切页。供导出前预览播报「每行 N 方、每页 M 行、共 K 页」，不写盘、不改流。
+     * 预估导出版面总页数：按 [BrailleLineWrap.wrap] 的真实折行结果统计物理行数，
+     * 再按 [PageGeometry.linesPerPage] 切页。供导出前预览播报「每行 N 方、每页 M 行、
+     * 共 K 页」，不写盘、不改流。
+     *
+     * 折行口径必须与写盘 / 体检同一条内核：按词断、避头尾、悬垂缩进都按 wrap 的
+     * 真实返回数行，否则播报页数会少于（或多于）文件里的实际页数。
      *
      * [pageNumbers] 为真时每页页眉占一行，正文容量是 `linesPerPage - 1`，
      * 页数必须按同一个容量算，否则播报的页数和文件里的页数对不上。
+     * [rules] 为避头尾规则表；拿不到（盲文文件导出）时传 null，与写盘口径一致。
      */
     fun pageCount(
         stream: String,
@@ -501,52 +666,42 @@ object BrailleExporter {
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         pageNumbers: Boolean = false,
         listCells: Set<Int> = emptySet(),
+        rules: BrailleBreakRules? = null,
     ): Int {
         val contentLines = if (pageNumbers) (geometry.linesPerPage - 1).coerceAtLeast(1)
         else geometry.linesPerPage
         var lines = 0
         var cell = 0
         for (raw in stream.split('\n')) {
-            val text = raw.trimEnd('\r')
-            lines += estimatedLines(text, cell, geometry.columns, wrapMode, listCells)
-            cell += text.length
+            val paragraph = raw.trimEnd('\r')
+            val indent = estimateIndent(paragraph, cell, listCells, geometry.columns)
+            val body = if (indent.isEmpty()) paragraph else paragraph.trimStart(BLANK).trimStart(' ')
+            val bodyStart = cell + (paragraph.length - body.length)
+            lines += BrailleLineWrap.wrap(
+                body, geometry.columns, wrapMode, BLANK, rules, bodyStart, indent).size
+            cell += paragraph.length
         }
         if (lines == 0) lines = 1
         return (lines + contentLines - 1) / contentLines
     }
 
-    /**
-     * 一段折成几行：列表项按悬垂缩进后的可用宽度算，否则按满宽算。
-     *
-     * 必须和写盘用同一个宽度，否则播报的页数会和文件里的页数对不上。
-     */
-    private fun estimatedLines(
-        text: String,
+    /** 预估用的列表悬垂缩进：与导出器 / 体检适配层同一口径（行首实方落在列表格上才缩两方）。 */
+    private fun estimateIndent(
+        raw: String,
         firstCell: Int,
-        columns: Int,
-        wrapMode: BrailleWrapMode,
         listCells: Set<Int>,
-    ): Int {
-        if (text.isEmpty()) return 1
-        // 不折行时一段只占一行，多长的段都只算一行。
-        if (wrapMode == BrailleWrapMode.NONE) return 1
-        val leading = leadingBlanks(text)
-        if (listCells.isNotEmpty() && columns > ListIndent.CELLS + 1 &&
-            firstCell + leading in listCells
-        ) {
-            val body = text.length - leading
-            val width = columns - ListIndent.CELLS
-            return (body + width - 1) / width
-        }
-        return (text.length + columns - 1) / columns
+        columns: Int,
+    ): String {
+        if (listCells.isEmpty() || columns <= ListIndent.CELLS + 1) return ""
+        var i = 0
+        while (i < raw.length && isEstimateIndentBlank(raw[i])) i++
+        if (i >= raw.length || firstCell + i !in listCells) return ""
+        return BLANK.toString().repeat(ListIndent.CELLS)
     }
 
-    /** 行首空方数：已归一化的 U+2800、阳光格式的空方 U+E273 与明文空格都算。 */
-    private fun leadingBlanks(text: String): Int {
-        var i = 0
-        while (i < text.length && (text[i] == BLANK || text[i] == '\uE273' || text[i] == ' ')) i++
-        return i
-    }
+    private fun isEstimateIndentBlank(c: Char): Boolean = c in ESTIMATE_INDENT_BLANKS
+
+    private val ESTIMATE_INDENT_BLANKS = charArrayOf(BLANK, '\uE273', ' ', '\t')
 
     /**
      * 清洗导出文件名：去扩展名、非法字符替换为 `_`、去首尾空白；空结果兜底。

@@ -426,6 +426,8 @@ internal fun BrailleReaderActivity.closeReaderDialog() {
     // 弹窗关掉时还在跑的查找后台任务一并取消，旧结果不得再弹列表/播报。
     findJob?.cancel()
     findToken++
+    // 目录章节检测若还在后台跑，一并取消，旧结果不得覆盖新界面。
+    cancelTocDetect()
     val wasPreview = mFindPreviewAt >= 0
     readerDialog = null
     if (wasPreview) {

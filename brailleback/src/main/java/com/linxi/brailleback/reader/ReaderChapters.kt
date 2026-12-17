@@ -143,22 +143,29 @@ object ReaderChapters {
         val startChar: Int,
         val level: Int,
         val lineIndex: Int,
+        /**
+         * 本条与上一条候选之间的行是否「干净」：全是空行或页码行，才算目录页相邻条目。
+         * 扫描时顺带记下来，目录页去重就不用回头按行下标取整表。
+         */
+        val gapClean: Boolean = true,
     )
 
     /**
      * 扫描全文，返回章节列表（至少两条才有意义，调用方自己判）。
      *
+     * 行用 `splitToSequence` 惰性产出：大合集不再一次性把整本书的行表铺进堆；
+     * 正则匹配只在向前扫描时逐行发生。本函数是纯 JVM 同步计算，调用方应放到后台线程。
+     *
      * @param text 明眼原文（翻译前的文本）
      */
     fun detect(text: String, itemNumbering: Boolean = false): List<Chapter> {
         if (text.isEmpty()) return emptyList()
-        val lines = text.split('\n')
         if (itemNumbering) {
-            val items = itemChapters(lines)
+            val items = itemChapters(text.splitToSequence('\n'))
             if (items.size >= MIN_ITEM_CHAPTERS) return items
         }
-        val candidates = collectCandidates(lines)
-        val out = buildChapters(dropTocPageEntries(candidates, lines))
+        val candidates = collectCandidates(text.splitToSequence('\n'))
+        val out = buildChapters(dropTocPageEntries(candidates))
         return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
     }
 
@@ -168,7 +175,7 @@ object ReaderChapters {
      * 与正文章节目录分开：正文里的 `1.` 多半是步骤或图注，认成章节就成了假目录。
      * 这里要求题号大体连号递增，达不到条数就返回空，让调用方回落到章节目录。
      */
-    private fun itemChapters(lines: List<String>): List<Chapter> {
+    private fun itemChapters(lines: Sequence<String>): List<Chapter> {
         val out = ArrayList<Chapter>()
         var offset = 0
         var lastNumber = 0
@@ -206,17 +213,28 @@ object ReaderChapters {
     }
 
     /** 逐行扫描，挑出可能是标题的行；最多收 [MAX_RAW_CANDIDATES] 条。 */
-    private fun collectCandidates(lines: List<String>): List<Candidate> {
+    private fun collectCandidates(lines: Sequence<String>): List<Candidate> {
         val candidates = ArrayList<Candidate>()
         var offset = 0
         var lineIndex = 0
+        // 上一条候选之后的间隙是否还干净（空行 / 页码行）；一旦出现正文行就记脏，
+        // 后续间隙行不必再留，避免把整本书的非候选行都攒进内存。
+        var gapDirty = false
         for (line in lines) {
             val start = offset
             offset += line.length + 1
             val currentLine = lineIndex++
-            val heading = candidateAt(line, start, currentLine) ?: continue
-            candidates.add(heading)
+            val heading = candidateAt(line, start, currentLine)
+            if (heading == null) {
+                if (!gapDirty) {
+                    val raw = line.trim().trim('\r')
+                    if (raw.isNotEmpty() && !PAGE_NUMBER_LINE.matches(raw)) gapDirty = true
+                }
+                continue
+            }
+            candidates.add(heading.copy(gapClean = !gapDirty))
             if (candidates.size >= MAX_RAW_CANDIDATES) break
+            gapDirty = false
         }
         return candidates
     }
@@ -301,7 +319,6 @@ object ReaderChapters {
      */
     private fun dropTocPageEntries(
         candidates: List<Candidate>,
-        lines: List<String>,
     ): List<Candidate> {
         if (candidates.size < TOC_RUN_MIN) return candidates
         val lastByTitle = HashMap<String, Int>()
@@ -312,7 +329,7 @@ object ReaderChapters {
             var j = i
             while (j + 1 < candidates.size &&
                 candidates[j + 1].lineIndex - candidates[j].lineIndex <= TOC_RUN_GAP &&
-                isTocGap(lines, candidates[j].lineIndex, candidates[j + 1].lineIndex)
+                candidates[j + 1].gapClean
             ) {
                 j++
             }
@@ -334,21 +351,6 @@ object ReaderChapters {
             i = j + 1
         }
         return candidates.filterIndexed { index, _ -> index !in drop }
-    }
-
-    /**
-     * 两条标题之间是否只是空行 / 页码。
-     *
-     * 只看「隔了几行」会把「标题、正文、标题」也当成目录页；正文行里只要有
-     * 一个汉字或标点，这里就返回 false，目录页识别只认真正的页码或空行。
-     */
-    private fun isTocGap(lines: List<String>, fromLine: Int, toLine: Int): Boolean {
-        for (index in fromLine + 1 until toLine) {
-            val text = lines.getOrNull(index)?.trim().orEmpty()
-            if (text.isEmpty()) continue
-            if (!PAGE_NUMBER_LINE.matches(text)) return false
-        }
-        return true
     }
 
     /**

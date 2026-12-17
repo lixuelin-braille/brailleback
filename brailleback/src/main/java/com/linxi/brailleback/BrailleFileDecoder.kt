@@ -17,6 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.text.RegexOption
 
+@Suppress("LargeClass")
 object BrailleFileDecoder {
 
     /** BRF 标准换页符（Form Feed）。 */
@@ -723,13 +724,19 @@ object BrailleFileDecoder {
         bytes: ByteArray,
         fileName: String?,
         textCells: Int = SUNSHINE_DEFAULT_TEXT_CELLS,
+        preserveLayout: Boolean = false,
     ): DecodedDocument {
         val ext = fileName?.substringAfterLast('.', "")?.lowercase()
         if (ext == "docx" || ext == "docm") {
             val sunshine = decodeSunshineDocx(bytes)
             if (sunshine != null) {
                 return DecodedDocument.Decoded(
-                    reflowSunshine(sunshine, width = sunshineWidth(textCells))
+                    if (preserveLayout) {
+                        // 原样保留原书排版：只做 PUA→Unicode 一对一转换，不按方数重排。
+                        sunshineToUnicode(sunshine)
+                    } else {
+                        reflowSunshine(sunshine, width = sunshineWidth(textCells))
+                    }
                 )
             }
             return DecodedDocument.Decoded(decode(bytes))
@@ -740,9 +747,10 @@ object BrailleFileDecoder {
         return when (val result = BdoCArchiveParser.parse(bytes)) {
             is BdoCArchiveParser.ParseResult.Decoded ->
                 // 原书是固定行宽（一般 30 方）。按点显器实际方数重排，
-                // 16 方设备一行就能读完，不必左右平移。
+                // 16 方设备一行就能读完，不必左右平移；原样模式保留原书换行。
                 DecodedDocument.Decoded(
-                    reflowUnicodeBraille(result.text, sunshineWidth(textCells)))
+                    if (preserveLayout) result.text
+                    else reflowUnicodeBraille(result.text, sunshineWidth(textCells)))
             BdoCArchiveParser.ParseResult.EmptyInput ->
                 DecodedDocument.Failure.EmptyFile
             BdoCArchiveParser.ParseResult.NoRecords ->
@@ -1003,11 +1011,52 @@ object BrailleFileDecoder {
     fun buildPages(
         text: String,
         cellsPerLine: Int,
-        linesPerPage: Int
+        linesPerPage: Int,
+        preserveLayout: Boolean = false,
     ): List<String> {
         require(cellsPerLine > 0) { "cellsPerLine must be > 0" }
         require(linesPerPage > 0) { "linesPerPage must be > 0" }
+        if (preserveLayout) {
+            return paginate(buildPreservedRows(text), linesPerPage)
+        }
         return paginate(buildRows(text, cellsPerLine), linesPerPage)
+    }
+
+    /**
+     * 原样保留原书排版的物理行：不折叠空行、不改行首空方、不按方数折行、
+     * 不补回行缩进；只做字符集归一化（ASCII 盲文转 Unicode）与换页符分页标记。
+     */
+    private fun preservedLinesOfSection(section: String): List<String> {
+        if (section.isEmpty()) return emptyList()
+        val parts = section.split('\n')
+        // 末尾的单个换行只是行终止符，不额外变成一行空行；中间连续空行全部保留。
+        return if (parts.size > 1 && parts.last().isEmpty()) parts.dropLast(1) else parts
+    }
+
+    private fun buildPreservedRows(text: String): List<Row> {
+        val rows = ArrayList<Row>()
+        val sections = text.split(FORM_FEED)
+        for (sectionIndex in sections.indices) {
+            val lines = preservedLinesOfSection(sections[sectionIndex])
+            for (lineIndex in lines.indices) {
+                val line = toUnicodeBraille(lines[lineIndex].trimEnd('\r'))
+                rows.add(Row(line, true, true, sectionIndex > 0 && lineIndex == 0))
+            }
+        }
+        if (rows.isEmpty()) rows.add(Row("", true, true))
+        return rows
+    }
+
+    /** 原样排版模式下保留全部原始行（含空行与行首空方），只做盲文字符集归一化。 */
+    private fun preservedLayoutLines(text: String): List<String> {
+        val out = ArrayList<String>()
+        val sections = text.split(FORM_FEED)
+        for (section in sections) {
+            for (raw in preservedLinesOfSection(section)) {
+                out.add(toUnicodeBraille(raw.trimEnd('\r')))
+            }
+        }
+        return out
     }
 
     /**
@@ -1140,7 +1189,11 @@ object BrailleFileDecoder {
             var first = true
             while (i < body.length) {
                 val width = if (first) firstWidth else hangWidth
-                val end = min(i + width, body.length)
+                val limit = min(i + width, body.length)
+                // 与屏幕阅读一致：优先回退到空方边界；整段无空方才硬切；
+                // 行尾不能留下数字号/大写号等前缀指示符，连同下一格一起换行。
+                var end = if (limit >= body.length) body.length else wrapEnd(body, i, limit)
+                while (end > i + 1 && isPrefixSign(body[end - 1])) end--
                 rows.add(Row(indentOf(if (first) indent else hang) + body.substring(i, end),
                     first, end >= body.length, block.pageBreakBefore && first))
                 first = false
@@ -1212,8 +1265,10 @@ object BrailleFileDecoder {
      * **字符偏移**表示，而不能以「屏幕页」为单位——屏幕一页可达数百方，
      * 若按页步进，20 方的点显器只能读到每页开头的一小段，其余内容永远读不到。
      */
-    fun toReadingStream(text: String): String =
-        collapseBlocks(text).joinToString("\n") { it.text }
+    fun toReadingStream(text: String, preserveLayout: Boolean = false): String {
+        if (preserveLayout) return preservedLayoutLines(text).joinToString("\n")
+        return collapseBlocks(text).joinToString("\n") { it.text }
+    }
 
     /**
      * 取从 [offset] 开始、发给点显器的一屏内容（最多 [count] 个方）。
@@ -1237,8 +1292,15 @@ object BrailleFileDecoder {
      * 屏幕只是上下文预览，其起点与点显器一致（同为 [offset]），
      * 这样点显器读到哪里，屏幕上就能看到对应的位置及后续内容。
      */
-    fun screenAt(stream: CharSequence, offset: Int, cellsPerLine: Int, lines: Int): String {
+    fun screenAt(
+        stream: CharSequence,
+        offset: Int,
+        cellsPerLine: Int,
+        lines: Int,
+        preserveLayout: Boolean = false,
+    ): String {
         if (offset < 0 || offset >= stream.length || cellsPerLine <= 0 || lines <= 0) return ""
+        if (preserveLayout) return screenPreservingLayout(stream, offset, lines)
         val out = ArrayList<String>()
         var pos = offset
         var remaining = lines
@@ -1261,6 +1323,21 @@ object BrailleFileDecoder {
             out.add(indentOf(hang) + stream.sliceOf(pos, end))
             // 到达段落边界就跳过分隔符；连续的空段落会在下一轮输出空行
             pos = if (end >= newLine) newLine + 1 else end
+            remaining--
+        }
+        return out.joinToString("\n")
+    }
+
+    /** 原样排版屏显：一行对应原书一行，保持行首空方与空行，不折行、不补回行缩进。 */
+    private fun screenPreservingLayout(stream: CharSequence, offset: Int, lines: Int): String {
+        val out = ArrayList<String>()
+        var pos = offset
+        var remaining = lines
+        while (remaining > 0 && pos < stream.length) {
+            var newLine = stream.indexOfChar('\n', pos)
+            if (newLine < 0) newLine = stream.length
+            out.add(stream.sliceOf(pos, newLine))
+            pos = if (newLine >= stream.length) stream.length else newLine + 1
             remaining--
         }
         return out.joinToString("\n")
@@ -1301,14 +1378,28 @@ object BrailleFileDecoder {
         cellsPerLine: Int,
         maxLines: Int,
         endLimit: Int = stream.length,
+        preserveLayout: Boolean = false,
     ): IntArray {
         if (offset < 0 || cellsPerLine <= 0 || maxLines <= 0 || offset >= stream.length) {
             return intArrayOf(offset)
         }
+        val limitEnd = min(endLimit, stream.length)
+        if (preserveLayout) {
+            val out = ArrayList<Int>()
+            var pos = offset
+            var remaining = maxLines
+            while (remaining > 0 && pos < limitEnd) {
+                out.add(pos)
+                remaining--
+                val newLine = stream.indexOfChar('\n', pos)
+                if (newLine < 0 || newLine + 1 >= limitEnd) break
+                pos = newLine + 1
+            }
+            return out.toIntArray()
+        }
         val out = ArrayList<Int>()
         var pos = offset
         var remaining = maxLines
-        val limitEnd = min(endLimit, stream.length)
         while (remaining > 0 && pos < limitEnd) {
             out.add(pos)
             var newLine = stream.indexOfChar('\n', pos)

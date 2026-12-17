@@ -26,6 +26,12 @@ internal class BraillePagedWriter(
     private val rules: BrailleBreakRules? = null,
     private val pageHeader: ((Int) -> String)? = null,
     private val listCells: Set<Int> = emptySet(),
+    /**
+     * 协作式取消检查：在段落 / 分页边界回调，返回真即中止产出。
+     * 为 null 时不检查（旧调用方默认行为）。取消时抛 [ExportCancelledException]，
+     * 由调用方决定清理与播报口径。
+     */
+    private val isCancelled: (() -> Boolean)? = null,
     private val sink: (pageIndex: Int, text: String) -> Unit,
 ) {
 
@@ -89,6 +95,7 @@ internal class BraillePagedWriter(
     }
 
     private fun flushRawLine() {
+        checkCancelled()
         val raw = line.toString()
         line.clear()
         val firstCell = cellsBefore - raw.length
@@ -114,6 +121,7 @@ internal class BraillePagedWriter(
 
     private fun flushPage() {
         if (page.isEmpty()) return
+        checkCancelled()
         sink(pageIndex, page.toString())
         pageIndex++
         page.setLength(0)
@@ -153,6 +161,10 @@ internal class BraillePagedWriter(
         if (sb.length > columns) return sb.substring(0, columns)
         val pad = (columns - sb.length) / 2
         return " ".repeat(pad) + sb
+    }
+
+    private fun checkCancelled() {
+        if (isCancelled != null && isCancelled.invoke()) throw ExportCancelledException()
     }
 
     private companion object {

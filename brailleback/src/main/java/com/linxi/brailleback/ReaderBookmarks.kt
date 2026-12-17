@@ -156,7 +156,8 @@ internal fun BrailleReaderActivity.bookmarkLabel(b: ReaderBookmark): String =
 
     /** 取某偏移处的一行预览（去掉首尾空白方，按词边界截断，不劈字）。 */
 internal fun BrailleReaderActivity.previewAt(offset: Int): String {
-        val line = BrailleFileDecoder.screenAt(mStream, offset, mCellsPerLine, 1)
+        val line = BrailleFileDecoder.screenAt(
+                mStream, offset, mCellsPerLine, 1, preserveLayout = mPreserveLayout)
             .trim('\u2800')
         return BrailleFileDecoder.cutAtBoundary(line, BrailleReaderActivity.PREVIEW_CELLS)
     }

@@ -22,6 +22,11 @@ import com.linxi.brailleback.export.ExportRuntime
 import com.linxi.brailleback.export.ExportSettingsComposeActivity
 import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.reader.ReaderChapters
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
@@ -90,6 +95,7 @@ internal fun BrailleReaderActivity.onExportPicked(index: Int) {
 /** 按设置直接起导出：格式、版面、页码在进线程前一次定死，中途不再变。 */
 internal fun BrailleReaderActivity.startExportBySettings() {
         readerDialog = null
+        mExportCancelled = false
         val plan = exportPlan()
         pendingFormat = plan.format
         when (plan.format) {
@@ -191,6 +197,11 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         val streamSnapshot = mStream
         // 列表项的格序号也在主线程拍快照：页数播报、体检、写盘三处必须认同一份列表。
         val listCells = ListIndent.startCells(mSourceText, mCellSpans, mCellSpans?.size ?: 0)
+        // 避头尾规则表同样进线程前拍快照：页数预估要和写盘按同一张表折行，
+        // 否则预览页数会按「无避头尾」算，与文件里的真实页数对不上。
+        val previewRules = mCellSpans?.let {
+            BrailleBreakRules.fromCellSources(it.size, mSourceText, it)
+        }
         fun proceed(pages: Int) {
             announce(getString(R.string.braille_reader_export_geometry_preview,
                 geometry.columns, geometry.linesPerPage, pages))
@@ -212,13 +223,13 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
         }
         if (streamSnapshot is String) {
             proceed(BrailleExporter.pageCount(
-                streamSnapshot, geometry, wrapMode, header != null, listCells))
+                streamSnapshot, geometry, wrapMode, header != null, listCells, previewRules))
         } else {
             Thread {
                 val text = streamSnapshot.sliceOf(0)
                 val pages = try {
                     BrailleExporter.pageCount(
-                        text, geometry, wrapMode, header != null, listCells)
+                        text, geometry, wrapMode, header != null, listCells, previewRules)
                 } catch (e: Exception) {
                     Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
                     0
@@ -350,26 +361,40 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
             // Unicode 盲文：写盘侧只认 U+2800，体检也按同一份流重建行，
             // 两边必须看同一份编码，否则格数与行列对不上。
             val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
+            // 协作式取消：编码 / 写盘在段落、分页与文本批次边界复查；页面销毁或外部
+            // 置取消标记后，下一个边界即中止，不会把整本书编码完才响应。
+            val cancelled = { mExportCancelled || isFinishing }
             val result = try {
-                BrailleExporter.export(
-                    stream, format, geometry, wrapMode, breakRules, header, listCells)
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    val charset = if (format == BrailleExportFormat.BRF) {
+                        StandardCharsets.US_ASCII
+                    } else {
+                        StandardCharsets.UTF_8
+                    }
+                    // 流式逐段落盘：不在堆里攒整份输出串与整份字节数组，
+                    // 大书常驻内存只剩「当前页 / 行 / 一个文本批次」。
+                    BrailleExporter.exportStreaming(
+                        stream, format, geometry, wrapMode, breakRules, header, listCells,
+                        isCancelled = cancelled,
+                    ) { text ->
+                        out.write(text.toByteArray(charset))
+                    }
+                } ?: throw IOException("openOutputStream returned null")
+            } catch (e: ExportCancelledException) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出已取消", e)
+                runOnUiThread {
+                    mExporting = false
+                    announce(getString(R.string.braille_reader_export_cancelled))
+                    Toast.makeText(this, R.string.braille_reader_export_cancelled,
+                        Toast.LENGTH_SHORT).show()
+                }
+                return@Thread
             } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "导出编码失败: ${e.message}")
-                null
-            }
-            if (result == null) {
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出写盘失败: ${e.message}")
                 runOnUiThread { exportFail() }
                 return@Thread
             }
             try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    val bytes = if (format == BrailleExportFormat.BRF) {
-                        result.content.toByteArray(StandardCharsets.US_ASCII)
-                    } else {
-                        result.content.toByteArray(StandardCharsets.UTF_8)
-                    }
-                    out.write(bytes)
-                } ?: throw IOException("openOutputStream returned null")
                 // 体检也在后台线程做：要按真实折行重走一遍全书，主线程扛不住。
                 // 纯文本导出不折行、不插换页符，按版面切行只会报出文件里根本没有的问题，
                 // 所以这种格式不做体检（不是静默失败：文件本来就没有行列）。
@@ -643,7 +668,13 @@ internal fun BrailleReaderActivity.onHanziExportUri(uri: Uri?) {
         }.start()
     }
 
-/** 目录导出入口：先确认翻译服务与章节都可用，否则明确拒绝，不生成空目录。 */
+/** 目录导出后台任务：重复进导出取消上一次，过期结果不落地。 */
+private var tocExportJob: Job? = null
+
+/** 目录导出检测序号：后台结果回来与当前序号比对，防旧请求覆盖新状态。 */
+private var tocExportToken: Int = 0
+
+/** 目录导出入口：先确认翻译服务可用；章节检测放后台，主线程只收结果再弹文件选择器。 */
 internal fun BrailleReaderActivity.startTocExport() {
         if (mExporting || isFinishing) return
         if (mTranslatorManager.getTranslator() == null) {
@@ -652,7 +683,33 @@ internal fun BrailleReaderActivity.startTocExport() {
                 Toast.LENGTH_LONG).show()
             return
         }
-        val chapters = ReaderChapters.detect(mSourceText)
+        val sourceText = mSourceText
+        tocExportJob?.cancel()
+        tocExportToken++
+        val token = tocExportToken
+        tocExportJob = lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                runCatching { ReaderChapters.detect(sourceText) }
+            }
+            withContext(Dispatchers.Main) {
+                if (!tocExportResultStillValid(token, sourceText)) return@withContext
+                val chapters = outcome.getOrElse {
+                    Log.w(BrailleReaderActivity.LOG_TAG, "toc export detect failed: ${it.message}")
+                    emptyList()
+                }
+                proceedTocExport(chapters)
+            }
+        }
+    }
+
+/** 后台目录导出结果落地前的防过期校验：未被取代、页面存活、未在导出中、原文未换书。 */
+private fun BrailleReaderActivity.tocExportResultStillValid(token: Int, sourceText: String): Boolean {
+    if (token != tocExportToken || isFinishing || isDestroyed || mExporting) return false
+    return mSourceText === sourceText
+}
+
+/** 检测结果回主线程后落地：空目录明确拒绝，否则置导出标志并弹文件选择器（口径同原流程）。 */
+private fun BrailleReaderActivity.proceedTocExport(chapters: List<ReaderChapters.Chapter>) {
         if (chapters.size < 2) {
             announce(getString(R.string.braille_reader_export_toc_empty))
             Toast.makeText(this, R.string.braille_reader_export_toc_empty,

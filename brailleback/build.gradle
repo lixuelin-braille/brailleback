@@ -10,7 +10,7 @@ def appVersionCode = providers.gradleProperty('appVersionCode').get().toInteger(
 def appVersionName = providers.gradleProperty('appVersionName').get()
 
 // 正式签名的 keystore 放在仓库根的 keystore.properties（不进版本库，见 .gitignore）。
-// 文件不存在时，release 仍按原来的方式用 debug 签名，构建不会因为缺密钥而失败。
+// 缺密钥时 release 构建在校验任务里直接失败；debug / 单测 / lintDebug 不受影响。
 def keystorePropertiesFile = rootProject.file('keystore.properties')
 def hasReleaseKey = keystorePropertiesFile.exists()
 def keystoreProperties = new Properties()
@@ -18,8 +18,21 @@ if (hasReleaseKey) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+def releaseSigningProblem = null
+if (!hasReleaseKey) {
+    releaseSigningProblem = '缺少仓库根目录 keystore.properties；release 构建必须配置正式签名（debug/单测不受影响）'
+} else {
+    def requiredKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+    def missingFields = requiredKeys.findAll { !keystoreProperties[it]?.toString()?.trim() }
+    if (!missingFields.isEmpty()) {
+        releaseSigningProblem = "keystore.properties 缺少字段：${missingFields.join('、')}"
+    } else if (!rootProject.file(keystoreProperties['storeFile'].toString()).exists()) {
+        releaseSigningProblem = "keystore.properties 指向的密钥文件不存在：${keystoreProperties['storeFile']}"
+    }
+}
+
 android {
-    if (hasReleaseKey) {
+    if (releaseSigningProblem == null) {
         signingConfigs {
             release {
                 storeFile = rootProject.file(keystoreProperties['storeFile'])
@@ -62,8 +75,9 @@ android {
             // 回滚办法：这两行改回 false 即可，其余配置无需改动。
             minifyEnabled = true
             shrinkResources = true
-            // 有 keystore 就用它，没有就沿用 debug 签名（保持「不配密钥也能打包」）。
-            signingConfig = hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+            // 只在正式密钥完整时声明 release 签名；缺失时由 verifyReleaseSigning 明确失败，
+            // 不再静默回退 debug 签名。
+            signingConfig = releaseSigningProblem == null ? signingConfigs.release : null
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -157,4 +171,19 @@ tasks.register('checkOcrAssets') {
 }
 
 tasks.named('preBuild').configure { dependsOn 'checkOcrAssets' }
+
+// release 缺正式签名时必须直接失败，不能悄悄用 debug 签名打包。
+// 挂到 preReleaseBuild，仅在真正请求 release 构建时触发，debug/单测/lintDebug 仍可离线跑。
+tasks.register('verifyReleaseSigning') {
+    description = '确认 release 构建具备完整正式签名配置'
+    doLast {
+        if (releaseSigningProblem != null) {
+            throw new GradleException("release 构建签名校验失败：${releaseSigningProblem}")
+        }
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn 'verifyReleaseSigning'
+}
 

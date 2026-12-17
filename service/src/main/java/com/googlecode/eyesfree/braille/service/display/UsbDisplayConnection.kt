@@ -421,6 +421,10 @@ private const val ATTACH_PROMPT_GRACE_MILLIS = 6000L
         return try {
             val proxy = Intent(ACTION_USB_PERMISSION_PROXY)
                 .setPackage(mContext.getPackageName())
+                .setClassName(
+                    mContext.getPackageName(),
+                    "com.linxi.brailleback.compose.UsbPermissionProxyActivity",
+                )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(UsbManager.EXTRA_DEVICE, device)
             mContext.startActivity(proxy)
