@@ -155,6 +155,12 @@ class DisplayManager(
     internal lateinit var wrapStrategy: WrapStrategy
     internal val editingWrapStrategy: WrapStrategy = SimpleWrapStrategy()
     internal var preferredWrapStrategy: WrapStrategy = SimpleWrapStrategy()
+    /** 段落阅读：由偏好文件加载，只在排版计算里使用，不改翻屏逻辑。 */
+    @Volatile
+    internal var readByParagraph: Boolean = true
+    /** 段首双空方标记；仅在段落阅读打开时生效。 */
+    @Volatile
+    internal var paragraphStartMarker: Boolean = true
     internal var currentContent: Content = Content("")
 
     // Displayed content, already trimmed based on the display position.
@@ -345,6 +351,12 @@ class DisplayManager(
         if (hostOwned) {
             return
         }
+        // 自家阅读器前台时，按键统一交给阅读器自己处理：哪怕当前是未翻译的
+        // 汉字原文（服务负责按焦点铺显，没有独占输出），服务侧也不能抢键去
+        // 按旧内容翻屏，否则阅读器的上一段/下一段/行首页尾按键会被吞掉。
+        if (BrailleBackService.isReaderForeground()) {
+            return
+        }
         // 按键试听（帮助页）：界面只要按键的名字，不要按键的动作。
         // 输出照常刷新，用户还能摸到屏幕内容。
         if (inputSuppressed) {
@@ -386,12 +398,86 @@ class DisplayManager(
                 if (lineKeysPan) panLeft() else sendMappedEvent(effectiveEvent)
             BrailleInputEvent.CMD_NAV_LINE_NEXT ->
                 if (lineKeysPan) panRight() else sendMappedEvent(effectiveEvent)
+            // K1+K3 / K1+K2+K3 跳当前这一页内容的开头/结尾。
+            // 只在本地当前内容里平移，不翻页、不跳整本书。
+            BrailleInputEvent.CMD_NAV_TOP ->
+                if (lineKeysPan && wrapStrategy.panToContentStart()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
+            BrailleInputEvent.CMD_NAV_BOTTOM ->
+                if (lineKeysPan && wrapStrategy.panToContentEnd()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
+            // 段落跳转优先按当前盲文内容里的真实段落边界就地平移。
+            // 微信读书对无障碍“按段落移动”动作返回成功却只挪一小段，
+            // 交给导航模式就会跳不完整；只有当前内容没有多段结构、
+            // 或已经到首/尾段时才交回导航模式兜底。
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
+                if (lineKeysPan && panToPreviousParagraph()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
+                if (lineKeysPan && panToNextParagraph()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
+            // 状态键行首/行尾：本地按原文换行切出的逻辑行跳转，
+            // 不依赖阅读 App 是否实现无障碍行首/行尾动作。
+            BrailleInputEvent.CMD_NAV_LINE_START ->
+                if (lineKeysPan && panToLineStart()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
+            BrailleInputEvent.CMD_NAV_LINE_END ->
+                if (lineKeysPan && panToLineEnd()) {
+                    updateDisplayedContent()
+                } else {
+                    sendMappedEvent(effectiveEvent)
+                }
             else -> sendMappedEvent(effectiveEvent)
         }
     }
 
     /** 这两个键要不要在服务侧就地翻屏，判定逻辑见 [PanLineKeyGate]。 */
     private val panLineKeyGate = PanLineKeyGate()
+
+    /** 当前正文里能按段落跳时，跳到上一段的段首。 */
+    private fun panToPreviousParagraph(): Boolean {
+        if (!wrapStrategy.hasParagraphNavigation()) {
+            return false
+        }
+        return wrapStrategy.panToPreviousParagraph()
+    }
+
+    /** 当前正文里能按段落跳时，跳到下一段的段首。 */
+    private fun panToNextParagraph(): Boolean {
+        if (!wrapStrategy.hasParagraphNavigation()) {
+            return false
+        }
+        return wrapStrategy.panToNextParagraph()
+    }
+
+    private fun panToLineStart(): Boolean {
+        if (!wrapStrategy.hasLineNavigation()) {
+            return false
+        }
+        return wrapStrategy.panToLineStart()
+    }
+
+    private fun panToLineEnd(): Boolean {
+        if (!wrapStrategy.hasLineNavigation()) {
+            return false
+        }
+        return wrapStrategy.panToLineEnd()
+    }
 
     /** 单层查表替换命令码；白名单保证源命令不带位置/点位参数，argument 原样保留。 */
     private fun applyCustomKeyMap(event: BrailleInputEvent): BrailleInputEvent? {
@@ -593,7 +679,10 @@ class DisplayManager(
                 uncontractBrailleAtCursor(currentContent))
 
         val numTextCells = getNumTextCells()
+        val paragraphReading = readByParagraph
+        val paragraphMarker = paragraphReading && paragraphStartMarker
         if (currentContent.isParagraphIndent()
+            && paragraphMarker
             && numTextCells > ParagraphIndent.INDENT_CELLS
         ) {
             // 段首空两方。缩进必须加在翻译之后：一个汉字最终占几方由盲文
@@ -613,6 +702,7 @@ class DisplayManager(
         }
 
         currentTranslationResult = translation
+        wrapStrategy.setParagraphMode(paragraphReading, paragraphMarker)
         wrapStrategy.setContent(currentContent, currentTranslationResult, numTextCells)
         brailleContent = currentTranslationResult.cells
         overlaidBrailleContent = brailleContent
@@ -704,12 +794,15 @@ class DisplayManager(
     fun showPressedDots(dots: Int) = pressEcho.show(dots)
 
     /** 把一句提示闪现到点显器上；未连接、被暂停或被应用内界面独占时拒绝（返回 false）。 */
-    fun showMessage(text: CharSequence): Boolean {
+    fun showMessage(
+        text: CharSequence,
+        durationMillis: Long = DisplayMessageFlash.FLASH_MILLIS,
+    ): Boolean {
         val state = runtimeState.value
         if (!state.connected || state.frozen || hostOwned) {
             return false
         }
-        val shown = messageFlash.show(text)
+        val shown = messageFlash.show(text, durationMillis)
         // 只记长度不记正文：提示里可能带书名/文件名，没必要落到日志里。
         LogUtils.event("DisplayManager", "show-message shown=%s len=%d", shown, text.length)
         return shown
@@ -896,7 +989,11 @@ class DisplayManager(
 
     override fun onSharedPreferenceChanged(sharedPreferencesArg: SharedPreferences?, key: String?) {
         val wordWrapPrefKey = context.getString(R.string.pref_braille_word_wrap_key)
-        if (key != null && key == wordWrapPrefKey) {
+        val paragraphReadPrefKey = context.getString(R.string.pref_read_by_paragraph_key)
+        val paragraphMarkerPrefKey = context.getString(R.string.pref_paragraph_start_marker_key)
+        if (key != null && (key == wordWrapPrefKey
+                || key == paragraphReadPrefKey
+                || key == paragraphMarkerPrefKey)) {
             updateWrapStrategyFromPreferences()
         }
         if (key != null && key == CustomKeyMapStore.preferenceKey(context)) {

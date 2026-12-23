@@ -18,8 +18,13 @@ package com.linxi.brailleback
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.googlecode.eyesfree.braille.display.BrailleInputEvent
+import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.ime.BrailleInputPolicy
+
+/** 按 K2+第 39 格报时：盲文时间在屏上停 3 秒，然后自动恢复原来那一屏。 */
+private const val TIME_FLASH_MILLIS = 3000L
 
 /**
  * 点显器命令与导航溢出分发：从 [BrailleBackService] 拆出的命令路由层。
@@ -47,6 +52,11 @@ internal fun BrailleBackService.dispatchMappedInputEvent(event: BrailleInputEven
             // 没有读屏在跑时公告投不出去，至少给一个失败耳标，不要静默。
             feedbackManager?.emitFeedback(FeedbackManager.TYPE_COMMAND_FAILED)
         }
+        return
+    }
+    if (event.command == BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS) {
+        // K1+第1主定位键：直接翻转全局「显示光标点」，在其他软件里按也能开关。
+        toggleCursorDotsSetting()
         return
     }
     if (BuildConfig.DEBUG
@@ -137,6 +147,13 @@ internal fun BrailleBackService.handleGlobalCommands(event: BrailleInputEvent): 
         BrailleInputEvent.CMD_HELP -> {
             success = runHelp()
         }
+        BrailleInputEvent.CMD_SHOW_TIME -> {
+            success = displayManager?.showMessage(
+                BrailleTime.nowText(), TIME_FLASH_MILLIS) == true
+        }
+        BrailleInputEvent.CMD_OPEN_BRAILLE_APP -> {
+            success = openBrailleAppIfNeeded()
+        }
         else -> {
             return false
         }
@@ -147,6 +164,43 @@ internal fun BrailleBackService.handleGlobalCommands(event: BrailleInputEvent): 
     // Don't fall through even if the command failed, we own these
     // commands.
     return true
+}
+
+/** K2+第 40 格：已经在本盲文软件里（书架/设置等任何页面）就静默忽略，否则把本软件调到前台。 */
+internal fun BrailleBackService.openBrailleAppIfNeeded(): Boolean {
+    val activePackage = try {
+        windows.firstOrNull {
+            it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }?.root?.packageName?.toString()
+            ?: rootInActiveWindow?.packageName?.toString()
+    } catch (e: RuntimeException) {
+        null
+    }
+    if (activePackage == packageName) {
+        return true
+    }
+    return try {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+            or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        startActivity(intent)
+        true
+    } catch (e: RuntimeException) {
+        false
+    }
+}
+
+/** 翻转全局「显示光标点」偏好，并让服务画面与设置页立刻跟着刷新。 */
+private fun BrailleBackService.toggleCursorDotsSetting() {
+    val prefs = SettingsStore.get(this)
+    val key = getString(R.string.pref_cursor_dots_key)
+    val enabled = !prefs.getBoolean(key, false)
+    prefs.edit().putBoolean(key, enabled).apply()
+    displayManager?.setCursorDotsEnabled(enabled)
+    val refreshPrefIntent = Intent(SettingsActivity.INTENT_REFRESH_DISPLAY)
+    refreshPrefIntent.setPackage(packageName)
+    sendBroadcast(refreshPrefIntent)
 }
 
 internal fun BrailleBackService.dispatchPanLeftOverflow(content: Content) {

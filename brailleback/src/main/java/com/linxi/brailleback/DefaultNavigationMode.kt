@@ -182,6 +182,16 @@ internal class DefaultNavigationMode(
                 return linePrevious(content)
             BrailleInputEvent.CMD_NAV_LINE_NEXT ->
                 return lineNext(content)
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
+                return paragraphPrevious()
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
+                return paragraphNext()
+            BrailleInputEvent.CMD_NAV_LINE_START,
+            BrailleInputEvent.CMD_NAV_LINE_END -> {
+                // 普通界面没有文本光标；行首/行尾只对阅读器和输入框有意义，
+                // 这里静默接住，别落到「未知命令」乱报错。
+                return true
+            }
             BrailleInputEvent.CMD_ACTIVATE_CURRENT -> {
                 // Activate the current node, but don't fall back on the
                 // root if focus is cleared.
@@ -299,6 +309,13 @@ internal class DefaultNavigationMode(
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent): Boolean {
+        // 自家阅读器前台时，点显器显示什么、按键做什么都由阅读器自己管：
+        // 服务侧再按读屏焦点送一次显，会把阅读器正在铺的正文或查找命中预览
+        // 盖成弹窗条目的文字（读屏滑查找结果时点显器不跟着走就是这么来的）。
+        if (BrailleBackService.isReaderForeground() &&
+            event.packageName?.toString() == mAccessibilityService.packageName) {
+            return true
+        }
         when (event.eventType) {
             // 手指一碰屏幕就退出独占：读屏的触摸浏览重新成为盲文的来源。
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
@@ -355,6 +372,25 @@ internal class DefaultNavigationMode(
                 // 事件节点此刻还活着，首帧可以直接用它；被合并的那一帧等到期时
                 // 事件对象已回收，改取「当前焦点」，避免读到失效节点。
                 scheduleFocusBraille(fallback = true) { brailleNodeFromEvent(event) }
+            }
+            // 阅读器自己处理键盘导航时，请求输入焦点所产生的 FOCUSED 事件
+            // 不走读屏的无障碍焦点通道，这里只在自家阅读器前台时补一帧送显，
+            // 外部 App 原来只认 ACCESSIBILITY_FOCUSED 的行为一点不变。
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
+                if (BrailleBackService.isReaderForeground() &&
+                    event.packageName?.toString() == mAccessibilityService.packageName) {
+                    // 未翻译原文模式由阅读器直接按当前段送显，这里不要再拿焦点
+                    // 节点的整段文字覆盖一次（长段落翻译慢，还会和阅读器位置错开）。
+                    if (BrailleBackService.isReaderRawMode()) {
+                        return true
+                    }
+                    if (event.source != null) {
+                        brailleNodeFromEvent(event)
+                    } else {
+                        brailleFocusedNode()
+                    }
+                    return true
+                }
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 // 与用户版对齐：静默导航下页面内容一变就刷，不走滚动冷却门控。

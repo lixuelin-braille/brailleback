@@ -45,7 +45,8 @@ import com.googlecode.eyesfree.utils.WebInterfaceUtils
 internal class NodeSnapshot(
     val node: AccessibilityNodeInfoCompat,
     val bounds: Rect,
-    val focusable: Boolean
+    val focusable: Boolean,
+    val signature: Int = 0
 )
 
 private const val MAX_VISIBLE_NODE_DEPTH = 40
@@ -99,6 +100,7 @@ internal fun DefaultNavigationMode.scrollAtEdge(
         }
         before = collectVisibleNodes(container)
         val beforeBounds = before.map { Rect(it.bounds) }
+        val beforeSignatures = before.map { it.signature }
         val refreshed = AccessibilityNodeInfoUtils.refreshNode(container)
         val scrollable = refreshed ?: container
         try {
@@ -108,7 +110,8 @@ internal fun DefaultNavigationMode.scrollAtEdge(
             mLastScrollableNode.reset(
                     AccessibilityNodeInfoCompat.obtain(scrollable))
             scheduleBrailleAfterScroll(
-                    scrollable, currentNode, forward, beforeBounds)
+                    scrollable, currentNode, forward, beforeBounds,
+                    beforeSignatures)
             LogUtils.log(this, Log.VERBOSE,
                     "Auto-scroll started: forward=%s className=%s",
                     forward, scrollable.className)
@@ -243,7 +246,8 @@ private fun DefaultNavigationMode.acceptVisibleChild(
             AccessibilityNodeInfoCompat.obtain(child),
             Rect(bounds),
             AccessibilityNodeInfoUtils.shouldFocusNode(
-                    mAccessibilityService, child)))
+                    mAccessibilityService, child),
+            nodeSignature(child)))
     collectVisibleNodesInternal(
             child, containerBounds, depth + 1, result)
 }
@@ -262,7 +266,8 @@ internal fun DefaultNavigationMode.scheduleBrailleAfterScroll(
         container: AccessibilityNodeInfoCompat,
         previous: AccessibilityNodeInfoCompat,
         forward: Boolean,
-        beforeBounds: List<Rect>) {
+        beforeBounds: List<Rect>,
+        beforeSignatures: List<Int> = emptyList()) {
     val sequence = ++mScrollSequence
     mScrollUpdatePending = true
     // 冷却窗口从滚动开始算：系统在这之后的重置都属于「跟着滚动走」的自动焦点，
@@ -272,7 +277,7 @@ internal fun DefaultNavigationMode.scheduleBrailleAfterScroll(
     val containerCopy = AccessibilityNodeInfoCompat.obtain(container)
     val previousCopy = AccessibilityNodeInfoCompat.obtain(previous)
     updateAfterScroll(sequence, containerCopy, previousCopy, forward,
-            beforeBounds, 0)
+            beforeBounds, beforeSignatures, 0)
 }
 
 internal fun DefaultNavigationMode.updateAfterScroll(
@@ -281,6 +286,7 @@ internal fun DefaultNavigationMode.updateAfterScroll(
         previousCopy: AccessibilityNodeInfoCompat,
         forward: Boolean,
         beforeBounds: List<Rect>,
+        beforeSignatures: List<Int>,
         attempt: Int) {
     val delay = SCROLL_UPDATE_DELAYS_MS[attempt]
     mMainHandler.postDelayed({
@@ -294,13 +300,15 @@ internal fun DefaultNavigationMode.updateAfterScroll(
         val scrollable = refreshed ?: containerCopy
         val visible = collectVisibleNodes(scrollable)
         val moved = boundsOf(visible) != beforeBounds
+                || (beforeSignatures.isNotEmpty()
+                    && visible.map { it.signature } != beforeSignatures)
         if (!moved && attempt < SCROLL_UPDATE_DELAYS_MS.size - 1) {
             recycleSnapshots(visible)
             if (refreshed != null && refreshed !== containerCopy) {
                 refreshed.recycle()
             }
             updateAfterScroll(sequence, containerCopy, previousCopy,
-                    forward, beforeBounds, attempt + 1)
+                    forward, beforeBounds, beforeSignatures, attempt + 1)
             return@postDelayed
         }
 
@@ -327,6 +335,10 @@ internal fun DefaultNavigationMode.updateAfterScroll(
                         // revealed content instead of jumping away.
                         focusOrBraille(scrollable)
                     }
+                } else {
+                    // 普通阅读模式下有些应用只在第一页发焦点事件，翻到后面
+                    // 不再发；内容确实变了就主动刷一次当前焦点，避免屏不动。
+                    brailleFocusedNode()
                 }
             } else {
                 // The scroll action claimed success but nothing moved:

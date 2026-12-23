@@ -49,7 +49,7 @@ internal class DisplayMessageFlash(
      *
      * @return true 表示已受理（不等于一定画得出来：翻译失败会静默放弃）
      */
-    fun show(text: CharSequence): Boolean {
+    fun show(text: CharSequence, durationMillis: Long = FLASH_MILLIS): Boolean {
         val trimmed = text.toString().trim()
         if (trimmed.isEmpty()) {
             return false
@@ -67,7 +67,7 @@ internal class DisplayMessageFlash(
             }
             active = cells
             paint(cells)
-            restoreTimer.schedule(FLASH_MILLIS) { end() }
+            restoreTimer.schedule(durationMillis) { end() }
         }
         return true
     }
