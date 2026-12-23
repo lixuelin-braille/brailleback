@@ -130,6 +130,13 @@ int
 brltty_getStatusCells(void);
 
 /*
+ * True only for the Metec 40+2 three-key model (bd1_3s) in the mode where all
+ * 42 physical cells are reported as text cells.
+ */
+int
+brltty_isMetec40Plus2ThreeKey(void);
+
+/*
  * Handles a command that resulted from a keypress.
  */
 int

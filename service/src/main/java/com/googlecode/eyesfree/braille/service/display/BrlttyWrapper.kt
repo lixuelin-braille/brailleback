@@ -158,6 +158,7 @@ class BrlttyWrapper(
         val statusCells = getStatusCellsNative()
         val textColumns = getTextColumnsNative()
         val textRows = getTextRowsNative()
+        val isMetec40Plus2ThreeKey = isMetec40Plus2ThreeKeyNative()
         // 多行诊断：textCells 是 columns*rows 的乘积，16x2 与 32x1 在这里
         // 看起来一样，必须看 rows 才能区分。
         Log.i(LOG_TAG, "Display size: columns=$textColumns rows=$textRows " +
@@ -176,7 +177,8 @@ class BrlttyWrapper(
                 textCells,
                 statusCells,
                 keyBindings,
-                getFriendlyKeyNames(keyBindings))
+                getFriendlyKeyNames(keyBindings),
+                isMetec40Plus2ThreeKey = isMetec40Plus2ThreeKey)
     }
 
     /**
@@ -300,6 +302,8 @@ class BrlttyWrapper(
     private external fun getTextCellsNative(): Int
 
     private external fun getStatusCellsNative(): Int
+
+    private external fun isMetec40Plus2ThreeKeyNative(): Boolean
 
     private external fun getTextColumnsNative(): Int
 

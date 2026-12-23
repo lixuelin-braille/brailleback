@@ -378,6 +378,10 @@ jint JNIMETHOD(getStatusCellsNative)(JNIEnv* env, jobject thiz) {
   return brltty_getStatusCells();
 }
 
+jboolean JNIMETHOD(isMetec40Plus2ThreeKeyNative)(JNIEnv* env, jobject thiz) {
+  return brltty_isMetec40Plus2ThreeKey() ? JNI_TRUE : JNI_FALSE;
+}
+
 /* Cells per row.  Needed to tell a 16x2 display (32 cells, 2 rows) apart
  * from a plain 32-cell single-line display. */
 jint JNIMETHOD(getTextColumnsNative)(JNIEnv* env, jobject thiz) {
@@ -729,8 +733,15 @@ initCommandTables(JNIEnv* env) {
     {"CMD_BRAILLE_KEY", BRL_CMD_BLK(PASSDOTS)},
     {"CMD_HELP", BRL_CMD_LEARN },
     {"CMD_HELP", BRL_CMD_HELP },
-    {"CMD_NAV_TOP_OR_KEY_ACTIVATE", BRL_CMD_LNBEG },
-    {"CMD_NAV_BOTTOM_OR_KEY_ACTIVATE", BRL_CMD_LNEND },
+    // Metec 40+2 三键方案：状态格行首/行尾、段落跳转、报时、打开本 App、暂停、光标点开关。
+    {"CMD_NAV_LINE_START", BRL_CMD_LNBEG },
+    {"CMD_NAV_LINE_END", BRL_CMD_LNEND },
+    {"CMD_NAV_PARAGRAPH_PREVIOUS", BRL_CMD_PRPGRPH },
+    {"CMD_NAV_PARAGRAPH_NEXT", BRL_CMD_NXPGRPH },
+    {"CMD_TOGGLE_OUTPUT_PAUSE", BRL_CMD_FREEZE },
+    {"CMD_SHOW_TIME", BRL_CMD_TIME },
+    {"CMD_OPEN_BRAILLE_APP", BRL_CMD_INDICATORS },
+    {"CMD_TOGGLE_CURSOR_DOTS", BRL_CMD_CSRVIS },
   };
   brlttyCommandMap = createCommandMap(
       env, cls, namesToCommands,
@@ -1001,6 +1012,19 @@ mapBrlttyCommand(int brlttyCommand,
   } else if (maskedCommand == BRL_CMD_BLK(ROUTE)) {
     int longPress = (brlttyArg & BRLTTY_ROUTE_ARG_FLG_LONG_PRESS);
     brlttyArg &= ~BRLTTY_ROUTE_ARG_FLG_LONG_PRESS;
+    if (brltty_isMetec40Plus2ThreeKey()) {
+      /*
+       * bd1_3s42 键表：
+       * - 40 个主定位键报 0..39，42 格全正文时对应第 3..42 格（索引 2..41）；
+       * - 最左两个状态键单按报 40/41，对应最左两格（索引 0/1），与 NVDA
+       *   MetecBD 42 格模式的 sk0/sk1 定位行为一致。
+       */
+      if (brlttyArg == 40 || brlttyArg == 41) {
+        brlttyArg -= 40;
+      } else {
+        brlttyArg += 2;
+      }
+    }
     if (brlttyArg >= brltty_getTextCells()) {
       // Treat a routing command outside of the display as a distinct command.
       *outArg = 0;

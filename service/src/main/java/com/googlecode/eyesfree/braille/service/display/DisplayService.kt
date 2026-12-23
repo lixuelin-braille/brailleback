@@ -137,9 +137,7 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         private const val ROUTE_HID = 2
         private const val ROUTE_READ_THREAD = 4
 
-        /** 状态键消抖窗：一次按键会连报按下与松开两条事件，窗内的后一条不算新的一次。 */
-        private const val PAUSE_KEY_DEBOUNCE_MS = 800L
-
+        
         @JvmStatic
         private fun routeName(route: Int): String {
             return when (route) {
@@ -685,50 +683,42 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
     }
 
     /**
-     * 状态键暂停开关是否武装：只对这台 Metec 40+2 点显器成立。
-     *
-     * 判定看的是点显器真实上报的键表——键表里有 StatusKey.1/StatusKey.2 两个
-     * 状态键、且分别绑到「上一项/下一项」命令，也就是本次改过的 mt/status.kti。
-     * 没有状态格的 40 格机（bd1_3 表）、六键机、Seika、HID 设备都不匹配，
-     * 按键照原样广播，行为和出厂一致。
+     * 暂停开关是否武装：只对绑定过「暂停/恢复」命令（FREEZE）的键表成立。
+     * 本次 Metec 40+2 三键表把 K2（Select）单按绑成 FREEZE，JNI 映射为
+     * CMD_TOGGLE_OUTPUT_PAUSE；其它机型键表里没有这条命令，照原样广播。
      */
     @Volatile
     private var mPauseKeyArmed = false
 
-    /** 输出是否被状态键暂停；暂停期间收到的帧不写硬件，只留最后一帧。 */
+    /** 输出是否被 K2 暂停；暂停期间收到的帧不写硬件，只留最后一帧。 */
     @Volatile
     private var mOutputPaused = false
 
     /** 暂停前的最后一帧，恢复时原样写回，用户立刻看到原来那屏。 */
     private var mPausedFrame: ByteArray? = null
 
-    /** 上一次被认下的状态键时刻，用来吃掉同一次按键的松开事件。 */
-    private var mLastPauseKeyAt = 0L
-
     /** 当前点显器的正文方数：暂停清屏按这个宽度铺空方，不能用没赋过值的 mDisplayProperties。 */
     private var mPauseTextCells = 0
 
     private fun isStatusKeyTable(properties: BrailleDisplayProperties?): Boolean {
         val bindings = properties?.keyBindings ?: return false
-        var leftPauses = false
-        var rightResumes = false
         for (binding in bindings) {
-            when (binding.command) {
-                BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS ->
-                    if (binding.keyNames.contains("StatusKey.1")) leftPauses = true
-                BrailleInputEvent.CMD_NAV_ITEM_NEXT ->
-                    if (binding.keyNames.contains("StatusKey.2")) rightResumes = true
+            if (binding.command == BrailleInputEvent.CMD_TOGGLE_OUTPUT_PAUSE) {
+                return true
             }
         }
-        return leftPauses && rightResumes
+        return false
     }
 
     /**
-     * 状态键切换暂停/恢复盲文输出，做法照 NVDA MetecBD 驱动：两个状态键都是开关，
-     * 按一下暂停、再按一下恢复（这台机器上左状态键常常不上报，两个都能用才保险）。
+     * K2 单按切换暂停/恢复盲文输出，做法照 NVDA MetecBD 驱动：按一下暂停（清屏），
+     * 再按一下恢复（写回暂停前最后一帧）。
      *
      * 暂停必须卡在硬件写入这一层，而不是只冻服务侧文字输出：阅读器是另一条
      * 客户端，自己直接 displayDots 铺点位，只有在这一层拦才能一起停住。
+     *
+     * 键表里用的是普通绑定（松开才派发一次），不会出现按下、松开各报一条的
+     * 重复触发，所以不再需要时间消抖——快速连按也能每一下都生效。
      *
      * @return true 表示这一下已被暂停开关吃掉，不再广播给各客户端。
      */
@@ -736,17 +726,9 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         if (event == null || !mPauseKeyArmed) {
             return false
         }
-        if (event.command != BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS &&
-                event.command != BrailleInputEvent.CMD_NAV_ITEM_NEXT) {
+        if (event.command != BrailleInputEvent.CMD_TOGGLE_OUTPUT_PAUSE) {
             return false
         }
-        // 点显器把「按下」和「松开」各报一条，不消抖就会暂停完立刻恢复，看着像没反应。
-        val now = SystemClock.elapsedRealtime()
-        if (now - mLastPauseKeyAt < PAUSE_KEY_DEBOUNCE_MS) {
-            Timber.i("输出暂停：忽略同一次按键的重复上报（%d ms）", now - mLastPauseKeyAt)
-            return true
-        }
-        mLastPauseKeyAt = now
         mOutputPaused = !mOutputPaused
         // 暂停键会主动清屏/写回整屏，是“闪一下”的候选来源之一，必须留时间点。
         LogUtils.event(LOG_TAG, "pause-key paused=%s cells=%d",
@@ -813,7 +795,6 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         mPauseKeyArmed = isStatusKeyTable(properties)
         mOutputPaused = false
         mPausedFrame = null
-        mLastPauseKeyAt = 0L
         mPauseTextCells = properties?.numTextCells ?: 0
         Timber.i("状态键暂停：判定=%s（bindings=%d，正文=%d 方）", mPauseKeyArmed,
                 properties?.keyBindings?.size ?: -1, mPauseTextCells)

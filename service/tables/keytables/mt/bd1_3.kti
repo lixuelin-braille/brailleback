@@ -20,27 +20,29 @@
 # Default Bindings #
 ####################
 
+# Metec 40+2 三键机型（左三键：Up=K1 / Select=K2 / Down=K3）个人方案。
+# 语义在 BrailleBack 里解释（JNI 映射见 BrlttyWrapper.c）：
+#   K1                往回翻一屏（LNUP -> CMD_NAV_LINE_PREVIOUS）
+#   K3                往前翻一屏（LNDN -> CMD_NAV_LINE_NEXT）
+#   K2                暂停/恢复输出（FREEZE -> CMD_TOGGLE_OUTPUT_PAUSE）
+#   K1+K2             上一段（PRPGRPH -> CMD_NAV_PARAGRAPH_PREVIOUS）
+#   K2+K3             下一段（NXPGRPH -> CMD_NAV_PARAGRAPH_NEXT）
+#   K1+K3             跳到当前页开头（TOP -> CMD_NAV_TOP）
+#   K1+K2+K3          跳到当前页结尾（BOT -> CMD_NAV_BOTTOM）
+#   K2+第39格定位键   盲文显示当前时间（TIME -> CMD_SHOW_TIME）
+#   K2+第40格定位键   打开本盲文软件（INDICATORS -> CMD_OPEN_BRAILLE_APP）
+# 普通绑定（不带 !）都在所有按键松开那一帧才派发一次，
+# 所以组合键不会先触发单键（例如 K1+K2 不会先翻一屏再跳段）。
 bind Up LNUP
 bind Down LNDN
-
-bind Select FWINRT
-bind Up+Down FWINRT
-
-bind Select+Up TOP
-bind Select+Down BOT
-
-bind Select+Up+Down RETURN
-
+bind Select FREEZE
+bind Up+Select PRPGRPH
+bind Select+Down NXPGRPH
+bind Up+Down TOP
+bind Up+Select+Down BOT
 bind !RoutingKey ROUTE
-bind Select+!RoutingKey.1 HELP
-bind Select+!RoutingKey.2 LEARN
-bind Select+!RoutingKey.3 PREFMENU
-bind Select+!RoutingKey.4 INFO
-
-bind Up+!RoutingKey CLIP_NEW
-bind Up+Select+!RoutingKey CLIP_APPEND
-bind Down+!RoutingKey COPY_LINE
-bind Down+Select+!RoutingKey COPY_RECT
+bind Select+RoutingKey.39 TIME
+bind Select+RoutingKey.40 INDICATORS
 
 
 #################

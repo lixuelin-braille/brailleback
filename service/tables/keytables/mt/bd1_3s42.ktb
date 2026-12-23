@@ -1,0 +1,33 @@
+###############################################################################
+# BRLTTY - A background process providing access to the console screen (when in
+#          text mode) for a blind person using a refreshable braille display.
+#
+# Copyright (C) 1995-2024 by The BRLTTY Developers.
+#
+# BRLTTY comes with ABSOLUTELY NO WARRANTY.
+#
+# This is free software, placed under the terms of the
+# GNU Lesser General Public License as published by the Free Software
+# Foundation; either version 2.1 of the License, or (at your option) any
+# later version. Please see the file LICENSE-LGPL for details.
+#
+# Web Page: http://brltty.app/
+#
+# This software is maintained by Dave Mielke <dave@mielke.cc>.
+###############################################################################
+
+title Metec BD I (3 keys, 42 text cells)
+
+include bd1_3.kti
+
+# 仅 Metec 40+2 三键、42 格全正文（bd1_3s42）专用：
+# 最左两个状态键单独按当作第 1、2 方定位键（交给 JNI 映射到格 0/1）；
+# K1+左状态键 = 行首，K1+右状态键 = 行尾，与 NVDA MetecBD 的 sk0/sk1 一致。
+# 主 40 个定位键仍走 bd1_3.kti 的 !RoutingKey -> ROUTE，JNI 整体 +2 到格 2..41。
+bind StatusKey.1 ROUTE+40
+bind StatusKey.2 ROUTE+41
+bind Up+StatusKey.1 LNBEG
+bind Up+StatusKey.2 LNEND
+# K1+第 1 个主定位键（第 1..40 个里的第 1 个）只做开关：
+# 控制自己阅读器里的 7、8 点光标闪烁显示，不改其他定位键和行首/行尾绑定。
+bind Up+RoutingKey.1 CSRVIS
