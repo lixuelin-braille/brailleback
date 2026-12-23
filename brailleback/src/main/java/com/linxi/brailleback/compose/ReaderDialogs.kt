@@ -39,8 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 
 /**
@@ -352,6 +354,7 @@ internal fun FindHitsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
+                    .semantics { testTagsAsResourceId = true }
                     .verticalScroll(rememberScrollState()),
             ) {
                 dialog.labels.forEachIndexed { index, label ->
@@ -359,6 +362,8 @@ internal fun FindHitsDialog(
                         text = label,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .testTag(
+                                "${com.linxi.brailleback.ReaderFocusBridge.FIND_TAG_PREFIX}$index")
                             .semantics(mergeDescendants = true) {}
                             .onFocusChanged { if (it.isFocused) onFocus(index) }
                             .combinedClickable(onClick = { onPick(index) })

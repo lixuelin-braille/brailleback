@@ -9,6 +9,7 @@ package com.linxi.brailleback
 
 import android.os.SystemClock
 import androidx.lifecycle.lifecycleScope
+import com.googlecode.eyesfree.utils.SettingsStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -25,6 +26,9 @@ internal const val CURSOR_DEBOUNCE_MILLIS = 120L
 /** 当前屏实际有几方（按词边界取，和 sendToDisplay 同一口径）。 */
 internal fun BrailleReaderActivity.currentScreenCells(): Int {
     if (mStream.isEmpty()) return 0
+    if (mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
+        return rawScreenRender(mOffset)?.translation?.cells?.size ?: 0
+    }
     val end = BrailleFileDecoder.nextOffset(mStream, mOffset, mDisplayCells)
     return (end - mOffset).coerceAtLeast(0)
 }
@@ -35,7 +39,13 @@ internal fun BrailleReaderActivity.currentScreenCells(): Int {
  */
 internal fun BrailleReaderActivity.routeCursorTo(cell: Int) {
     if (!mCursorEnabled || !mConnected) return
-    val count = currentScreenCells()
+    val rawText = mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated
+    val rawRender = if (rawText) rawScreenRender(mOffset) else null
+    val count = if (rawText) {
+        rawRender?.translation?.cells?.size ?: 0
+    } else {
+        currentScreenCells()
+    }
     if (count <= 0) return
     val target = cell.coerceIn(0, count - 1)
     val now = SystemClock.uptimeMillis()
@@ -44,6 +54,17 @@ internal fun BrailleReaderActivity.routeCursorTo(cell: Int) {
     mCursorLastRouteAt = now
     mCursorCell = target
     mCursorBlinkOn = true
+    // 定位光标就是用户指定的阅读起点：记下它对应的流偏移并保存进度。
+    // 未翻译汉字原文按本地译文的「格→原文」映射反查，不再退回整屏起点。
+    if (rawText) {
+        if (rawRender != null) {
+            mRoutedCursorOffset = rawSourceOffsetForCell(rawRender, target)
+            saveProgress()
+        }
+    } else {
+        mRoutedCursorOffset = (mOffset + target).coerceIn(0, maxOffset())
+        saveProgress()
+    }
     sendToDisplay()
     restartCursorBlink()
 }
@@ -51,15 +72,62 @@ internal fun BrailleReaderActivity.routeCursorTo(cell: Int) {
 /** 新一页从第一方开始，别把上一页的方号带过来。 */
 internal fun BrailleReaderActivity.resetCursor() {
     mCursorCell = 0
+    mRoutedCursorOffset = -1
     mCursorBlinkOn = true
     mCursorPinned = false
 }
 
 /**
+ * 跳到行尾后，把 7、8 点光标放在本屏最后一方（也就是段落最后那个符号上），
+ * 而不放屏首。整屏铺满时用户也能一眼知道「已经到末尾了」。
+ */
+internal fun BrailleReaderActivity.putCursorAtScreenEnd() {
+    if (!mCursorEnabled || !mConnected) return
+    val count = currentScreenCells()
+    if (count <= 0) return
+    mCursorCell = count - 1
+    mCursorBlinkOn = true
+    sendToDisplay()
+    restartCursorBlink()
+}
+
+/**
+ * 原文模式跳到页尾时，把光标放到这一页最后一个正文字符的最后一方。
+ * 页边界可能切在段中间，屏上末尾也许还带出下一页的几个字；光标按源偏移反查，
+ * 只认这一页内的最后那个符号，不会跑到下一页去。
+ */
+internal fun BrailleReaderActivity.putRawCursorAtSourceOffset(sourceOffset: Int) {
+    if (!mCursorEnabled || !mConnected) return
+    val render = rawScreenRender(mOffset) ?: return
+    val count = render.translation.cells.size
+    if (count <= 0) return
+    var lastAtOrBefore = -1
+    var lastExact = -1
+    for (cell in 0 until count) {
+        val off = rawSourceOffsetForCell(render, cell)
+        if (off <= sourceOffset) lastAtOrBefore = cell
+        if (off == sourceOffset) lastExact = cell
+    }
+    val target = when {
+        lastExact >= 0 -> lastExact
+        lastAtOrBefore >= 0 -> lastAtOrBefore
+        else -> count - 1
+    }.coerceIn(0, count - 1)
+    mCursorCell = target
+    mCursorBlinkOn = true
+    sendToDisplay()
+    restartCursorBlink()
+}
+
+/**
  * 查找跳转专用：把命中那一方（屏首）点亮 7、8 点并钉住。
- * 不受「显示光标点」开关影响——刚跳过去总得让人知道命中在哪儿。
+ * 跟随全局「显示光标点」开关：开关关着时一律不显示，开着时跳过去才钉一下。
  */
 internal fun BrailleReaderActivity.pinCursorToHit() {
+    if (!mCursorEnabled) {
+        mCursorPinned = false
+        return
+    }
     mCursorPinned = true
     mCursorCell = 0
     mCursorBlinkOn = true
@@ -75,7 +143,10 @@ internal fun BrailleReaderActivity.pinCursorToHit() {
  */
 internal fun BrailleReaderActivity.restartCursorBlink() {
     cursorBlinkJob?.cancel()
-    if (!mCursorEnabled && !mCursorPinned) return
+    if (!mCursorEnabled) {
+        mCursorPinned = false
+        return
+    }
     cursorBlinkJob = lifecycleScope.launch {
         while (isActive) {
             delay(CURSOR_BLINK_MILLIS)
@@ -93,4 +164,31 @@ internal fun BrailleReaderActivity.startCursorBlink() {
 internal fun BrailleReaderActivity.stopCursorBlink() {
     cursorBlinkJob?.cancel()
     cursorBlinkJob = null
+}
+
+/**
+ * K1+第 1 个主定位键：直接开关全局设置里的「显示光标点」。
+ *
+ * 关掉后不管在阅读器还是别的页面都不再显示第 7、8 点；打开后保留原来的
+ * 全部行为。写的是同一个偏好项，所以设置页、阅读器、其他软件始终一致。
+ */
+internal fun BrailleReaderActivity.toggleReaderCursorDots() {
+    val prefs = SettingsStore.get(this)
+    val key = getString(R.string.pref_cursor_dots_key)
+    val enabled = !prefs.getBoolean(key, false)
+    prefs.edit().putBoolean(key, enabled).apply()
+    applyReaderCursorDots(enabled)
+}
+
+/** 把全局「显示光标点」的新状态立即应用到阅读器当前画面。 */
+internal fun BrailleReaderActivity.applyReaderCursorDots(enabled: Boolean) {
+    mCursorEnabled = enabled
+    mCursorPinned = false
+    mCursorBlinkOn = true
+    if (enabled) {
+        restartCursorBlink()
+    } else {
+        stopCursorBlink()
+    }
+    if (mConnected && mStream.isNotEmpty()) sendToDisplay()
 }

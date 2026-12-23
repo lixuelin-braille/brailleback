@@ -80,6 +80,8 @@
     <string name="pref_braille_overlay_tutorial_key">show_overlay_tutorial</string>
     <string name="pref_os_license_key">opensource_license_notice</string>
     <string name="pref_braille_word_wrap_key">braille_word_wrap</string>
+    <string name="pref_read_by_paragraph_key">read_by_paragraph</string>
+    <string name="pref_paragraph_start_marker_key">paragraph_start_marker</string>
     <string name="pref_cursor_dots_key">cursor_dots</string>
     <string name="pref_braille_contracted_mode_key">braille_contracted_mode</string>
     <string name="pref_motion_mode_key">motion_mode</string>
@@ -139,6 +141,9 @@
 
 
     <bool name="pref_braille_word_wrap_default">true</bool>
+    <!-- 与新版自动段落排版保持一致：默认开启，可在盲文设置中关闭。 -->
+    <bool name="pref_read_by_paragraph_default">true</bool>
+    <bool name="pref_paragraph_start_marker_default">true</bool>
     <bool name="pref_auto_connect_default">true</bool>
     <bool name="pref_chinese_segmentation_default">true</bool>
 

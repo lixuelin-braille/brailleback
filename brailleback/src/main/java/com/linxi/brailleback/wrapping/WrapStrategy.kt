@@ -64,6 +64,130 @@ abstract class WrapStrategy {
     private var mDisplayWidth: Int = 0
     private var mIsValid: Boolean = false
 
+    /**
+     * 段落阅读模式：只把原文里的「空行」（段落边界）当作强制断点，
+     * 段落内部的单个换行忽略、文字连续铺满点显器。K1/K3 的翻屏逻辑
+     * 完全不受影响，仍由 [panLeft]/[panRight] 在这些断点之间移动。
+     */
+    private var mReadByParagraph: Boolean = false
+
+    /** 段落开始时是否用两个空方作为标记（仅段落阅读模式下生效）。 */
+    private var mParagraphStartMarker: Boolean = false
+
+    /** 是否由调用方显式配置过段落模式；未配置时沿用内容自身的段落标记。 */
+    private var mParagraphModeConfigured: Boolean = false
+
+    /**
+     * 原文中每个段落（包括首段 0）在当前译文里的起始格坐标。
+     *
+     * 与 [mSplitPoints] 分开保存：即使关掉「按段落阅读」，按段落跳转键
+     * 仍应跳过整段，而不是退化成按行跳。只用于 K1+K2 / K2+K3 的段间跳转，
+     * 不影响 K1/K3 翻屏。
+     */
+    private val mParagraphStarts = ArrayList<Int>()
+
+    /** 原文一个逻辑行在盲文译文中的起止格（end 为不含）。 */
+    private data class TextLine(val startCell: Int, val endCell: Int)
+
+    /**
+     * 原文按换行符切出的逻辑行。行首/行尾键按它跳转，跨 App 不依赖
+     * 对方有没有实现无障碍动作。段间是空行时，一行正好是一段。
+     */
+    private val mTextLines = ArrayList<TextLine>()
+
+    /** 有多个段落时返回 true，由调用方优先走本地段间跳转。 */
+    fun hasParagraphNavigation(): Boolean = mParagraphStarts.size > 1
+
+    /** 当前显示位置是否落在至少两个逻辑行构成的正文里。 */
+    fun hasLineNavigation(): Boolean = mTextLines.isNotEmpty()
+
+    /** 跳到当前逻辑行的行首（格坐标含段首两空方标记）。 */
+    fun panToLineStart(): Boolean {
+        if (!mIsValid) {
+            return false
+        }
+        val line = currentTextLine() ?: return false
+        if (mDisplayStart == line.startCell) {
+            return false
+        }
+        val oldStart = mDisplayStart
+        panTo(line.startCell, false)
+        return mDisplayStart != oldStart
+    }
+
+    /** 跳到当前逻辑行的最后一个显示窗口（让行尾文字出现在屏幕上）。 */
+    fun panToLineEnd(): Boolean {
+        if (!mIsValid) {
+            return false
+        }
+        val line = currentTextLine() ?: return false
+        var targetStart = -1
+        for (i in 0 until mLineBreaks.size() - 1) {
+            val start = mLineBreaks.keyAt(i)
+            val end = mLineBreaks.keyAt(i + 1)
+            if (end <= line.startCell || start >= line.endCell) {
+                continue
+            }
+            targetStart = start
+        }
+        if (targetStart < 0) {
+            targetStart = line.startCell
+        }
+        if (mDisplayStart == targetStart) {
+            return false
+        }
+        val oldStart = mDisplayStart
+        panTo(targetStart, false)
+        return mDisplayStart != oldStart
+    }
+
+    private fun currentTextLine(): TextLine? {
+        if (mTextLines.isEmpty()) {
+            return null
+        }
+        for (i in mTextLines.indices.reversed()) {
+            val line = mTextLines[i]
+            if (line.startCell <= mDisplayStart && mDisplayStart < line.endCell) {
+                return line
+            }
+        }
+        return mTextLines.firstOrNull { it.endCell > mDisplayStart }
+    }
+
+    /**
+     * 跳到下一个段首（严格大于当前显示起点）。已经在最后一段或当前内容
+     * 没有多段结构时返回 false，由调用方走原来的翻页/节点导航兜底。
+     */
+    fun panToNextParagraph(): Boolean {
+        if (!mIsValid || mParagraphStarts.size <= 1) {
+            return false
+        }
+        val target = mParagraphStarts.firstOrNull { it > mDisplayStart } ?: return false
+        val oldStart = mDisplayStart
+        panTo(target, false)
+        return mDisplayStart != oldStart
+    }
+
+    /**
+     * 跳到上一个段首（严格小于当前显示起点）。当前在首段开头时返回 false。
+     */
+    fun panToPreviousParagraph(): Boolean {
+        if (!mIsValid || mParagraphStarts.size <= 1) {
+            return false
+        }
+        val target = mParagraphStarts.lastOrNull { it < mDisplayStart } ?: return false
+        val oldStart = mDisplayStart
+        panTo(target, false)
+        return mDisplayStart != oldStart
+    }
+
+    /** 由 DisplayManager 在读偏好后设置；在 setContent 之前调用。 */
+    fun setParagraphMode(readByParagraph: Boolean, paragraphStartMarker: Boolean) {
+        mReadByParagraph = readByParagraph
+        mParagraphStartMarker = paragraphStartMarker
+        mParagraphModeConfigured = true
+    }
+
     companion object {
         /**
          * Indicates a position in braille that marks an acceptable place to
@@ -107,6 +231,8 @@ abstract class WrapStrategy {
             mDisplayEnd = 0
             mDisplayWidth = 0
             mSplitPoints.clear()
+            mParagraphStarts.clear()
+            mTextLines.clear()
             mBreakPoints.clear()
             mLineBreaks.clear()
             mIsValid = false
@@ -121,6 +247,8 @@ abstract class WrapStrategy {
 
         mSplitPoints.clear()
         calculateSplitPoints()
+        calculateParagraphStarts()
+        calculateTextLines()
 
         mBreakPoints.clear()
         calculateBreakPoints()
@@ -131,30 +259,151 @@ abstract class WrapStrategy {
         mIsValid = true
     }
 
+    /**
+     * 记录每个段落首字的盲文格坐标（首段固定在 0）。
+     *
+     * 与 [mSplitPoints] 不同，这里不受「按段落阅读」开关影响：段间跳转
+     * 永远按整段走；即使当前显示在段中的第几屏，也一次跳到相邻段首。
+     */
+    private fun calculateParagraphStarts() {
+        mParagraphStarts.clear()
+        val content = mContent ?: return
+        val translation = mTranslation ?: return
+        val text = content.getText() ?: return
+        val starts = ParagraphIndent.findStarts(text)
+        if (starts.isEmpty()) {
+            return
+        }
+        val textToCell = translation.textToBraillePositions
+        val numCells = translation.cells.size
+        val startMarker = if (mParagraphModeConfigured) {
+            mParagraphStartMarker
+        } else {
+            content.isParagraphIndent()
+        }
+        fun cellForStart(start: Int): Int {
+            var cell = if (start < textToCell.size) textToCell[start] else numCells
+            if (startMarker && cell >= 2 && numCells >= cell
+                && translation.cells[cell - 1] == 0.toByte()
+                && translation.cells[cell - 2] == 0.toByte()
+            ) {
+                cell -= 2
+            }
+            return cell
+        }
+        mParagraphStarts.add(0)
+        var last = 0
+        for (start in starts) {
+            val cell = cellForStart(start)
+            if (cell > last) {
+                mParagraphStarts.add(cell)
+                last = cell
+            }
+        }
+    }
+
+    private fun calculateTextLines() {
+        mTextLines.clear()
+        val content = mContent ?: return
+        val translation = mTranslation ?: return
+        val text = content.getText() ?: return
+        val textToCell = translation.textToBraillePositions
+        val numCells = translation.cells.size
+        val startMarker = if (mParagraphModeConfigured) {
+            mParagraphStartMarker
+        } else {
+            content.isParagraphIndent()
+        }
+        var i = 0
+        while (i < text.length) {
+            while (i < text.length && (text[i] == '\n' || text[i] == '\r')) {
+                i++
+            }
+            if (i >= text.length) {
+                break
+            }
+            val lineStart = i
+            while (i < text.length && text[i] != '\n' && text[i] != '\r') {
+                i++
+            }
+            var lineEnd = i
+            while (lineEnd > lineStart
+                && (text[lineEnd - 1].isWhitespace() || text[lineEnd - 1] == '\u200b')
+            ) {
+                lineEnd--
+            }
+            if (lineEnd <= lineStart) {
+                continue
+            }
+            var startCell = if (lineStart < textToCell.size) textToCell[lineStart] else numCells
+            if (startMarker && startCell >= 2 && numCells >= startCell
+                && translation.cells[startCell - 1] == 0.toByte()
+                && translation.cells[startCell - 2] == 0.toByte()
+            ) {
+                startCell -= 2
+            }
+            val endCell = if (lineEnd < textToCell.size) textToCell[lineEnd] else numCells
+            if (endCell > startCell) {
+                mTextLines.add(TextLine(startCell, endCell))
+            }
+        }
+    }
+
     private fun calculateSplitPoints() {
         val content = mContent ?: return
         val translation = mTranslation ?: return
         val text = content.getText() ?: return
         val textToCell = translation.textToBraillePositions
         val numCells = translation.cells.size
-        if (content.isParagraphIndent()) {
-            // 段首空两方：段首字符的格坐标已经包含插入的两方，换行点要
-            // 落在缩进之前，否则这一行会以两方空白以外的位置开头。
+        // 显式配置后以用户设置为准；未配置时保留旧的「内容自标段落」行为，
+        // 让纯排版测试及未接线调用方仍可单独使用 ParagraphIndent。
+        val readByParagraph =
+            if (mParagraphModeConfigured) mReadByParagraph else content.isParagraphIndent()
+        val startMarker =
+            if (mParagraphModeConfigured) mParagraphStartMarker else content.isParagraphIndent()
+
+        if (readByParagraph) {
+            // 段落边界统一由 ParagraphIndent.findStarts 判定（空行分段，或
+            // 整页几乎只有单换行时按单换行分段）。断点落在段首首字对应的
+            // 盲文格；若前面已有两个空方标记，则把断点前移两个格，让新屏
+            // 开头先显示两个空格。
             for (start in ParagraphIndent.findStarts(text)) {
-                val cell = if (start < textToCell.size) textToCell[start] else numCells
-                mSplitPoints.append(
-                    (cell - ParagraphIndent.INDENT_CELLS).coerceIn(0, numCells),
-                    SPLIT_POINT)
+                var cell = if (start < textToCell.size) textToCell[start] else numCells
+                if (startMarker && cell >= 2 && numCells >= cell
+                    && translation.cells[cell - 1] == 0.toByte()
+                    && translation.cells[cell - 2] == 0.toByte()
+                ) {
+                    cell -= 2
+                }
+                mSplitPoints.append(cell, SPLIT_POINT)
             }
             return
         }
+
         if (!content.isSplitParagraphs()) {
             return
         }
-        for (i in 0 until text.length - 1) {
-            if (text[i] == '\n') {
-                val cell = if (i + 1 < textToCell.size) textToCell[i + 1] else numCells
+        // 非段落阅读（原行为）：每个 \n 后跳到下一段首个实字再设断点。
+        // 跨 App 文本的 "\n \n" 等写法会在相邻两个断点间夹出纯空白碎片行，
+        // 因此一次跳过整串空白，避免重复设点。
+        var i = 0
+        while (i < text.length - 1) {
+            if (text[i] != '\n') {
+                i++
+                continue
+            }
+            var j = i + 1
+            while (j < text.length
+                && (text[j].isWhitespace() || text[j] == '\u200b')
+            ) {
+                j++
+            }
+            if (j < text.length) {
+                val cell = if (j < textToCell.size) textToCell[j] else numCells
                 mSplitPoints.append(cell, SPLIT_POINT)
+                i = j + 1
+            } else {
+                break
             }
         }
     }
@@ -320,6 +569,31 @@ abstract class WrapStrategy {
             return false
         }
         mDisplayStart = mLineBreaks.keyAt(index)
+        mDisplayEnd = mLineBreaks.keyAt(index + 1)
+        return true
+    }
+
+    /** 跳到当前这一页内容的最开头（第一屏第一格）。 */
+    fun panToContentStart(): Boolean {
+        if (!mIsValid || mLineBreaks.size() < 2) {
+            return false
+        }
+        val oldStart = mDisplayStart
+        panTo(0, false)
+        return mDisplayStart != oldStart
+    }
+
+    /** 跳到当前这一页内容的最末尾，显示最后一屏。 */
+    fun panToContentEnd(): Boolean {
+        if (!mIsValid || mLineBreaks.size() < 2) {
+            return false
+        }
+        val index = mLineBreaks.size() - 2
+        val targetStart = mLineBreaks.keyAt(index)
+        if (mDisplayStart == targetStart) {
+            return false
+        }
+        mDisplayStart = targetStart
         mDisplayEnd = mLineBreaks.keyAt(index + 1)
         return true
     }

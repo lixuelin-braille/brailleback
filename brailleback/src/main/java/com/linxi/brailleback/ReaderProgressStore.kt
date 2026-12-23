@@ -57,6 +57,82 @@ internal fun progressKeyUri(fileUri: String, logicalUri: String?): String = logi
  */
 internal fun perBookTotalKey(uri: String): String = "tot_$uri"
 
+/** 单本书续读点附近的非空盲文锚点（内容片段）。 */
+internal fun perBookAnchorKey(uri: String): String = "anc_$uri"
+
+private const val ANCHOR_CELLS = 24
+private const val ANCHOR_SEARCH_RADIUS = 4096
+
+private fun isAnchorBlank(c: Char): Boolean =
+    c == '\n' || c == '\r' || c == '\u2800' || c.isWhitespace()
+
+/**
+ * 从续读位置往后抓一小段「非空盲文内容」作为锚点。
+ *
+ * 重排版（换屏宽、换方数）只改变空方/换行插在哪里，不改动非空盲文字符的先后顺序。
+ * 所以锚点里跳过空方和换行，换一个排版宽度后再按它找回同一个字。
+ */
+internal fun progressAnchorAt(stream: CharSequence, offset: Int): String {
+    if (stream.isEmpty()) return ""
+    var i = offset.coerceIn(0, stream.length - 1)
+    while (i < stream.length && isAnchorBlank(stream[i])) i++
+    if (i >= stream.length) return ""
+    val out = StringBuilder(ANCHOR_CELLS)
+    while (i < stream.length && out.length < ANCHOR_CELLS) {
+        val c = stream[i]
+        if (!isAnchorBlank(c)) out.append(c)
+        i++
+    }
+    return out.toString()
+}
+
+/**
+ * 续读时把旧偏移校回当前流里的同一个字。
+ *
+ * 若排版宽度和保存时不同，旧偏移数值会落在前/后几个字上（用户感觉「差几个字」）。
+ * 在旧偏移附近的内容串里找保存的锚点；找到哪个位置，就以那个位置作为新偏移。
+ * 锚点找不到（老数据没有锚点、或正文真的被改过）时原样返回旧偏移。
+ */
+internal fun resolveProgressOffset(stream: CharSequence, savedOffset: Int, anchor: String): Int {
+    if (stream.isEmpty()) return 0
+    val saved = savedOffset.coerceIn(0, stream.length)
+    if (anchor.isEmpty()) return saved
+    val start = maxOf(0, saved - ANCHOR_SEARCH_RADIUS)
+    val end = minOf(stream.length,
+        saved + ANCHOR_SEARCH_RADIUS + anchor.length * 4)
+    val content = StringBuilder()
+    val raw = ArrayList<Int>()
+    for (i in start until end) {
+        val c = stream[i]
+        if (!isAnchorBlank(c)) {
+            content.append(c)
+            raw.add(i)
+        }
+    }
+    val contentStr = content.toString()
+    var from = 0
+    var best = -1
+    var bestDist = Int.MAX_VALUE
+    while (from <= contentStr.length - anchor.length) {
+        val at = contentStr.indexOf(anchor, from)
+        if (at < 0) break
+        val candidate = raw[at]
+        val dist = kotlin.math.abs(candidate - saved)
+        if (dist < bestDist) {
+            best = candidate
+            bestDist = dist
+        }
+        from = at + 1
+    }
+    return if (best >= 0) best else saved
+}
+
+internal fun BrailleReaderActivity.savedProgressAnchor(): String {
+    val uri = mFileUri?.toString() ?: return ""
+    return getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(perBookAnchorKey(uri), "") ?: ""
+}
+
 /**
  * 阅读百分比（0..100）：`offset / total` 向下取整，未读完封顶 99。
  *
@@ -92,25 +168,41 @@ internal fun readProgressOffsets(context: Context, uri: String): ProgressOffsets
     )
 }
 
+/**
+ * 这次保存该记哪个阅读流偏移。
+ *
+ * 用户按定位键把光标放在本屏某一方时，mRoutedCursorOffset 才是他指定的续读起点；
+ * 否则按 mOffset（当前屏起始/翻页、翻行停下的位置）。统一钳在有效范围内。
+ */
+internal fun BrailleReaderActivity.currentProgressOffset(): Int {
+    val routed = mRoutedCursorOffset
+    val offset = if (routed >= 0 && routed <= maxOffset()) routed else mOffset
+    return offset.coerceIn(0, maxOffset())
+}
+
 private fun BrailleReaderActivity.writeProgressNow() {
         if (mStream.isEmpty()) return
+        val resumeOffset = currentProgressOffset()
+        val anchor = progressAnchorAt(mStream, resumeOffset)
         val uriStr = mFileUri?.toString()
         val editor = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             // 最近一本仍记一份：阅读器单独打开（不带 uri）时靠它续读。
             .putString(BrailleReaderActivity.KEY_URI, uriStr)
-            .putInt(BrailleReaderActivity.KEY_OFFSET, mOffset)
+            .putInt(BrailleReaderActivity.KEY_OFFSET, resumeOffset)
         if (uriStr != null) {
-            editor.putInt(perBookOffsetKey(uriStr), mOffset)
+            editor.putInt(perBookOffsetKey(uriStr), resumeOffset)
             // 总长与偏移同一次写入：分开写会出现「偏移新、总长旧」的错百分比。
             editor.putInt(perBookTotalKey(uriStr), mStream.length)
+            if (anchor.isNotEmpty()) editor.putString(perBookAnchorKey(uriStr), anchor)
         }
         // 扫描件分批：正文在临时 txt 上，进度要按原书（PDF）也存一份，
         // 否则下一批打开又从第 1 页开始、书架上永远 0%。
         val keyUri = mProgressKeyUri
         if (keyUri != null && keyUri != uriStr) {
-            editor.putInt(perBookOffsetKey(keyUri), mOffset)
+            editor.putInt(perBookOffsetKey(keyUri), resumeOffset)
             editor.putInt(perBookTotalKey(keyUri), mStream.length)
+            if (anchor.isNotEmpty()) editor.putString(perBookAnchorKey(keyUri), anchor)
         }
         editor.apply()
     }

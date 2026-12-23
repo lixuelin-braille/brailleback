@@ -392,6 +392,8 @@
     <string name="pref_eight_dot_braille_table_title">Computer braille table</string>
     <!-- Label for the braille word wrap preference. Switches between enabling and disabling word wrap. [CHAR_LIMIT=45] -->
     <string name="pref_braille_word_wrap_title">Enable word wrapping</string>
+    <string name="pref_read_by_paragraph_title">Read by paragraph</string>
+    <string name="pref_paragraph_start_marker_title">Paragraph start marker</string>
     <string name="pref_braille_table_title">Braille table</string>
     <string name="table_name_eight_dot">%1$s (8-dot)</string>
     <string name="pref_cursor_dots_title">Show cursor dots</string>
@@ -819,6 +821,10 @@
     <string name="pref_key_bindings_summary">View the default action of each display key; requires a connected display</string>
     <string name="pref_braille_word_wrap_summary_on">Wrap at word boundaries, long words are not split</string>
     <string name="pref_braille_word_wrap_summary_off">Wrap at the display width</string>
+    <string name="pref_read_by_paragraph_summary_on">A paragraph flows continuously across the display; line breaks inside it do not start a new line. K1/K3 still pan as usual.</string>
+    <string name="pref_read_by_paragraph_summary_off">Content is shown line by line as originally wrapped.</string>
+    <string name="pref_paragraph_start_marker_summary_on">Each paragraph begins with two blank cells.</string>
+    <string name="pref_paragraph_start_marker_summary_off">No marker at the start of a paragraph.</string>
     <string name="pref_os_license_summary">View open source license notices</string>
     <string name="pref_braille_overlay_summary">Show braille content as an on-screen overlay</string>
     <string name="pref_braille_overlay_tutorial_summary">Learn how to use the on-screen overlay</string>

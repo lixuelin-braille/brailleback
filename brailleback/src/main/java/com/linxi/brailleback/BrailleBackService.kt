@@ -630,6 +630,9 @@ class BrailleBackService : AccessibilityService(),
                 }
             }
         }
+        // 自家阅读器的 Compose 段落节点带 reader-segment-N 标签：
+        // 读屏焦点换了段，就把段下标转给阅读器，让点显器/屏显位置跟着读屏走。
+        ReaderFocusBridge.dispatch(event, packageName)
         modeSwitcher?.let { switcher ->
             switcher.onObserveAccessibilityEvent(event)
             switcher.onAccessibilityEvent(event)
@@ -816,6 +819,29 @@ class BrailleBackService : AccessibilityService(),
         @JvmStatic
         fun refreshDisplayContent() {
             instance?.displayManager?.requestRefresh(200L)
+        }
+
+        /** 自家阅读器当前是否在「未翻译汉字原文」模式：点显器由阅读器直接送显。 */
+        private var readerRawMode = false
+
+        @JvmStatic
+        fun setReaderRawMode(value: Boolean) {
+            readerRawMode = value
+        }
+
+        @JvmStatic
+        fun isReaderRawMode(): Boolean = readerRawMode
+
+        /**
+         * 未翻译汉字原文阅读时，由阅读器把当前这一小段原文交给服务翻译送显。
+         *
+         * 这样按键完全由阅读器自己处理，屏上显示的也就是阅读器当前位置的
+         * 原文（段首两空方由阅读器按设置补上），不依赖焦点事件是否重复触发。
+         */
+        @JvmStatic
+        fun showReaderRawText(text: CharSequence) {
+            val dm = instance?.displayManager ?: return
+            dm.setContent(Content(text))
         }
 
         @JvmStatic

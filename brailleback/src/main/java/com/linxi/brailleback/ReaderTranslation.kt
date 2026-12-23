@@ -69,6 +69,8 @@ internal fun BrailleReaderActivity.appendBrailleStream(deltaText: String, deltaC
         } else {
             stream.sliceOf(0) + deltaText
         }
+        // 尾部追加了内容：段落索引按流长自动失效重建即可（这里显式清一次更稳妥）。
+        mParagraphIndex = null
         // 长过阀值就切紧凑结构：后面的块直接往一字节/格的流里追，不再拼 String。
         compactStreamIfHuge()
         rebuildPageOffsetsIncremental(keepPosition = true)
@@ -106,10 +108,11 @@ internal fun BrailleReaderActivity.restorePendingOffsetIfReached() {
         if (mStream.length <= target) return
         Log.d(BrailleReaderActivity.LOG_TAG, "restore pending: target=$target stream=${mStream.length}")
         mPendingRestoreOffset = null
-        mOffset = target.coerceIn(0, maxOffset())
+        val resolved = resolveProgressOffset(mStream, target, savedProgressAnchor())
+        mOffset = resolved.coerceIn(0, maxOffset())
         rebuildPageOffsets(keepPosition = true)
-        mOffset = target.coerceIn(0, maxOffset())
-        showPage()
+        mOffset = resolved.coerceIn(0, maxOffset())
+        showPage(viewportAtOffset = true)
         Log.d(BrailleReaderActivity.LOG_TAG, "restore applied: pos=$mOffset unit=${currentUnit()} units=${totalUnits()}")
         announce(getString(R.string.braille_reader_restored, currentUnit() + 1, totalUnits()))
     }
@@ -154,6 +157,24 @@ internal data class TranslatedChunk(
         /** 撞上单本格数上限而停下：不是翻译失败，得说「书太长」而不是「第 N 段坏了」。 */
         val overflowed: Boolean = false,
     )
+
+    /**
+     * 中文正文每个段落的第一行开头空两方（GB/T 15720-2008 7.2）。
+     * 原文若已经靠空格转出了空方，或者空格比较多转出超过两方，都统一收成
+     * 两方段落标记，避免叠成四方；只有全空白段才原样返回。
+     */
+    internal fun indentTranslatedParagraph(
+        translated: String,
+        indentCells: Int = PARAGRAPH_INDENT_CELLS
+    ): String {
+        if (translated.isEmpty() || indentCells <= 0) return translated
+        var leading = 0
+        while (leading < translated.length && translated[leading] == '\u2800') leading++
+        if (leading >= translated.length) return translated
+        return "\u2800".repeat(indentCells) + translated.substring(leading)
+    }
+
+    internal const val PARAGRAPH_INDENT_CELLS = 2
 
     /**
      * 逐段翻译，边翻边交块：每满 [BrailleReaderActivity.PUBLISH_INTERVAL_MS] 毫秒（或第一块攒够
@@ -236,7 +257,7 @@ internal fun BrailleReaderActivity.translateParagraphs(
                     failedAt = index
                     break
                 }
-                invalidCells += appendTranslatedParagraph(
+invalidCells += appendTranslatedParagraph(
                     res, paragraph, paragraphStart, batch, batchPositions,
                     documentLayout, layoutWidth)
                 paragraphStart += paragraph.length + 1
@@ -319,10 +340,26 @@ private fun appendTranslatedParagraph(
     }
     val cells = styled.cells
     val toText = styled.brailleToTextPositions
-    batch.append(BrailleFileDecoder.cellsToUnicodeText(cells)).append('\n')
-    // 每格回挂到源字符：位置数组比格数短时缺的格按无映射补 -1，宁缺不串。
+    val translated = BrailleFileDecoder.cellsToUnicodeText(cells)
+    var leadingBlank = 0
+    while (leadingBlank < translated.length && translated[leadingBlank] == '\u2800') {
+        leadingBlank++
+    }
+    val allBlank = leadingBlank >= translated.length
+    val formatted = indentTranslatedParagraph(translated)
+    // 段首统一成两格空方：这两格没有对应原文，记 -1；原文自带的段首空格格
+    // 已经被合并掉，不再参与位置映射，否则屏显/查找会错位。
     var invalid = 0
-    for (cell in cells.indices) {
+    if (!allBlank) {
+        repeat(PARAGRAPH_INDENT_CELLS) {
+            batchPositions.add(-1)
+            invalid++
+        }
+    }
+    val firstMappedCell = if (allBlank) 0 else leadingBlank.coerceAtMost(cells.size)
+    batch.append(formatted).append('\n')
+    // 每格回挂到源字符：位置数组比格数短时缺的格按无映射补 -1，宁缺不串。
+    for (cell in firstMappedCell until cells.size) {
         val pos = if (cell < toText.size) toText[cell] else -1
         val mapped = if (pos in paragraph.indices) paragraphStart + pos else -1
         if (mapped < 0) invalid++

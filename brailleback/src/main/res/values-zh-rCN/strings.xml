@@ -346,6 +346,8 @@
     <string name="pref_six_dot_braille_table_title" msgid="4612604998154279310">"书面盲文表格"</string>
     <string name="pref_eight_dot_braille_table_title" msgid="1960546664278216814">"计算机盲文表格"</string>
     <string name="pref_braille_word_wrap_title" msgid="6481878403472323874">"启用文字换行功能"</string>
+    <string name="pref_read_by_paragraph_title">"按段落阅读"</string>
+    <string name="pref_paragraph_start_marker_title">"段落开始标记"</string>
     <string name="pref_braille_table_title">"盲文表"</string>
     <string name="table_name_eight_dot">"%1$s（八点）"</string>
     <string name="pref_cursor_dots_title">"显示光标点"</string>
@@ -632,6 +634,10 @@
     <string name="pref_key_bindings_summary">查看点显器各按键的默认操作，需先连接设备</string>
     <string name="pref_braille_word_wrap_summary_on">按词换行，长单词不会被拆开</string>
     <string name="pref_braille_word_wrap_summary_off">按点显器宽度直接换行</string>
+    <string name="pref_read_by_paragraph_summary_on">一段文字连续显示、铺满点显器，段内换行不另起一行；K1/K3 照常翻屏。</string>
+    <string name="pref_read_by_paragraph_summary_off">内容按原来的换行逐行显示。</string>
+    <string name="pref_paragraph_start_marker_summary_on">每段开头用两个空格作标记。</string>
+    <string name="pref_paragraph_start_marker_summary_off">段落开头不加标记。</string>
     <string name="pref_os_license_summary">查看开放源代码许可声明</string>
     <string name="pref_braille_overlay_summary">在屏幕上叠加显示盲文内容</string>
     <string name="pref_braille_overlay_tutorial_summary">了解屏幕叠加层的使用方法</string>

@@ -187,6 +187,8 @@ private fun BrailleReaderActivity.applyTextFind(query: String, outcome: TextFind
         current = 0,
     )
     mFindHitsOpenedAt = SystemClock.uptimeMillis()
+    // 列表一出来就先把点显器铺在第一处命中处，让人边听列表边摸这一处是不是要找的。
+    previewFindHit(outcome.offsets.getOrElse(0) { -1 })
     // 一句话同时给出「找到几处」和第一处的位置/上下文，避免连着播报两句互相打断。
     var spoken = getString(R.string.braille_reader_find_found_detail, outcome.hits.size, labels[0])
     if (outcome.truncated) {

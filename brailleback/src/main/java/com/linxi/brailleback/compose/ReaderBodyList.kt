@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback.compose
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
@@ -91,6 +97,27 @@ internal class AppendGate(
         pending && totalItemsCount == lastAppendedTotal
 }
 
+/**
+ * 给正文段落补段首两格空白。
+ *
+ * 汉字书在未翻译时点显器由系统 BrailleBack 翻译当前焦点文字，
+ * 所以这两个空格必须真的放进读屏读到的 Text 里：普通空格在所有盲文表里
+ * 都是空方，屏幕和点显器同时都能得到「段首空两方」。
+ *
+ * 段落标记与原文自带缩进合并：原文开头不管已有几个空格，都只保留两格，
+ * 不会叠成四格或多格。
+ */
+internal fun paragraphIndentPrefix(text: String, enabled: Boolean): String {
+    if (!enabled || text.isEmpty()) return ""
+    return "  "
+}
+
+/** 去掉段首原文自带的缩进空格（段落标记已统一提供两格空白）。 */
+internal fun paragraphIndentBody(text: String, enabled: Boolean): String {
+    if (!enabled) return text
+    return text.trimStart(' ', '\t', '\u3000', '\u2800', '\u00A0')
+}
+
 @Composable
 internal fun ReaderBodyList(
     modifier: Modifier,
@@ -133,10 +160,12 @@ internal fun ReaderBodyList(
         // 才肯继续动。窗口里接着后面页的段，焦点就能一路滑下去，滚过一页页码自己往前走，
         // 不需要额外的「下一页」节点，也不需要双击。
         val listState = rememberLazyListState()
+        val firstItemFocus = remember { FocusRequester() }
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .onSizeChanged { textArea = it },
+                .onSizeChanged { textArea = it }
+                .semantics { testTagsAsResourceId = true },
         ) {
             val segments = uiState.focusSegments
             LazyColumn(
@@ -155,12 +184,27 @@ internal fun ReaderBodyList(
                 } else {
                     // key 用下标：窗口是「往后续」的，已有项的下标不会变，
                     // 续装或整窗重铺时列表都能把滚动位置按项对齐。
-                    itemsIndexed(segments, key = { index, _ -> index }) { _, segment ->
+                    itemsIndexed(segments, key = { index, _ -> index }) { index, segment ->
                         Text(
-                            text = segment.text,
+                            text = paragraphIndentPrefix(
+                                segment.text,
+                                uiState.indentParagraphs && segment.isParagraphStart
+                            ) + paragraphIndentBody(
+                                segment.text,
+                                uiState.indentParagraphs && segment.isParagraphStart
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                             fontSize = uiState.fontSizeSp.sp,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("${com.linxi.brailleback.ReaderFocusBridge.TAG_PREFIX}$index")
+                                .then(
+                                    if (index == 0) {
+                                        Modifier.focusRequester(firstItemFocus).focusable()
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                         )
                     }
                 }
@@ -203,5 +247,10 @@ internal fun ReaderBodyList(
         // 显式换页/跳行/换字号：列表回到顶部（滚屏自己引起的页号变化不带这个 token）。
         LaunchedEffect(scrollState.scrollToken) {
             listState.scrollToItem(0)
+            // 硬件键跳段/跳行后，把输入焦点也拉回第一项；
+            // 读屏若跟随焦点，就会从新位置第一段开始读，而不是停在旧段落上。
+            if (uiState.focusSegments.isNotEmpty()) {
+                runCatching { firstItemFocus.requestFocus() }
+            }
         }
 }

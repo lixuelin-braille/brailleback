@@ -16,16 +16,66 @@ import com.googlecode.eyesfree.utils.LogUtils
      * 20 方点显器只能读到开头一小段，其余内容永远读不到。
      */
 internal fun BrailleReaderActivity.sendToDisplay() {
+        cancelTimeFlash()
         val display = mDisplay ?: return
         if (mStream.isEmpty()) {
             releaseDisplay()
             return
         }
         // 明眼原文（翻译尚未就绪时的兜底流）不是点位，发过去只会是乱码。
+        // 此时屏上内容由服务按阅读器焦点节点铺显；只有之前确实独占着才交还，
+        // 避免每次刷新都触发一次「交还 → 延迟重画」。
         if (mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
-            releaseDisplay()
+            BrailleBackService.setReaderRawMode(true)
+            val rawOffset = if (mFindPreviewAt >= 0) mFindPreviewAt else mOffset
+            val includeIndent = mFindPreviewAt < 0
+            val render = rawScreenRender(rawOffset, includeIndent)
+            if (render == null) {
+                // 翻译器还没就绪的兜底：仍交给服务翻译送显（此时没有本地光标叠加）。
+                if (holdingDisplay) {
+                    releaseDisplay()
+                }
+                if (mFindPreviewAt >= 0) {
+                    displayRawPreview(mFindPreviewAt)
+                } else {
+                    displayRawAt(mOffset)
+                }
+                return
+            }
+            val len = render.translation.cells.size
+            val brailleText = BrailleFileDecoder.cellsToUnicodeText(
+                render.translation.cells)
+            val cursorCell = if (mFindPreviewAt < 0 && mCursorEnabled &&
+                mCursorBlinkOn && mCursorCell in 0 until len
+            ) {
+                mCursorCell
+            } else {
+                -1
+            }
+            if (rawOffset == lastSentOffset && brailleText == lastSentCells &&
+                cursorCell == lastSentCursor
+            ) {
+                return
+            }
+            lastSentOffset = rawOffset
+            lastSentCells = brailleText
+            lastSentCursor = cursorCell
+            holdDisplay()
+            Log.d(BrailleReaderActivity.LOG_TAG,
+                "send raw: from=$rawOffset len=$len display=$mDisplayCells cursor=$cursorCell")
+            LogUtils.event(BrailleReaderActivity.LOG_TAG,
+                "reader-send-raw from=%d len=%d preview=%s cursor=%d",
+                rawOffset, len, mFindPreviewAt >= 0, cursorCell)
+            val patterns = render.translation.cells.copyOf()
+            if (cursorCell >= 0) {
+                patterns[cursorCell] =
+                    (patterns[cursorCell].toInt() or CURSOR_DOTS_MASK).toByte()
+            }
+            val map = IntArray(len) { it }
+            display.displayDots(patterns, brailleText, map)
             return
         }
+        BrailleBackService.setReaderRawMode(false)
         // 查找结果列表浏览时，点显器临时铺在命中的那一处（正文位置不动）。
         val from = if (mFindPreviewAt >= 0) mFindPreviewAt else mOffset
         // 只发到词边界为止：多出来的那半方会把字劈在屏尾，摸到的就是半个字。
@@ -37,7 +87,7 @@ internal fun BrailleReaderActivity.sendToDisplay() {
         }
         val len = cells.length
         // 光标这一拍亮不亮，决定这次推的内容和上一次是不是同一张屏。
-        val cursorCell = if ((mCursorEnabled || mCursorPinned) && mCursorBlinkOn &&
+        val cursorCell = if (mCursorEnabled && mCursorBlinkOn &&
             mCursorCell in 0 until len) {
             mCursorCell
         } else {
@@ -72,6 +122,32 @@ internal fun BrailleReaderActivity.sendToDisplay() {
     }
 
     /**
+ * 未翻译原文的查找命中预览：从命中偏移开始取一屏原文交给服务翻译送显。
+ * 屏幕宽就是点显器一屏的方数，不换行。
+ */
+internal fun BrailleReaderActivity.displayRawPreview(offset: Int) {
+    if (mStream.isEmpty()) return
+    val text = rawDisplayTextAt(offset, includeIndent = false).replace('\n', ' ')
+    if (text.isNotEmpty()) BrailleBackService.showReaderRawText(text)
+}
+
+/**
+ * 未翻译汉字原文：从 [offset] 起按点显器真实格数切一屏原文交给服务翻译送显。
+ * 不是按 42 个汉字切：一个汉字约译成 2~3 方，必须按译后的格数算。
+ * 段首两空方与屏幕列表的缩进前缀规则一致（原文已有缩进不叠加）。
+ */
+internal fun BrailleReaderActivity.displayRawAt(offset: Int) {
+    val text = rawDisplayTextAt(offset)
+    if (text.isNotEmpty()) BrailleBackService.showReaderRawText(text)
+}
+
+/** 兼容旧调用点：按段起点铺一屏（新逻辑从段的流偏移切）。 */
+internal fun BrailleReaderActivity.displayRawSegment(seg: ReaderSegment?) {
+    if (seg == null) return
+    displayRawAt(seg.offset)
+}
+
+    /**
      * 按页节流推送：页号（unit）没变就不重复推屏。
      *
      * 用于翻译推进/页表重建这类同页内的重复重铺；显式翻页、跳行、连点显器仍走
@@ -92,6 +168,7 @@ internal fun BrailleReaderActivity.pushDisplayThrottled() {
      * 先冻服务再清，避免服务那边的文字输出紧接着又盖回来。
      */
 internal fun BrailleReaderActivity.clearDisplay() {
+        cancelTimeFlash()
         val display = mDisplay ?: return
         val cells = mDisplayCells.coerceIn(1, BrailleReaderActivity.MAX_DISPLAY_CELLS)
         holdDisplay()
