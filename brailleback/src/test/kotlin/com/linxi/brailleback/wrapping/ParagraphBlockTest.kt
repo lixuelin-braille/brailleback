@@ -188,6 +188,36 @@ class ParagraphBlockTest {
     }
 
     @Test
+    fun `dawnlight paragraph row has a reading text child`() {
+        // 实测晨光阅读：focusable/clickable LinearLayout 自身无文字，
+        // 子 TextView 是一整段 44 字并以换行结尾的正文。
+        assertTrue(
+            ParagraphBlock.isReadingChildText(
+                className = "android.widget.TextView",
+                text = "（2）颞肌：呈扇形，起自颞窝，肌束如扇形向下会聚，通过颧弓的深面，止于下颌骨的冠突。\n",
+                widthPx = 1144,
+                screenWidthPx = 1200
+            )
+        )
+        assertFalse(
+            ParagraphBlock.isReadingChildText(
+                className = "android.widget.Button",
+                text = "跳转\n",
+                widthPx = 166,
+                screenWidthPx = 1200
+            )
+        )
+        assertFalse(
+            ParagraphBlock.isReadingChildText(
+                className = "android.widget.TextView",
+                text = "240 / 967 24.82%",
+                widthPx = 1172,
+                screenWidthPx = 1200
+            )
+        )
+    }
+
+    @Test
     fun `repeated view id is allowed only for a prose template`() {
         assertFalse(ParagraphBlock.isRepeatedViewIdAllowed(1))
         assertTrue(ParagraphBlock.isRepeatedViewIdAllowed(2))

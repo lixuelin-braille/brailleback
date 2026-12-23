@@ -63,6 +63,10 @@ class ExportRuntimeTest {
         // 点显器上报不可信（0 / 8）时不采用，回落 40 方。
         assertTrue(ExportRuntime.columnsOf("follow", 8).second)
         assertEquals(40, ExportRuntime.columnsOf("follow", 8).first)
+        // Metec 40+2 三键上报 42 格时，跟随点显按设备实宽 42 导出；80 方机仍不放开。
+        assertEquals(42, ExportRuntime.columnsOf("follow", 42).first)
+        assertFalse(ExportRuntime.columnsOf("follow", 42).second)
+        assertTrue(ExportRuntime.columnsOf("follow", 80).second)
         val tall = ExportRuntime.plan(ExportSettingsValues(pageLines = 999), null)
         assertEquals(ExportRuntime.MAX_SETTINGS_LINES, tall.linesPerPage)
     }

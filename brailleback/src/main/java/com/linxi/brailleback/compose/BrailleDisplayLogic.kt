@@ -7,7 +7,7 @@ package com.linxi.brailleback.compose
 /**
  * 「盲文显示」子屏的纯逻辑：零 Android 依赖，便于 JVM 单测。
  *
- * 五个 key 与 `res/xml/settings.xml` 中同名子屏一一对应，值由
+ * 七个 key 与偏好文件/归档旧设置子屏一一对应，值由
  * BrailleDisplayContractTest 与 donottranslate.xml 交叉校验，
  * 保证两代 UI 读写同一份 SharedPreferences，用户设置不丢。
  *
@@ -18,6 +18,8 @@ object BrailleDisplayLogic {
 
     const val KEY_BRAILLE_TABLE = "braille_table"
     const val KEY_WORD_WRAP = "braille_word_wrap"
+    const val KEY_READ_BY_PARAGRAPH = "read_by_paragraph"
+    const val KEY_PARAGRAPH_START_MARKER = "paragraph_start_marker"
     const val KEY_CURSOR_DOTS = "cursor_dots"
     const val KEY_CONTRACTED_MODE = "braille_contracted_mode"
     const val KEY_CHINESE_SEGMENTATION = "chinese_segmentation"
@@ -32,6 +34,8 @@ object BrailleDisplayLogic {
     val PERSISTED_KEYS = listOf(
         KEY_BRAILLE_TABLE,
         KEY_WORD_WRAP,
+        KEY_READ_BY_PARAGRAPH,
+        KEY_PARAGRAPH_START_MARKER,
         KEY_CURSOR_DOTS,
         KEY_CONTRACTED_MODE,
         KEY_CHINESE_SEGMENTATION,
@@ -41,11 +45,19 @@ object BrailleDisplayLogic {
     fun initialTable(stored: String?): String =
         if (stored.isNullOrEmpty()) DEFAULT_TABLE else stored
 
-    /** 四个布尔项的出厂默认值，与 settings.xml 的 app:defaultValue 对应。 */
-    fun defaultBoolean(key: String, wordWrapDefault: Boolean, segmentationDefault: Boolean): Boolean =
+    /** 六个布尔项的出厂默认值，与 donottranslate.xml 的 pref_*_default 对应。 */
+    fun defaultBoolean(
+        key: String,
+        wordWrapDefault: Boolean,
+        segmentationDefault: Boolean,
+        readByParagraphDefault: Boolean,
+        paragraphStartMarkerDefault: Boolean,
+    ): Boolean =
         when (key) {
             KEY_WORD_WRAP -> wordWrapDefault
             KEY_CHINESE_SEGMENTATION -> segmentationDefault
+            KEY_READ_BY_PARAGRAPH -> readByParagraphDefault
+            KEY_PARAGRAPH_START_MARKER -> paragraphStartMarkerDefault
             KEY_CURSOR_DOTS, KEY_CONTRACTED_MODE -> false
             else -> false
         }

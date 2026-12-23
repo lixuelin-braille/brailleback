@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
  * 「盲文显示」子屏：设置列表 + 严格复刻谷歌读屏的两级全屏方案选择。
  *
  * 三段路由各占满整个 Scaffold，标题栏与列表一起替换：
- * - Settings：五个设置项（与 settings.xml 子屏一一对应）；
+ * - Settings：七个设置项（前五个与旧设置子屏对应，另加按段落阅读、段落开始标记）；
  * - Languages：第一级全屏，只列「自动」和可点击的语言行，**没有分组标题**；
  * - Tables：第二级全屏，标题栏是语言名，整屏平铺该语言的全部方案，
  *   每行是 Role.Checkbox 的多选启用项，**没有分组标题**。
@@ -38,6 +38,8 @@ internal fun BrailleDisplayScreen(
     currentTableLabel: String,
     currentTable: String,
     wordWrap: Boolean,
+    readByParagraph: Boolean,
+    paragraphStartMarker: Boolean,
     cursorDots: Boolean,
     contractedMode: Boolean,
     chineseSegmentation: Boolean,
@@ -102,6 +104,42 @@ internal fun BrailleDisplayScreen(
                         offLabel = labels.off,
                         onCheckedChange = {
                             onBooleanChanged(BrailleDisplayLogic.KEY_WORD_WRAP, it)
+                        },
+                    )
+                }
+
+                item(key = BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH) {
+                    SettingsSwitchRow(
+                        title = labels.readByParagraphTitle,
+                        summary = if (readByParagraph) {
+                            labels.readByParagraphSummaryOn
+                        } else {
+                            labels.readByParagraphSummaryOff
+                        },
+                        checked = readByParagraph,
+                        onLabel = labels.on,
+                        offLabel = labels.off,
+                        onCheckedChange = {
+                            onBooleanChanged(BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH, it)
+                        },
+                    )
+                }
+
+                item(key = BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER) {
+                    SettingsSwitchRow(
+                        title = labels.paragraphStartMarkerTitle,
+                        summary = if (paragraphStartMarker) {
+                            labels.paragraphStartMarkerSummaryOn
+                        } else {
+                            labels.paragraphStartMarkerSummaryOff
+                        },
+                        checked = paragraphStartMarker,
+                        onLabel = labels.on,
+                        offLabel = labels.off,
+                        // 与旧版一致：段落开始标记依赖按段落阅读。
+                        enabled = readByParagraph,
+                        onCheckedChange = {
+                            onBooleanChanged(BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER, it)
                         },
                     )
                 }

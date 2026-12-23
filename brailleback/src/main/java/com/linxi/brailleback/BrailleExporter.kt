@@ -41,6 +41,12 @@ data class PageGeometry(
          */
         const val MAX_COLUMNS = 40
 
+        /**
+         * 仅 Metec 40+2 三键机型（42 格、bd1_3s）的扩展上限。
+         * 其它设备、导出默认值和国标版面仍然按 [MAX_COLUMNS] 的 40 方走。
+         */
+        const val METEC_40PLUS2_3KEY_MAX_COLUMNS = 42
+
         /** 默认版面：30 方 × 25 行（打印默认；40 方见 [PRESET_COLUMNS]）。 */
         val Default = PageGeometry(30, 25)
 

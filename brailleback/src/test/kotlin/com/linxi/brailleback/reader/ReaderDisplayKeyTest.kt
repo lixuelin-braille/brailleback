@@ -27,10 +27,10 @@ class ReaderDisplayKeyTest {
     }
 
     @Test
-    fun topAndBottomJumpToFirstAndLastScreen() {
-        assertEquals(ReaderDisplayAction.FIRST_PAGE,
+    fun topAndBottomJumpToCurrentPageStartAndEnd() {
+        assertEquals(ReaderDisplayAction.PAGE_START,
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_TOP))
-        assertEquals(ReaderDisplayAction.LAST_PAGE,
+        assertEquals(ReaderDisplayAction.PAGE_END,
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_BOTTOM))
     }
 
@@ -38,6 +38,25 @@ class ReaderDisplayKeyTest {
     fun enterAnnouncesPosition() {
         assertEquals(ReaderDisplayAction.ANNOUNCE_PAGE,
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_KEY_ENTER))
+    }
+
+    @Test
+    fun paragraphAndStatusKeysUseNewCommands() {
+        assertEquals(ReaderDisplayAction.PREV_PARAGRAPH,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS))
+        assertEquals(ReaderDisplayAction.NEXT_PARAGRAPH,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT))
+        assertEquals(ReaderDisplayAction.LINE_START,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_LINE_START))
+        assertEquals(ReaderDisplayAction.LINE_END,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_LINE_END))
+        assertEquals(ReaderDisplayAction.SHOW_TIME,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_SHOW_TIME))
+        assertEquals(ReaderDisplayAction.TOGGLE_CURSOR_DOTS,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS))
+        // 在软件里按「打开本软件」应忽略。
+        assertEquals(ReaderDisplayAction.NONE,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_OPEN_BRAILLE_APP))
     }
 
     @Test

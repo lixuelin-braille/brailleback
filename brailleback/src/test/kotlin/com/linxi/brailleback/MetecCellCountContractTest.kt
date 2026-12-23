@@ -43,9 +43,12 @@ class MetecCellCountContractTest {
             ?: error("braille.c 缺少 #define $name")
 
     /** 从源码切出 setCellCount 函数体，避免把别处的同名片段算进来。 */
-    private fun cellCountBody(source: String): String =
-        source.substringAfter("setCellCount (BrailleDisplay *brl, unsigned char count) {")
-            .substringBefore("\nstatic ")
+    private fun cellCountBody(source: String): String {
+        val signature =
+            "setCellCount (BrailleDisplay *brl, unsigned char count, int threeKey) {"
+        assertTrue("braille.c 缺少 setCellCount 签名", source.contains(signature))
+        return source.substringAfter(signature).substringBefore("\nstatic ")
+    }
 
     @Test
     fun ceilFormulaGuardAndRestoredCommentAreInSource() {
@@ -76,6 +79,35 @@ class MetecCellCountContractTest {
         // 容量数组声明：newCells 80 字节、writeModule 10 项
         assertTrue(source.contains("unsigned char newCells[MT_CELLS_MAXIMUM];"))
         assertTrue(source.contains("unsigned char writeModule[MT_MODULES_MAXIMUM];"))
+    }
+
+    @Test
+    fun fullText42IsGatedToMetec40Plus2ThreeKeyOnly() {
+        val source = text(brailleC)
+        val body = cellCountBody(source)
+
+        // 只有“42 格 + 三键”才启用全正文；22 格和 42 格六键保持原来的 40+2。
+        assertTrue(
+            "全正文门禁必须同时检查 42 格和三键",
+            body.contains("brl->data->fullText42 = (count == 42) && threeKey;")
+        )
+        assertTrue(
+            "全正文时正文数必须等于整排格数",
+            body.contains("brl->data->textCount = brl->data->cellCount;")
+        )
+        assertTrue(
+            "全正文时不再向 brltty 报状态格列",
+            body.contains("brl->statusColumns = 0;")
+        )
+        // 写屏必须从第 0 格开始铺 42 格；状态写入不能覆盖正文。
+        assertTrue(
+            "写屏缺少 fullText42 分支",
+            source.contains("if (brl->data->fullText42)")
+        )
+        assertTrue(
+            "写状态必须跳过全正文机型",
+            source.contains("if (brl->data->fullText42) return 1;")
+        )
     }
 
     @Test

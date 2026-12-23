@@ -59,10 +59,13 @@ internal object ExportGeometryCatalog {
      * 不能用，只是排在左 40 格。原先「超过 80 直接判为误报丢弃」会让这类
      * 设备悄悄回落到上次的固定版面（可能是 20 方），比钳制更离谱。
      */
-    fun followCells(reportedCells: Int?): Int? =
+    fun followCells(
+        reportedCells: Int?,
+        maxColumns: Int = PageGeometry.MAX_COLUMNS,
+    ): Int? =
         reportedCells
             ?.takeIf { it >= MIN_FOLLOW_CELLS }
-            ?.coerceAtMost(PageGeometry.MAX_COLUMNS)
+            ?.coerceAtMost(maxColumns)
 
     /**
      * 版面菜单项：能跟随时第一项是 [GeometryChoice.FollowDisplay]，
@@ -76,8 +79,9 @@ internal object ExportGeometryCatalog {
         wrapMode: BrailleWrapMode = BrailleWrapMode.WORD,
         pageNumbers: Boolean = false,
         standardLayouts: List<PageGeometry> = emptyList(),
+        maxColumns: Int = PageGeometry.MAX_COLUMNS,
     ): List<GeometryChoice> {
-        val cells = followCells(reportedCells)
+        val cells = followCells(reportedCells, maxColumns)
         return buildList {
             if (cells != null) add(GeometryChoice.FollowDisplay(cells, linesForFollow))
             fixedColumns.forEach { columns ->
@@ -122,9 +126,10 @@ internal object ExportGeometryCatalog {
         stored: PageGeometry,
         followEnabled: Boolean,
         reportedCells: Int?,
+        maxColumns: Int = PageGeometry.MAX_COLUMNS,
     ): PageGeometry {
         if (!followEnabled) return stored
-        val cells = followCells(reportedCells) ?: return stored
+        val cells = followCells(reportedCells, maxColumns) ?: return stored
         return PageGeometry(cells, stored.linesPerPage)
     }
 }

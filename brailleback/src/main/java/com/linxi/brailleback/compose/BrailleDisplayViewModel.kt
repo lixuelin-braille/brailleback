@@ -55,11 +55,13 @@ class BrailleDisplayViewModel(
         _state.value = s.copy(currentTable = tableId, showCurrentDialog = false)
     }
 
-    /** 四个开关都通过同一个入口写：先落盘再更新状态，读屏不会读到中间态。 */
+    /** 六个开关都通过同一个入口写：先落盘再更新状态，读屏不会读到中间态。 */
     fun setBoolean(key: String, value: Boolean) {
         val s = _state.value
         val next = when (key) {
             BrailleDisplayLogic.KEY_WORD_WRAP -> s.copy(wordWrap = value)
+            BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH -> s.copy(readByParagraph = value)
+            BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER -> s.copy(paragraphStartMarker = value)
             BrailleDisplayLogic.KEY_CURSOR_DOTS -> s.copy(cursorDots = value)
             BrailleDisplayLogic.KEY_CONTRACTED_MODE -> s.copy(contractedMode = value)
             BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION -> s.copy(chineseSegmentation = value)
@@ -166,6 +168,8 @@ class BrailleDisplayViewModel(
             currentTable = BrailleDisplayLogic.initialTable(store.getString(keys.table)),
             enabledCodes = store.getStringSet(keys.preferredCodes).orEmpty(),
             wordWrap = flag(BrailleDisplayLogic.KEY_WORD_WRAP),
+            readByParagraph = flag(BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH),
+            paragraphStartMarker = flag(BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER),
             cursorDots = flag(BrailleDisplayLogic.KEY_CURSOR_DOTS),
             contractedMode = flag(BrailleDisplayLogic.KEY_CONTRACTED_MODE),
             chineseSegmentation = flag(BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION),
@@ -190,6 +194,8 @@ data class BrailleSettingsState(
     val currentTable: String,
     val enabledCodes: Set<String>,
     val wordWrap: Boolean,
+    val readByParagraph: Boolean,
+    val paragraphStartMarker: Boolean,
     val cursorDots: Boolean,
     val contractedMode: Boolean,
     val chineseSegmentation: Boolean,
@@ -203,7 +209,7 @@ data class BrailleSettingsState(
 data class BrailleSettingsKeys(
     val table: String,
     val preferredCodes: String,
-    /** [BrailleDisplayLogic.KEY_WORD_WRAP] 等四个键的默认值。 */
+    /** [BrailleDisplayLogic.KEY_WORD_WRAP] 等六个布尔键的默认值。 */
     val booleanDefaults: Map<String, Boolean>,
 )
 
