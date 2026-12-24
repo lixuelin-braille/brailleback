@@ -337,6 +337,21 @@ class ParagraphIndentTest {
     }
 
     @Test
+    fun `newline blank cells merge into two blank marker cells`() {
+        // 真实中文表里空行的两个换行符各翻出一个空方（0），不能和段落标记叠加成四方。
+        val text = "第一段。\n\n第二段。"
+        val cells = byteArrayOf(1, 1, 1, 1, 0, 0, 2, 2, 2, 2)
+        val textToCell = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        val cellToText = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        val result = ParagraphIndent.apply(
+            text,
+            TranslationResult(cells, textToCell, cellToText, -1)
+        )
+        assertArrayEquals(byteArrayOf(1, 1, 1, 1, 0, 0, 2, 2, 2, 2), result.cells)
+        assertEquals(6, result.textToBraillePositions[text.indexOf("第二段。")])
+    }
+
+    @Test
     fun `indentFirst keeps paragraph starts after the first`() {
         val result = ParagraphIndent.apply("第一段。\n\n第二段。", twoParagraphs(), indentFirst = true)
         // 段首两方 + 第二段两方：第一段 4 格，第二段 4 格，共 10 + 2 格。

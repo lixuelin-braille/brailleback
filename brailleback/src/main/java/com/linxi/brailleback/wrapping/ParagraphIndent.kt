@@ -94,11 +94,20 @@ object ParagraphIndent {
         ch == ' ' || ch == '\t' || ch == '\u00A0' || ch == '\u3000'
 
     /**
+     * 段落分隔用的换行符（`\n` / `\r`）在 liblouis 表里也会翻成空方。
+     * 微信读书页面的段间是空行，这些换行空方要和段落标记合并，不能
+     * 在段首叠加成四方。
+     */
+    private fun isParagraphGapChar(ch: Char): Boolean =
+        isIndentSpace(ch) || ch == '\n' || ch == '\r'
+
+    /**
      * 在每个段首整理出恰好 [INDENT_CELLS] 个空白方，并同步平移双向映射与光标。
      *
-     * 段首原文可能自带空格（翻译后已有空白方）：段落标记与它们合并，不管原来
-     * 有几格空白都只保留两格——多了删掉、少了补齐、正好两格不动。段首首字
-     * 的 `textToBraillePositions` 正好指向整理点之后，所以按该格整体处理。
+     * 段首原文可能自带空格，或前面的空行换行符会被翻成空白方：段落标记与
+     * 它们合并，不管原来有几格空白都只保留两格——多了删掉、少了补齐、正好
+     * 两格不动。段首首字的 `textToBraillePositions` 正好指向整理点之后，所以
+     * 按该格整体处理。
      * [indentFirst] 为 true 时把下标 0 也当作段首（公众号这类“每段一个节点”
      * 的正文整块就是一段）。
      */
@@ -120,8 +129,10 @@ object ParagraphIndent {
         val textToCell = translation.textToBraillePositions
         val cellToText = translation.brailleToTextPositions
 
-        // 每个段首把「原文自带的段首缩进空白方」整段换成恰好两格空白；
-        // 换行符产生的空方不算缩进，不能被吞掉（否则换行段落就少了插入的标记）。
+        // 每个段首把「原文自带的缩进空格 + 空行换行符翻出的空白方」整段
+        // 换成恰好两格空白。微信读书的段间是空行，若只合并空格、不合并
+        // 换行空方，段首就会叠成四方，像“1750年…”这种正好 40 方的日期行
+        // 会被挤到下一行。换行本身仍由 WrapStrategy 的 split point 强制断行。
         val edits = ArrayList<IndentEdit>(starts.size)
         var lastAnchor = -1
         for (start in starts) {
@@ -143,14 +154,21 @@ object ParagraphIndent {
             lastAnchor = anchor
             var spaceTextStart = effectiveStart
             while (spaceTextStart > 0 && text != null &&
-                isIndentSpace(text[spaceTextStart - 1])
+                isParagraphGapChar(text[spaceTextStart - 1])
             ) {
                 spaceTextStart--
             }
-            val rangeStart = if (spaceTextStart < effectiveStart &&
+            val candidateStart = if (spaceTextStart < effectiveStart &&
                 spaceTextStart < textToCell.size
             ) {
                 textToCell[spaceTextStart].coerceIn(0, anchor)
+            } else {
+                anchor
+            }
+            // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向
+            // 上一字符的实字格；只有候选区间全是空方才真的把它们合并掉。
+            val rangeStart = if ((candidateStart until anchor).all { cells[it] == 0.toByte() }) {
+                candidateStart
             } else {
                 anchor
             }
