@@ -38,6 +38,12 @@ internal object DocTitles {
     /** 中文/日文式章节号：第一章、第 1 节、第3讲、第 12 回。 */
     private val CHAPTER_CN = Regex("^第\\s*[0-9０-９一二三四五六七八九十百零〇]+\\s*[章节講讲课部篇卷回]")
 
+    /** 版权页/编目行：这些不是书名，遇到就跳过。 */
+    private val COPYRIGHT_PAGE = Regex(
+        "^(图书在版编目|CIP\\s*数据|版权页|版权所有|ISBN\\b)",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** 英文式章节号：Chapter 3、Section 2.1、Unit 1、Lesson 5。 */
     private val CHAPTER_EN = Regex(
         "^(chapter|section|part|unit|lesson|book)\\s*[0-9]+",
@@ -67,6 +73,7 @@ internal object DocTitles {
             !FORMULA.containsMatchIn(line) &&
             !CHAPTER_CN.containsMatchIn(line) &&
             !CHAPTER_EN.containsMatchIn(line) &&
+            !COPYRIGHT_PAGE.containsMatchIn(line) &&
             // 纯符号行（既没有字也没有数字）：分隔线一类，跳过。
             line.any { it.isLetter() || it.isDigit() }
 

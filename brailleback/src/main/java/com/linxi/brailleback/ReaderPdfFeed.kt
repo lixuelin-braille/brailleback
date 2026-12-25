@@ -17,6 +17,7 @@ package com.linxi.brailleback
 
 import android.net.Uri
 import android.util.Log
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_NEXT_PAGE
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_PDF_URI
@@ -51,6 +52,8 @@ internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
     val next = intent?.getIntExtra(PDF_OCR_EXTRA_NEXT_PAGE, -1) ?: -1
     val total = intent?.getIntExtra(PDF_OCR_EXTRA_TOTAL_PAGES, 0) ?: 0
     mProgressKeyUri = source.toString()
+    // 旧的临时 OCR 文本条目（“第 1 页”）清掉：正文以后只归原 PDF 这一条。
+    BookshelfController.removeTemporaryPdfOcrEntries(this)
     // 扫描件正文只是临时 txt，翻译缓存按原 PDF uri 存才能跨批次/重开命中。
     mTranslationCacheUri = source
     if (total > 0 && next in 0 until total) {

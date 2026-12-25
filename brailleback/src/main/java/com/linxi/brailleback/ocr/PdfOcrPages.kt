@@ -25,4 +25,30 @@ internal object PdfOcrPages {
             val body = text.trim()
             if (body.isEmpty()) "第 ${index + 1} 页" else "第 ${index + 1} 页\n$body"
         }
+
+    /**
+     * 已识别各页在拼合文本里的起点（0 起字符下标），按第 1、2、3……页顺序返回。
+     *
+     * 只认 [join] 自己写出的页码行：页与页之间空一行，所以除了第一页之外，
+     * 页码行必须正好位于 `\n\n` 之后。这样正文里恰好出现一行“第 2 页”也不会抢着当页界。
+     * 跳原 PDF 页码时用它查起点，不另存一套会跟正文走散的索引。
+     */
+    fun pageStarts(text: String): IntArray {
+        val out = ArrayList<Int>()
+        var pos = 0
+        var expected = 1
+        while (pos <= text.length) {
+            val lineEnd = text.indexOf('\n', pos).let { if (it < 0) text.length else it }
+            val line = text.substring(pos, lineEnd).trim()
+            val atBoundary = pos == 0 ||
+                (pos >= 2 && text[pos - 2] == '\n' && text[pos - 1] == '\n')
+            if (atBoundary && line == "第 $expected 页") {
+                out.add(pos)
+                expected++
+            }
+            if (lineEnd >= text.length) break
+            pos = lineEnd + 1
+        }
+        return out.toIntArray()
+    }
 }

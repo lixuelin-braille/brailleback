@@ -847,6 +847,26 @@ internal class BookshelfController(
             TitleSource.entries.firstOrNull { it.name == text } ?: TitleSource.NONE
 
         /**
+         * 去掉扫描 PDF 早期留在书架里的临时 OCR 文本。
+         *
+         * 这些 `ocr-cache/pdf-ocr-时间戳.txt` 只是交给阅读器的中转文件，不是用户导入的书；
+         * 现在正文归到原 PDF 名下，旧的重复条目顺手清掉（`ocr-shelf/` 里用户主动存的
+         * 识字文本不匹配这个路径，不会被误删）。
+         */
+        fun removeTemporaryPdfOcrEntries(context: Activity) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+            val list = decode(prefs.getStringSet(KEY_BOOKS, null))
+            val kept = list.filterNot { isTemporaryPdfOcrUri(it.uri) }
+            if (kept.size != list.size) {
+                prefs.edit().putStringSet(KEY_BOOKS, encode(kept)).apply()
+            }
+        }
+
+        /** 只认缓存目录里的 `pdf-ocr-*.txt` 中转文件，不碰用户主动存的书。 */
+        internal fun isTemporaryPdfOcrUri(uri: String): Boolean =
+            uri.contains("/ocr-cache/pdf-ocr-") && uri.endsWith(".txt")
+
+        /**
          * 记录一本打开过的书进书架（阅读器解码/翻译成功后调用）。
          * 去重置顶、上限 [BOOK_LIMIT]；同时刷新格式与打开时间供列表朗读。
          */

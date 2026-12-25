@@ -706,7 +706,7 @@
     <string name="bookshelf_import_batch_duplicate">%1$d already in the bookshelf</string>
     <string name="bookshelf_import_batch_dropped">The bookshelf keeps %1$d books, so the oldest %2$d were removed</string>
     <!-- 导入按钮的长提示：告诉用户这里可以一次选多本，不用点一次导一本。 -->
-    <string name="bookshelf_import_hint">Import braille books. You can select several files at once.</string>
+    <string name="bookshelf_import_hint">Import books, including regular documents and braille books. You can select several files at once.</string>
 
     <string name="bookshelf_delete_confirm">Delete “%1$s” from the bookshelf?</string>
 

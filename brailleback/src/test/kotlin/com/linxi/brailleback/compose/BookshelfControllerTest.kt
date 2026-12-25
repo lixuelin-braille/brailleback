@@ -12,7 +12,9 @@ package com.linxi.brailleback.compose
 
 import com.linxi.brailleback.readPercent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookshelfControllerTest {
@@ -194,5 +196,16 @@ class BookshelfControllerTest {
         assertNull(readPercent(500, 0))
         assertNull(readPercent(500, -1))
         assertNull(readPercent(0, 1000))
+    }
+
+    @Test
+    fun temporaryPdfOcrTextIsNotATemporaryBook() {
+        // 扫描 PDF 的中转 txt 要清掉；用户主动“存入书架”的识字文本不能误删。
+        assertTrue(BookshelfController.isTemporaryPdfOcrUri(
+            "content://com.linxi.brailleback.fileprovider/ocr-cache/pdf-ocr-1798022479148.txt"))
+        assertFalse(BookshelfController.isTemporaryPdfOcrUri(
+            "content://com.linxi.brailleback.fileprovider/ocr-shelf/ocr-1798022479148.txt"))
+        assertFalse(BookshelfController.isTemporaryPdfOcrUri(
+            "content://com.linxi.brailleback.fileprovider/ocr-cache/p0001.txt"))
     }
 }

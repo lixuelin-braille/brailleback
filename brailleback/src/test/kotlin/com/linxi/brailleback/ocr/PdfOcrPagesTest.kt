@@ -42,4 +42,31 @@ class PdfOcrPagesTest {
         val text = PdfOcrPages.join(listOf(1 to "后", 0 to "前"))
         assertEquals("第 1 页\n前\n\n第 2 页\n后", text)
     }
+
+    @Test
+    fun `page starts point at each page header in text`() {
+        val text = PdfOcrPages.join(
+            listOf(0 to "第一页正文", 1 to "   ", 2 to "第三页正文"),
+        )
+
+        val starts = PdfOcrPages.pageStarts(text)
+
+        assertEquals(3, starts.size)
+        assertEquals("第 1 页", text.substring(starts[0], starts[0] + 5))
+        assertEquals("第 2 页", text.substring(starts[1], starts[1] + 5))
+        assertEquals("第 3 页", text.substring(starts[2], starts[2] + 5))
+    }
+
+    @Test
+    fun `body page line does not shift page starts`() {
+        // 正文里恰好有一行“第 2 页”时，只有 join 生成的页界才算数。
+        val text = PdfOcrPages.join(
+            listOf(0 to "正文\n第 2 页\n还是第一页正文", 1 to "第二页正文"),
+        )
+
+        val starts = PdfOcrPages.pageStarts(text)
+
+        assertEquals(2, starts.size)
+        assertEquals("第 2 页\n第二页正文", text.substring(starts[1]))
+    }
 }

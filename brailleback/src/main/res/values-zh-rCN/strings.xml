@@ -483,7 +483,7 @@
     <string name="bookshelf_import_batch_done">已导入 %1$d 本</string>
     <string name="bookshelf_import_batch_duplicate">%1$d 本已在书架</string>
     <string name="bookshelf_import_batch_dropped">书架最多放 %1$d 本，已移除最早的 %2$d 本</string>
-    <string name="bookshelf_import_hint">导入盲文书，可以一次选多本</string>
+    <string name="bookshelf_import_hint">导入书籍，支持普通文档和盲文书，可以一次选多本</string>
 
     <string name="bookshelf_delete_confirm">确定从书架删除《%1$s》吗？</string>
 

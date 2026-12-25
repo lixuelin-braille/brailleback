@@ -14,6 +14,7 @@ import android.util.Log
 import android.widget.Toast
 import com.linxi.brailleback.ocr.EmbeddedImageOcr
 import com.linxi.brailleback.compose.BookshelfController
+import com.linxi.brailleback.bookshelf.TitleSource
 import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.OcrCacheStore
@@ -136,6 +137,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             // 否则用户读到结尾会以为书就到这儿。
             var incomplete = false
             var document: StructuredDocument? = null
+            var metadataTitle: String? = null
             val decoded: Pair<String, String?>? = try {
                 val name = displayNameOf(uri)
                 checkSupportedFormat(name)
@@ -238,6 +240,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                             is EbookTextExtractor.Result.Success -> {
                                 document = extracted.structured
+                                metadataTitle = extracted.metadataTitle
                                 extracted.text
                             }
                             is EbookTextExtractor.Result.Failure ->
@@ -266,7 +269,12 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         getString(R.string.braille_reader_err_source_too_large,
                             text.length / 10000))
                 }
-                text to name
+                // 扫描件的临时正文没有自己的书名，标题与书架都跟原 PDF 走。
+                val bookName = mProgressKeyUri
+                    ?.let { displayNameOf(Uri.parse(it)) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: name
+                text to bookName
             } catch (e: ScannedPdfException) {
                 // 扫描件：不是「坏了」，是缺文字层。直接带到逐页识别页，
                 // 用户在那里认完一页或整本再回阅读器。
@@ -348,13 +356,20 @@ val layout = document?.render()?.layout
                         mDocumentLayout = layout
                         mSourceText = text
                         mSourceKind = ReaderSourceKind.TEXT
-                        // 普通文档：正文首行当书名（规则见 bookshelf/DocTitles）。
-                        // 先把书记进书架，标题才落得住（recordTitle 只更新已存在的条目）；
+                        // 扫描件正文是临时 txt：书架、标题都记回原 PDF，别多出一条“第 1 页”。
+                        val shelfUri = mProgressKeyUri ?: uri.toString()
+                        // 普通文档：先记书进书架，标题才落得住（recordTitle 只更新已存在的条目）；
                         // setBrailleStream 里还会再记一次，两次写的是同一条记录。
                         BookshelfController.recordRecent(
-                            this, uri.toString(), name ?: readerBookTitle(name))
-                        BookshelfController.recordFirstLineTitle(
-                            this, uri.toString(), text, OpenWithFormats.extOfName(name))
+                            this, shelfUri, name ?: readerBookTitle(name))
+                        // 文件自带书名（EPUB/Word）比正文首行可靠：先记它，首行就盖不动了。
+                        metadataTitle?.let {
+                            BookshelfController.recordTitle(this, shelfUri, it, TitleSource.METADATA)
+                        }
+                        if (mProgressKeyUri == null) {
+                            BookshelfController.recordFirstLineTitle(
+                                this, shelfUri, text, OpenWithFormats.extOfName(name))
+                        }
                         // 本地用法：汉字书先按原文打开，不自动翻译；保留文档结构元数据，
                         // 用户手动翻译或导出时仍会按最新的结构化排版流程走。
                         showSourceText(text, name, uri, resetPosition, targetOffset)
@@ -580,8 +595,10 @@ val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         }
         Log.d(BrailleReaderActivity.LOG_TAG, "stream set: len=${mStream.length} translated=$isTranslated " +
             "reset=$resetPosition target=$targetOffset effective=$effectiveTarget")
-        // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开
-        BookshelfActivity.recordRecent(this, uri.toString(),
+        // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开。
+        // 扫描件的正文落在临时 txt 上，但书架身份是原 PDF：只更新原书那条，不再新增临时书。
+        val shelfUri = mProgressKeyUri ?: uri.toString()
+        BookshelfActivity.recordRecent(this, shelfUri,
             name ?: uri.lastPathSegment ?: "file")
         if (effectiveTarget != null) {
             mOffset = effectiveTarget.coerceIn(0, maxOffset())
