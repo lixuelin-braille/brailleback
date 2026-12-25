@@ -20,6 +20,7 @@ import android.util.Log
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_NEXT_PAGE
+import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_PAGE_STARTS
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_PDF_URI
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_TOTAL_PAGES
 import com.linxi.brailleback.ocr.PdfOcrExtractor
@@ -47,6 +48,8 @@ private const val FEED_PAGES_PER_RUN = 6
 internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
     mDocumentLayout = null
     mTranslationCacheUri = null
+    // 新版正文不再写「第 N 页」行，页起点单独随 intent 传来；普通书这里清空。
+    mPdfPageStarts = intent?.getIntArrayExtra(PDF_OCR_EXTRA_PAGE_STARTS) ?: IntArray(0)
     val source = intent?.getStringExtra(PDF_OCR_EXTRA_PDF_URI)?.let(Uri::parse) ?: return
     // 缺省 -1 表示「没有下一批」：全部页都已就绪时 openInReader 不带 NEXT_PAGE，
     // 若按 0 兜底会把整本从第 1 页又续认一遍。
@@ -125,15 +128,23 @@ private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
             engine.close()
         }
     }
-    val delta = if (pages.isEmpty()) "" else PdfOcrPages.join(pages, feed.bookTitle) + "\n\n"
-    runOnUiThread { applyPdfFeedResult(feed, next, delta, failure) }
+    val joined = if (pages.isEmpty()) null else PdfOcrPages.joinWithPageStarts(pages, feed.bookTitle)
+    runOnUiThread {
+        applyPdfFeedResult(
+            feed, next,
+            joined?.text ?: "",
+            joined?.pageStarts ?: IntArray(0),
+            failure,
+        )
+    }
 }
 
 /** 认完一批：先在界面上把断点挪好，再决定是追加正文还是就此停下。 */
 private fun BrailleReaderActivity.applyPdfFeedResult(
     feed: PdfFeed,
     next: Int,
-    delta: String,
+    text: String,
+    pageStarts: IntArray,
     failure: String?,
 ) {
     mPdfFeedBusy = false
@@ -145,11 +156,27 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
         return
     }
     mPdfFeed = feed.copy(nextPage = next).takeIf { it.hasMore }
-    if (delta.isBlank()) {
-        // 这一批整批没字（全空白页）：断点已前进，接着认下一批。
+    // 老格式（正文里还有「第 N 页」行）先接住已有页起点，再追加这一批。
+    if (mPdfPageStarts.isEmpty()) {
+        val legacy = PdfOcrPages.pageStarts(mSourceText)
+        if (legacy.isNotEmpty()) mPdfPageStarts = legacy
+    }
+    val sep = when {
+        mSourceText.isEmpty() || text.isEmpty() -> ""
+        mSourceText.endsWith("\n\n") -> ""
+        mSourceText.endsWith("\n") -> "\n"
+        else -> "\n\n"
+    }
+    if (text.isBlank()) {
+        if (pageStarts.isNotEmpty()) {
+            val base = mSourceText.length + sep.length
+            mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { base + pageStarts[it] }
+        }
+        // 这一批整批没字（全空白页）：页起点已记下，断点已前进，接着认下一批。
         pumpPdfFeed()
         return
     }
+    val delta = sep + text + "\n\n"
     val translator = mTranslatorManager.getTranslator()
     if (translator == null) {
         mPdfFeedAuto = false
@@ -158,6 +185,10 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     }
     // 这一批在全书原文里的起点：逐段翻译给的是「批内下标」，直接追进表会全指到书开头。
     val base = mSourceText.length
+    if (pageStarts.isNotEmpty()) {
+        val textBase = base + sep.length
+        mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { textBase + pageStarts[it] }
+    }
     appendSourceText(delta)
     mAnnouncedEnd = false
     mCancelTranslate = false

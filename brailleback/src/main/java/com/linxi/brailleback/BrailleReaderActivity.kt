@@ -267,6 +267,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 窗口里已经装到第几页（含），滚到窗口尾部时按页续装。 */
     internal var mWindowEndUnit = 0
 
+    /** 原文流窗口已经铺到的字符下标（不含）；续装从这里接着往下排，避免与当前窗口重叠。 */
+    internal var mWindowEndOffset = 0
+
     /** 已播报过的屏序号，避免逐行移动重复播报。 */
     internal var mAnnouncedUnit = -1
 
@@ -275,6 +278,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 扫描件续读断点：读到文末再往下就接着认下一批（见 ReaderPdfFeed.kt）。 */
     internal var mPdfFeed: PdfFeed? = null
+
+    /** 扫描 PDF 每页正文在 mSourceText 里的字符起点（0 起页序）；不再写进正文。 */
+    internal var mPdfPageStarts: IntArray = IntArray(0)
 
     /**
      * 这本书「逻辑身份」的 uri（扫描件是 PDF 自己的 uri）。

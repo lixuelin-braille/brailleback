@@ -27,7 +27,7 @@ class OcrScanPdfContractTest {
         val loader = text(base + "ReaderFileLoader.kt")
         assertTrue(loader.contains("PdfOcrExtractor.seedTextPages(applicationContext, uri, extracted.pageTexts)"))
         val activity = text(base + "ocr/PdfOcrActivity.kt")
-        assertTrue(activity.contains("openInReader(joined, feedNext = if (index >= totalPages) -1 else index)"))
+        assertTrue(activity.contains("pageStarts = joined.pageStarts"))
     }
 
     @Test

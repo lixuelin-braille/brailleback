@@ -9,9 +9,13 @@ package com.linxi.brailleback
 
 import com.linxi.brailleback.ocr.PdfOcrPages
 
+/** 各 PDF 页正文在源文本里的起点；新版由 intent/续认带下来，旧版正文仍按「第 N 页」行兼容。 */
+internal fun BrailleReaderActivity.pdfPageStarts(): IntArray =
+    mPdfPageStarts.takeIf { it.isNotEmpty() } ?: PdfOcrPages.pageStarts(mSourceText)
+
 /** 已识别的原 PDF 页数（按 OCR 页码行顺序，1 页起算）。 */
 internal fun BrailleReaderActivity.pdfRecognizedPages(): Int =
-    PdfOcrPages.pageStarts(mSourceText).size
+    pdfPageStarts().size
 
 /**
  * 跳到原 PDF 第 [page] 页（1 起）；页未识别或还没翻到这一段时返回 false。
@@ -20,7 +24,7 @@ internal fun BrailleReaderActivity.pdfRecognizedPages(): Int =
  * 换成对应盲文格，再由 [jumpToOffset] 落到词首。
  */
 internal fun BrailleReaderActivity.jumpToPdfPage(page: Int): Boolean {
-    val starts = PdfOcrPages.pageStarts(mSourceText)
+    val starts = pdfPageStarts()
     if (page !in 1..starts.size) return false
     val target = streamOffsetForPdfPage(starts[page - 1]) ?: return false
     jumpToOffset(target)

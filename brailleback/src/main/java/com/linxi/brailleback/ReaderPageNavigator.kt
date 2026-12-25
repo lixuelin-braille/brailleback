@@ -418,6 +418,49 @@ internal fun BrailleReaderActivity.buildWindowSegment(fromUnit: Int, pages: Int)
         return out
     }
 
+    /**
+     * 原文流的一整段窗口：从 [startOffset] 一直铺到 [endOffset]，
+     * 不按页切成两截。段首在窗口中间时只从 [startOffset] 起显示后半截，
+     * 段尾一律补到行尾，下一窗从下一段开头接，前后不会重叠。
+     */
+internal fun BrailleReaderActivity.buildTextWindowSegments(
+    startOffset: Int,
+    endOffset: Int,
+): List<ReaderSegment> {
+        if (mStream.isEmpty()) return emptyList()
+        val from = startOffset.coerceIn(0, mStream.length)
+        val to = endOffset.coerceIn(from, mStream.length)
+        if (from >= to) return emptyList()
+        val view = ReaderSourceModel.build(
+            kind = ReaderSourceKind.TEXT,
+            sourceText = mSourceText,
+            brailleScreenText = "",
+            spans = mCellSpans,
+            offset = from,
+            count = to - from,
+            currentUnit = unitForOffset(from),
+            totalUnits = totalUnits(),
+            stream = mStream,
+        )
+        return view.focusSegments.mapIndexed { i, text ->
+            val offset = view.focusOffsets.getOrElse(i) { from }
+            ReaderSegment(
+                text = text,
+                pageIndex = unitForOffset(offset),
+                offset = offset,
+                isParagraphStart = view.focusParagraphStarts.getOrElse(i) { true },
+            )
+        }
+    }
+
+    /** 窗口末尾补到下一个换行之后：最后一段保持完整，不把一句话切成两截。 */
+internal fun extendWindowEnd(stream: CharSequence, offset: Int): Int {
+        var end = offset.coerceIn(0, stream.length)
+        while (end < stream.length && stream[end] != '\n') end++
+        if (end < stream.length) end++
+        return end
+    }
+
     /** 单独一页的段落（页首铺满一整页），供窗口续装用。 */
 internal fun BrailleReaderActivity.buildUnitSegments(u: Int, unit: Int): List<ReaderSegment> {
         val start = mPageOffsets.getOrElse(u) { mOffset }
@@ -456,10 +499,11 @@ internal fun BrailleReaderActivity.buildUnitSegments(u: Int, unit: Int): List<Re
 internal fun BrailleReaderActivity.onTopSegment(index: Int) {
         val seg = mWindowSegments.getOrNull(index) ?: return
         val unit = seg.pageIndex
-        if (unit == currentUnit()) return
+        val target = seg.offset.coerceIn(0, maxOf(0, maxOffset()))
+        if (unit == currentUnit() && target == mOffset) return
         // 只有往回退到倒数第二页之前才解除到头播报；往前滑贴在末尾的几页之间不复位。
         if (shouldReenableEndAnnounce(unit, currentUnit(), totalUnits())) mAnnouncedEnd = false
-        mOffset = mPageOffsets.getOrElse(unit) { mOffset }
+        mOffset = target
         // 滚屏换了阅读位置：之前定位光标记的续读点不再代表当前内容。
         mRoutedCursorOffset = -1
         Log.i(BrailleReaderActivity.LOG_TAG, "scroll page: unit=$unit offset=$mOffset")
@@ -513,22 +557,58 @@ internal fun shouldReenableEndAnnounce(newUnit: Int, oldUnit: Int, totalUnits: I
 
 internal fun BrailleReaderActivity.onNeedMoreSegments() {
         if (mStream.isEmpty()) return
+        if (mSourceKind == ReaderSourceKind.TEXT) {
+            appendTextWindow()
+            return
+        }
         val next = mWindowEndUnit + 1
         if (next >= totalUnits()) {
-            // 扫描件还有没认的页：这次「到头」的滑动改成去认下一批，别报文末。
-            if (continuePdfFeed()) return
-            // 已到文末：贴着末尾再往前滑给一次到头播报；翻译未结束不报，同一文末不重复刷。
-            if (canAnnounceBookEnd(mTranslating, mAnnouncedEnd)) {
-                mAnnouncedEnd = true
-                Log.i(BrailleReaderActivity.LOG_TAG, "page overflow: 到文末 unit=${currentUnit()} total=${totalUnits()}")
-                announce(getString(R.string.braille_reader_at_end))
-            }
+            handleWindowEnd()
             return
         }
         mWindowSegments = mWindowSegments + buildUnitSegments(next, readingUnit())
         mWindowEndUnit = next
         uiState = uiState.copy(focusSegments = mWindowSegments)
         Log.i(BrailleReaderActivity.LOG_TAG, "scroll window: +unit=$next size=${mWindowSegments.size}")
+    }
+
+    /** 原文流窗口已经铺到文末时：先去续认扫描件，再判断要不要报「已到文末」。 */
+internal fun BrailleReaderActivity.handleWindowEnd() {
+        // 扫描件还有没认的页：这次「到头」的滑动改成去认下一批，别报文末。
+        if (continuePdfFeed()) return
+        // 已到文末：贴着末尾再往前滑给一次到头播报；翻译未结束不报，同一文末不重复刷。
+        if (canAnnounceBookEnd(mTranslating, mAnnouncedEnd)) {
+            mAnnouncedEnd = true
+            Log.i(BrailleReaderActivity.LOG_TAG, "page overflow: 到文末 unit=${currentUnit()} total=${totalUnits()}")
+            announce(getString(R.string.braille_reader_at_end))
+        }
+    }
+
+    /**
+     * 原文流从已铺的位置继续往下接，直到铺满下一屏幕页。
+     * 从 [mWindowEndOffset] 接而不是从下一页页首重来，避免窗口重叠重复。
+     */
+internal fun BrailleReaderActivity.appendTextWindow() {
+        val start = mWindowEndOffset.coerceIn(0, mStream.length)
+        if (start >= mStream.length) {
+            handleWindowEnd()
+            return
+        }
+        val fromUnit = unitForOffset(start)
+        val nextEndUnit = (fromUnit + 1).coerceAtMost(totalUnits() - 1)
+        val rawEnd = mPageOffsets.getOrElse(nextEndUnit + 1) { mStream.length }
+        val end = extendWindowEnd(mStream, rawEnd)
+        val more = buildTextWindowSegments(start, end)
+        if (more.isEmpty()) {
+            handleWindowEnd()
+            return
+        }
+        mWindowSegments = mWindowSegments + more
+        mWindowEndOffset = end
+        mWindowEndUnit = unitForOffset((end - 1).coerceAtLeast(0))
+        uiState = uiState.copy(focusSegments = mWindowSegments)
+        Log.i(BrailleReaderActivity.LOG_TAG,
+            "scroll window: +text $start..$end size=${mWindowSegments.size} unit=$mWindowEndUnit")
     }
 
     /** 只重算当前页的行表与行号（页号变了但不重铺正文时用）。 */
@@ -617,16 +697,27 @@ internal fun BrailleReaderActivity.showPage(
         //
         // 第一页从 viewStart（视口首行）起而不是页首：硬件键逐行 / 长按翻页仍然
         // 是「整屏上移一行」，窗口跟着 viewStart 走，观感不变。
-        mWindowSegments = view.focusSegments.mapIndexed { i, text ->
-            ReaderSegment(
-                text = text,
-                pageIndex = currentUnit(),
-                offset = view.focusOffsets.getOrElse(i) { viewStart },
-                isParagraphStart = view.focusParagraphStarts.getOrElse(i) { true },
-            )
-        } +
-            buildWindowSegment(currentUnit() + 1, BrailleReaderActivity.WINDOW_PAGES - 1)
-        mWindowEndUnit = (currentUnit() + BrailleReaderActivity.WINDOW_PAGES - 1).coerceAtMost(totalUnits() - 1)
+        if (mSourceKind == ReaderSourceKind.TEXT) {
+            val rawEnd = mPageOffsets.getOrElse(
+                currentUnit() + BrailleReaderActivity.WINDOW_PAGES) { mStream.length }
+            val windowEnd = extendWindowEnd(mStream, rawEnd)
+            mWindowSegments = buildTextWindowSegments(viewStart, windowEnd)
+            mWindowEndOffset = windowEnd
+            mWindowEndUnit = windowEnd.let { if (it > 0) unitForOffset(it - 1) else currentUnit() }
+        } else {
+            mWindowSegments = view.focusSegments.mapIndexed { i, text ->
+                ReaderSegment(
+                    text = text,
+                    pageIndex = currentUnit(),
+                    offset = view.focusOffsets.getOrElse(i) { viewStart },
+                    isParagraphStart = view.focusParagraphStarts.getOrElse(i) { true },
+                )
+            } +
+                buildWindowSegment(currentUnit() + 1, BrailleReaderActivity.WINDOW_PAGES - 1)
+            mWindowEndUnit = (currentUnit() + BrailleReaderActivity.WINDOW_PAGES - 1)
+                .coerceAtMost(totalUnits() - 1)
+            mWindowEndOffset = mPageOffsets.getOrElse(mWindowEndUnit + 1) { mStream.length }
+        }
         uiState = uiState.copy(
             readerText = view.displayText,
             focusSegments = mWindowSegments,
