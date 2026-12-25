@@ -34,6 +34,7 @@
     <string name="pdf_ocr_opening">正在打开 PDF</string>
     <string name="pdf_ocr_working_page">正在识别第 %1$d 页</string>
     <string name="pdf_ocr_batch_progress">已完成 %1$d / %2$d 页</string>
+    <string name="pdf_ocr_resume_from">已有 %1$d 页识别记录，从第 %2$d 页继续</string>
     <string name="pdf_ocr_no_pages">这个 PDF 没有页面</string>
     <string name="pdf_ocr_open_failed">打不开这个 PDF：%1$s</string>
     <string name="pdf_ocr_empty_page">本页没有识别到文字</string>

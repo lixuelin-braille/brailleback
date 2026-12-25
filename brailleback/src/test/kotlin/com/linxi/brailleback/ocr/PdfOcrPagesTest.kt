@@ -58,6 +58,39 @@ class PdfOcrPagesTest {
     }
 
     @Test
+    fun `visual lines are rebuilt into paragraphs before joining`() {
+        val fullLine = "文学乱世是坏事，也是好事。如果是爱好，是为自己灵魂而写，它就有价值。作"
+        val nextLine = "者的见解和文笔颇好！"
+        val attribution = "《废都》作者 贾平凹"
+        val nextParagraph = "下一段正文同样排得满满的，一直排到版心的右边才换行，后面还要接着写下去"
+
+        val text = PdfOcrPages.join(
+            listOf(
+                0 to "$fullLine\n$nextLine\n$attribution\n$nextParagraph",
+                1 to "下一页",
+            ),
+        )
+
+        assertEquals(
+            "第 1 页\n${fullLine}${nextLine}\n$attribution\n$nextParagraph\n\n第 2 页\n下一页",
+            text,
+        )
+    }
+
+    @Test
+    fun `page starts still point at page headers after paragraph rebuild`() {
+        val fullLine = "文学乱世是坏事，也是好事。如果是爱好，是为自己灵魂而写，它就有价值。作"
+        val nextLine = "者的见解和文笔颇好！"
+        val text = PdfOcrPages.join(listOf(0 to "$fullLine\n$nextLine", 1 to "第二页正文"))
+
+        val starts = PdfOcrPages.pageStarts(text)
+
+        assertEquals(2, starts.size)
+        assertEquals("第 1 页", text.substring(starts[0], starts[0] + 5))
+        assertEquals("第 2 页", text.substring(starts[1], starts[1] + 5))
+    }
+
+    @Test
     fun `body page line does not shift page starts`() {
         // 正文里恰好有一行“第 2 页”时，只有 join 生成的页界才算数。
         val text = PdfOcrPages.join(

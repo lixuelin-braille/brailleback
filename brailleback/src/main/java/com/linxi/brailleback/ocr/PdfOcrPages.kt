@@ -9,6 +9,8 @@
 
 package com.linxi.brailleback.ocr
 
+import com.linxi.brailleback.PdfParagraphs
+
 internal object PdfOcrPages {
 
     /** 0 起页号 → p0001.txt。 */
@@ -17,12 +19,15 @@ internal object PdfOcrPages {
     /**
      * 把逐页结果拼成一本连续文本。
      *
+     * OCR 给的是视觉行，阅读器又按「非空行即一段」处理汉字正文；每页正文先经
+     * [PdfParagraphs.rebuild] 把书本版面的硬换行拼回段落，再拼页码行。旧缓存里
+     * 仍是逐行文本，也在这里统一重建，不用把已认过的页重新识别一遍。
      * 页与页之间空一行；页码行不带方括号，读屏和盲文都按普通句子读。
      */
     fun join(pages: List<Pair<Int, String>>): String = pages
         .sortedBy { it.first }
         .joinToString("\n\n") { (index, text) ->
-            val body = text.trim()
+            val body = PdfParagraphs.rebuild(text)
             if (body.isEmpty()) "第 ${index + 1} 页" else "第 ${index + 1} 页\n$body"
         }
 

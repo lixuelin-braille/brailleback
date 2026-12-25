@@ -314,21 +314,39 @@ internal class PdfOcrActivity : AppCompatActivity() {
         pageText = null
         errorText = null
         val auto = autoPlay
-        status = getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
+        status = ""
         job = lifecycleScope.launch {
+            // 从第一处没缓存的页接着认：已认过的页不再从第 1 页逐个报进度，
+            // 否则用户听到进度从 1 开始滚，会以为整本又重新识别了一遍。
+            val start = withContext(Dispatchers.IO) {
+                (0 until totalPages).firstOrNull { !ex.isCached(it) } ?: totalPages
+            }
+            val cachedPrefix = withContext(Dispatchers.IO) {
+                runCatching { ex.cachedPages() }.getOrDefault(emptyList())
+                    .filter { it.first < start }
+            }
             val pages = ArrayList<Pair<Int, String>>(totalPages)
+            pages += cachedPrefix
+            batchDone = start
+            status = if (start > 0) {
+                getString(R.string.pdf_ocr_resume_from, start, start + 1)
+            } else {
+                getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
+            }
             var fresh = 0
-            var index = 0
+            var index = start
             while (index < totalPages) {
                 val cached = ex.isCached(index)
                 if (auto && !cached && fresh >= AUTO_PAGES_PER_RUN) break
-                if (!cached) fresh++
                 val text = withContext(Dispatchers.IO) {
                     runCatching { ex.pageText(index, engine()) }
                 }.getOrDefault("")
                 pages += index to text
+                if (!cached) fresh++
                 batchDone = index + 1
-                status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+                if (!cached || !auto) {
+                    status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+                }
                 index++
             }
             working = false
