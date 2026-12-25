@@ -30,6 +30,7 @@ internal data class PdfFeed(
     val uri: Uri,
     val nextPage: Int,
     val totalPages: Int,
+    val bookTitle: String? = null,
 ) {
     val hasMore: Boolean get() = nextPage < totalPages
 }
@@ -57,7 +58,7 @@ internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
     // 扫描件正文只是临时 txt，翻译缓存按原 PDF uri 存才能跨批次/重开命中。
     mTranslationCacheUri = source
     if (total > 0 && next in 0 until total) {
-        mPdfFeed = PdfFeed(source, next, total)
+        mPdfFeed = PdfFeed(source, next, total, PdfOcrPages.titleFromPath(source.lastPathSegment))
         Log.i(BrailleReaderActivity.LOG_TAG, "pdf feed attached: next=${next + 1}/$total")
     }
 }
@@ -124,7 +125,7 @@ private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
             engine.close()
         }
     }
-    val delta = if (pages.isEmpty()) "" else PdfOcrPages.join(pages) + "\n\n"
+    val delta = if (pages.isEmpty()) "" else PdfOcrPages.join(pages, feed.bookTitle) + "\n\n"
     runOnUiThread { applyPdfFeedResult(feed, next, delta, failure) }
 }
 

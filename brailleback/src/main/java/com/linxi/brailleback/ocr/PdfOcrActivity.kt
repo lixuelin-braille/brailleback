@@ -83,6 +83,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
     /** 当前这本 PDF 的 uri：转交阅读器时一并带上，供它读到文末再续认。 */
     private var pdfUri: Uri? = null
 
+    /** 从 PDF 文件名来的书名，用来清掉扫描页上重复的页眉。 */
+    private var pdfTitle: String? = null
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -236,6 +239,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
     private fun openDocument(uri: Uri) {
         pdfUri = uri
+        pdfTitle = PdfOcrPages.titleFromPath(uri.lastPathSegment)
         status = getString(R.string.pdf_ocr_opening)
         val auto = intent?.getBooleanExtra(PDF_OCR_EXTRA_AUTO, false) == true
         lifecycleScope.launch {
@@ -351,7 +355,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
             }
             working = false
             status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
-            val joined = PdfOcrPages.join(pages)
+            val joined = PdfOcrPages.join(pages, pdfTitle)
             pageText = joined
             if (auto) {
                 // 自动识别跑完（或跑到本批上限）：不停在这一页让用户再点一次，直接送进阅读器正文。
@@ -377,7 +381,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
             val pages = withContext(Dispatchers.IO) {
                 runCatching { ex.cachedPages() }.getOrDefault(emptyList())
             }
-            if (pages.isNotEmpty()) pageText = PdfOcrPages.join(pages)
+            if (pages.isNotEmpty()) pageText = PdfOcrPages.join(pages, pdfTitle)
         }
     }
 
@@ -438,7 +442,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     runCatching { ex.cachedPages() }.getOrDefault(emptyList())
                 }
             }
-            val text = if (pages.isEmpty()) fallback else PdfOcrPages.join(pages)
+            val text = if (pages.isEmpty()) fallback else PdfOcrPages.join(pages, pdfTitle)
             val saved = ShelfTextStore.save(
                 this@PdfOcrActivity, ShelfTextStore.defaultName(this@PdfOcrActivity), text)
             Toast.makeText(
