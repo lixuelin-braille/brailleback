@@ -467,8 +467,11 @@ class WordWrapStrategyTest {
         val text = "开头段\n\n$body"
         val raw = translation(text, emptyCellChars = setOf(' ', '\n'))
         val indented = ParagraphIndent.apply(text, raw, indentFirst = false)
-        // "开头段" 3 方 + 两个换行空方 = 5，段首缩进插在 5..6，正文从 7 起。
-        val bodyStart = 3 + 2 + ParagraphIndent.INDENT_CELLS
+        // "开头段" 占前 3 方；段间的两个换行空方已合并为段首两方缩进，
+        // 不再额外叠加，所以正文从第 5 格开始，而不是第 7 格。
+        val bodyStart = (3 until indented.cells.size)
+            .first { indented.cells[it] != 0.toByte() }
+        assertEquals(ParagraphIndent.INDENT_CELLS, bodyStart - 3)
 
         for (width in listOf(20, 24, 30, 32, 40)) {
             val strategy = WordWrapStrategy()
@@ -487,9 +490,10 @@ class WordWrapStrategyTest {
             }
 
             val bodyRow = rows.first { row -> bodyStart in row }
-            assertTrue(
-                "width=$width 段首正文被推离行首：行=$bodyRow 段首=$bodyStart",
-                bodyStart - bodyRow.first <= ParagraphIndent.INDENT_CELLS
+            assertEquals(
+                "width=$width 段首正文应恰好离行首两方缩进：行=$bodyRow 段首=$bodyStart",
+                ParagraphIndent.INDENT_CELLS,
+                bodyStart - bodyRow.first
             )
         }
     }

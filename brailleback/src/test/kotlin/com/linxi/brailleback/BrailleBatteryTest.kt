@@ -11,14 +11,14 @@ class BrailleBatteryTest {
 
     @Test
     fun formatsPercentChargingAndFull() {
-        assertEquals("手机电量 85%", BrailleBattery.format(85))
-        assertEquals("手机电量 85% 充电中", BrailleBattery.format(85, charging = true))
-        assertEquals("手机电量 100% 已充满", BrailleBattery.format(100, full = true))
+        assertEquals("85%", BrailleBattery.format(85))
+        assertEquals("85% 充电中", BrailleBattery.format(85, charging = true))
+        assertEquals("100% 已充满", BrailleBattery.format(100, full = true))
     }
 
     @Test
     fun clampsOutOfRangePercent() {
-        assertEquals("手机电量 0%", BrailleBattery.format(-5))
-        assertEquals("手机电量 100%", BrailleBattery.format(150))
+        assertEquals("0%", BrailleBattery.format(-5))
+        assertEquals("100%", BrailleBattery.format(150))
     }
 }

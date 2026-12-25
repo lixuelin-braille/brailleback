@@ -21,9 +21,9 @@ internal object BrailleBattery {
     fun format(percent: Int, charging: Boolean = false, full: Boolean = false): String {
         val safe = percent.coerceIn(0, 100)
         return when {
-            full -> "手机电量 $safe% 已充满"
-            charging -> "手机电量 $safe% 充电中"
-            else -> "手机电量 $safe%"
+            full -> "$safe% 已充满"
+            charging -> "$safe% 充电中"
+            else -> "$safe%"
         }
     }
 
@@ -43,7 +43,7 @@ internal object BrailleBattery {
         } else {
             batteryManagerPercent(context)
         }
-        if (percent < 0) return "手机电量读取失败"
+        if (percent < 0) return "电量读取失败"
         val status = intent?.getIntExtra(
             BatteryManager.EXTRA_STATUS,
             BatteryManager.BATTERY_STATUS_UNKNOWN
