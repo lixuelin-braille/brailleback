@@ -136,6 +136,16 @@ internal fun BrailleReaderActivity.pinCursorToHit() {
 }
 
 /**
+ * 闪烁循环这一拍是否该翻点并重画。
+ *
+ * 报时/报电量闪现期间屏上是提示文字，不是正文；这时 7、8 点循环再去
+ * sendToDisplay() 会把报时取消并立刻画回正文，用户几乎摸不到提示。
+ * 所以闪现期间只跳过翻点，等提示自然结束后再继续闪。
+ */
+internal fun shouldAdvanceCursorBlink(connected: Boolean, flashActive: Boolean): Boolean =
+    connected && !flashActive
+
+/**
  * 重新起一轮 7、8 点闪烁：先把上一轮停掉，避免越跑越多条。
  *
  * 用 lifecycleScope 而不是裸 Handler：Activity 进后台/销毁时自动取消，
@@ -150,7 +160,7 @@ internal fun BrailleReaderActivity.restartCursorBlink() {
     cursorBlinkJob = lifecycleScope.launch {
         while (isActive) {
             delay(CURSOR_BLINK_MILLIS)
-            if (!mConnected) continue
+            if (!shouldAdvanceCursorBlink(mConnected, timeFlashActive)) continue
             mCursorBlinkOn = !mCursorBlinkOn
             sendToDisplay()
         }

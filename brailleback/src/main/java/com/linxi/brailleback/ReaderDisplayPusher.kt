@@ -155,6 +155,9 @@ internal fun BrailleReaderActivity.displayRawSegment(seg: ReaderSegment?) {
      */
 internal fun BrailleReaderActivity.pushDisplayThrottled() {
         if (!mConnected) return
+        // 报时/报电量闪现期间自动排版推进不能盖掉提示；提示结束后
+        // sendToDisplay 会按当前位置重画，下一页的自动推进不会丢。
+        if (timeFlashActive) return
         val unit = currentUnit()
         if (unit == lastPushedUnit) return
         lastPushedUnit = unit

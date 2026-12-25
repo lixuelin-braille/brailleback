@@ -151,6 +151,10 @@ internal fun BrailleBackService.handleGlobalCommands(event: BrailleInputEvent): 
             success = displayManager?.showMessage(
                 BrailleTime.nowText(), TIME_FLASH_MILLIS) == true
         }
+        BrailleInputEvent.CMD_SHOW_BATTERY -> {
+            success = displayManager?.showMessage(
+                BrailleBattery.nowText(this), TIME_FLASH_MILLIS) == true
+        }
         BrailleInputEvent.CMD_OPEN_BRAILLE_APP -> {
             success = openBrailleAppIfNeeded()
         }

@@ -44,6 +44,9 @@ enum class ReaderDisplayAction {
     /** 用盲文闪现当前时间（K2+第 39 格）。 */
     SHOW_TIME,
 
+    /** 用盲文闪现手机电量（K1+第 2 个主定位键）。 */
+    SHOW_BATTERY,
+
     /** 开关自己阅读器里的 7、8 点光标闪烁（K1+第 1 个主定位键）。 */
     TOGGLE_CURSOR_DOTS,
 }
@@ -70,6 +73,7 @@ object ReaderDisplayKey {
             BrailleInputEvent.CMD_NAV_LINE_START -> ReaderDisplayAction.LINE_START
             BrailleInputEvent.CMD_NAV_LINE_END -> ReaderDisplayAction.LINE_END
             BrailleInputEvent.CMD_SHOW_TIME -> ReaderDisplayAction.SHOW_TIME
+            BrailleInputEvent.CMD_SHOW_BATTERY -> ReaderDisplayAction.SHOW_BATTERY
             BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS ->
                 ReaderDisplayAction.TOGGLE_CURSOR_DOTS
             // K2+第 40 格：本来就在本软件里，静默忽略。

@@ -28,15 +28,28 @@ class LinkStallPolicyTest {
     }
 
     @Test
-    fun pendingWorkWithNoSuccessTimesOut() {
+    fun pendingWorkWaitsLongEnoughToEscalate() {
         val policy = LinkStallPolicy()
-        // 刚成功过：不判死。
-        assertFalse(policy.shouldEscalate(1000, 900, true, 0))
-        // 差 1 毫秒：仍给一次机会。
-        assertFalse(policy.shouldEscalate(stallMs - 1, 0, true, 0))
+        // 刚进队列 1 毫秒：不判死。
+        assertFalse(policy.shouldEscalate(1000, 999, true, 0))
+        // 差 1 毫秒到阈值：仍给一次机会（用同一帧的起等时刻）。
+        assertFalse(policy.shouldEscalate(stallMs + 1, 2, true, 0))
         // 正好到阈值（含）就判死：回调丢了 / 写调用卡住。
-        assertTrue(policy.shouldEscalate(stallMs, 0, true, 0))
-        assertTrue(policy.shouldEscalate(stallMs + 1, 0, true, 0))
+        assertTrue(policy.shouldEscalate(stallMs + 2, 2, true, 0))
+        assertTrue(policy.shouldEscalate(stallMs + 3, 2, true, 0))
+    }
+
+    @Test
+    fun idleTimeBeforeNewFrameDoesNotCount() {
+        val policy = LinkStallPolicy()
+        val lastSuccessLongAgo = 0L
+        val frameArrivedAt = 3_600_000L
+        // 上一帧成功是一小时前，但这一帧才等了 1 毫秒：绝不能拿旧时间误判。
+        assertFalse(policy.shouldEscalate(frameArrivedAt + 1, frameArrivedAt, true, 0))
+        // 同一帧真的等满阈值才判死。
+        assertTrue(policy.shouldEscalate(frameArrivedAt + stallMs, frameArrivedAt, true, 0))
+        // 没记录起等时刻只靠连续失败兜底，不能凭旧 lastSuccess 判死。
+        assertFalse(policy.shouldEscalate(frameArrivedAt + stallMs, lastSuccessLongAgo, true, 0))
     }
 
     @Test
@@ -50,7 +63,7 @@ class LinkStallPolicyTest {
     fun thresholdsAreConfigurable() {
         val strict = LinkStallPolicy(stallMillis = 2000, maxConsecutiveFailures = 1)
         assertTrue(strict.shouldEscalate(1000, 999, true, 1))
-        assertTrue(strict.shouldEscalate(2001, 0, true, 0))
-        assertFalse(strict.shouldEscalate(1500, 0, true, 0))
+        assertTrue(strict.shouldEscalate(2001, 1, true, 0))
+        assertFalse(strict.shouldEscalate(1500, 1, true, 0))
     }
 }

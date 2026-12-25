@@ -31,3 +31,5 @@ bind Up+StatusKey.2 LNEND
 # K1+第 1 个主定位键（第 1..40 个里的第 1 个）只做开关：
 # 控制自己阅读器里的 7、8 点光标闪烁显示，不改其他定位键和行首/行尾绑定。
 bind Up+RoutingKey.1 CSRVIS
+# K1+第 2 个主定位键（第 1..40 个里的第 2 个）：盲文闪现手机电量。
+bind Up+RoutingKey.2 INFO

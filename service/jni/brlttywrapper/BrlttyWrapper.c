@@ -742,6 +742,7 @@ initCommandTables(JNIEnv* env) {
     {"CMD_SHOW_TIME", BRL_CMD_TIME },
     {"CMD_OPEN_BRAILLE_APP", BRL_CMD_INDICATORS },
     {"CMD_TOGGLE_CURSOR_DOTS", BRL_CMD_CSRVIS },
+    {"CMD_SHOW_BATTERY", BRL_CMD_INFO },
   };
   brlttyCommandMap = createCommandMap(
       env, cls, namesToCommands,

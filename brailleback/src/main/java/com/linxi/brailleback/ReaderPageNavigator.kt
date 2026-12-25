@@ -347,6 +347,11 @@ internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0)
         showTimeOnDisplay()
         return
     }
+    // K1+第 2 个主定位键：看手机电量，同样随时可用，盲文显示几秒自动恢复。
+    if (command == BrailleInputEvent.CMD_SHOW_BATTERY) {
+        showBatteryOnDisplay()
+        return
+    }
     // K1+第 1 个主定位键：只开关阅读器里的 7、8 点光标闪烁，弹窗开着也能关。
     if (command == BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS) {
         toggleReaderCursorDots()
@@ -390,6 +395,7 @@ internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0)
         ReaderDisplayAction.LINE_START -> jumpLineBoundary(toStart = true)
         ReaderDisplayAction.LINE_END -> jumpLineBoundary(toStart = false)
         ReaderDisplayAction.SHOW_TIME -> showTimeOnDisplay()
+        ReaderDisplayAction.SHOW_BATTERY -> showBatteryOnDisplay()
         ReaderDisplayAction.TOGGLE_CURSOR_DOTS -> toggleReaderCursorDots()
         ReaderDisplayAction.NONE -> return
     }

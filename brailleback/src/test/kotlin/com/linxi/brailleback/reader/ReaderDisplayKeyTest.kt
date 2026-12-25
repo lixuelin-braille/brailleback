@@ -52,6 +52,8 @@ class ReaderDisplayKeyTest {
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_NAV_LINE_END))
         assertEquals(ReaderDisplayAction.SHOW_TIME,
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_SHOW_TIME))
+        assertEquals(ReaderDisplayAction.SHOW_BATTERY,
+            ReaderDisplayKey.resolve(BrailleInputEvent.CMD_SHOW_BATTERY))
         assertEquals(ReaderDisplayAction.TOGGLE_CURSOR_DOTS,
             ReaderDisplayKey.resolve(BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS))
         // 在软件里按「打开本软件」应忽略。
