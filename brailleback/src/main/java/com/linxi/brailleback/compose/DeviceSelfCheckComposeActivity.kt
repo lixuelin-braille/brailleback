@@ -90,6 +90,10 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
                     groups = groups,
                     refreshLabel = getString(R.string.device_selfcheck_refresh),
                     onRefresh = { refresh() },
+                    keypadTestLabel = getString(R.string.keypad_test_entry),
+                    onKeypadTest = {
+                        startActivity(Intent(this, KeypadTestComposeActivity::class.java))
+                    },
                     openHint = getString(R.string.device_selfcheck_open_hint),
                     onOpen = { id -> open(id) },
                     modifier = Modifier.padding(padding),
@@ -309,6 +313,8 @@ internal fun DeviceSelfCheckScreen(
     groups: List<DeviceCheckGroup>,
     refreshLabel: String,
     onRefresh: () -> Unit,
+    keypadTestLabel: String,
+    onKeypadTest: () -> Unit,
     openHint: String,
     onOpen: (DeviceCheckId) -> Unit,
     modifier: Modifier = Modifier,
@@ -321,6 +327,14 @@ internal fun DeviceSelfCheckScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) { Text(refreshLabel) }
+        }
+        item(key = "keypad_test") {
+            OutlinedButton(
+                onClick = onKeypadTest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) { Text(keypadTestLabel) }
         }
         groups.forEach { group ->
             settingsSectionHeader(group.label)
