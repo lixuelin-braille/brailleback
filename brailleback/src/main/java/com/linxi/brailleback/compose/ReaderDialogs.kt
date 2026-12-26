@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,15 +35,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 /**
@@ -239,23 +244,16 @@ internal fun GotoDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dialog.title) },
-        text = {
-            TextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text(dialog.hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(labels.ok) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
-        },
+    ReaderInputDialog(
+        title = dialog.title,
+        label = "${dialog.title}，${dialog.hint}",
+        value = input,
+        onValueChange = { input = it },
+        okLabel = labels.ok,
+        cancelLabel = labels.cancel,
+        onConfirm = { input.toIntOrNull()?.let(onConfirm) },
+        onDismiss = onDismiss,
+        keyboardType = KeyboardType.Number,
     )
 }
 
@@ -271,23 +269,15 @@ internal fun BookmarkNoteDialog(
     onDismiss: () -> Unit,
 ) {
     var note by remember { mutableStateOf(dialog.initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dialog.title) },
-        text = {
-            TextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text(dialog.hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(note) }) { Text(labels.ok) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
-        },
+    ReaderInputDialog(
+        title = dialog.title,
+        label = "${dialog.title}，${dialog.hint}",
+        value = note,
+        onValueChange = { note = it },
+        okLabel = labels.ok,
+        cancelLabel = labels.cancel,
+        onConfirm = { onConfirm(note) },
+        onDismiss = onDismiss,
     )
 }
 
@@ -309,23 +299,15 @@ internal fun FindInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dialog.title) },
-        text = {
-            TextField(
-                value = dialog.text,
-                onValueChange = onInputChange,
-                label = { Text(dialog.hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(dialog.text) }) { Text(labels.ok) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
-        },
+    ReaderInputDialog(
+        title = dialog.title,
+        label = "${dialog.title}，${dialog.hint}",
+        value = dialog.text,
+        onValueChange = onInputChange,
+        okLabel = labels.ok,
+        cancelLabel = labels.cancel,
+        onConfirm = { onConfirm(dialog.text) },
+        onDismiss = onDismiss,
     )
 }
 
@@ -387,6 +369,70 @@ internal fun FindHitsDialog(
 }
 
 /**
+ * 阅读器所有文本/数字输入弹窗共用的外壳。
+ *
+ * 无障碍顺序刻意只留「输入框 → 确定 → 取消」：
+ * - 标题只给眼睛看（[clearAndSetSemantics]），不再单独占一个读屏焦点；
+ * - 弹窗挂上去后等两帧，直接把焦点和软键盘落到输入框，点开就能打字；
+ * - 两个按钮放在同一排，滑到输入框后面就是「确定」「取消」。
+ * 点显器自带键盘仍通过输入框自己的回调写入，不受软键盘影响。
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ReaderInputDialog(
+    title: String,
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    okLabel: String,
+    cancelLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        // 弹窗窗口要等一两帧才挂上去，太早 requestFocus 会抛；与 ListDialog 同一套时序。
+        withFrameNanos { }
+        withFrameNanos { }
+        runCatching { focusRequester.requestFocus() }
+        runCatching { keyboard?.show() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = null,
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clearAndSetSemantics { },
+                )
+                TextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    label = { Text(label) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm) { Text(okLabel) }
+                OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
+            }
+        },
+    )
+}
+
+/**
  * 纯数字输入弹窗（跳到本页第 N 行）。
  *
  * 与 [GotoDialog] 分开：那边文案与「总页数」绑在一起，这里要的是本页行号范围。
@@ -401,32 +447,25 @@ internal fun NumberInputDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            TextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text(hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(onClick = { input.toIntOrNull()?.let(onConfirm) }) { Text(okLabel) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
-        },
+    ReaderInputDialog(
+        title = title,
+        label = "$title，$hint",
+        value = input,
+        onValueChange = { input = it },
+        okLabel = okLabel,
+        cancelLabel = cancelLabel,
+        onConfirm = { input.toIntOrNull()?.let(onConfirm) },
+        onDismiss = onDismiss,
+        keyboardType = KeyboardType.Number,
     )
 }
 
 /**
  * 文本输入弹窗（跳到第几章）。
  *
- * 用 label 而不是 placeholder：label 会并进输入框的无障碍描述，读屏聚焦时
- * 能听到「输入章节号」；用户可能输入阿拉伯数字、中文数字或罗马数字，
- * 所以这里只回传字符串，具体解析交给纯 JVM 的 ReaderChapterNumbers。
+ * 用 label 而不是 placeholder：读屏在输入框里就能听到「跳到第几章」和输入提示；
+ * 用户可能输入阿拉伯数字、中文数字或罗马数字，所以这里只回传字符串，
+ * 具体解析交给纯 JVM 的 ReaderChapterNumbers。
  */
 @Composable
 internal fun TextInputDialog(
@@ -438,23 +477,15 @@ internal fun TextInputDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            TextField(
-                value = input,
-                onValueChange = { input = it },
-                label = { Text(hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(input) }) { Text(okLabel) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(cancelLabel) }
-        },
+    ReaderInputDialog(
+        title = title,
+        label = "$title，$hint",
+        value = input,
+        onValueChange = { input = it },
+        okLabel = okLabel,
+        cancelLabel = cancelLabel,
+        onConfirm = { onConfirm(input) },
+        onDismiss = onDismiss,
     )
 }
 

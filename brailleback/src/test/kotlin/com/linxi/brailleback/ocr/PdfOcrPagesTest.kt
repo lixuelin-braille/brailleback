@@ -22,6 +22,22 @@ class PdfOcrPagesTest {
     }
 
     @Test
+    fun `contiguous cache prefix stops at first missing page`() {
+        val prefix = PdfOcrPages.contiguousPrefix(
+            listOf(0 to "第一页。", 1 to "第二页。", 3 to "第四页。"),
+        )
+        assertEquals(listOf(0 to "第一页。", 1 to "第二页。"), prefix)
+    }
+
+    @Test
+    fun `contiguous cache prefix is empty when first page is missing`() {
+        val prefix = PdfOcrPages.contiguousPrefix(
+            listOf(1 to "第二页。", 2 to "第三页。"),
+        )
+        assertTrue(prefix.isEmpty())
+    }
+
+    @Test
     fun `pages join with blank lines and no page headers`() {
         val text = PdfOcrPages.join(
             listOf(

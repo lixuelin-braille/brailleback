@@ -23,6 +23,24 @@ internal object PdfOcrPages {
     /** 0 起页号 → p0001.txt。 */
     fun cacheName(pageIndex: Int): String = "p%04d.txt".format(pageIndex + 1)
 
+    /**
+     * 从第 1 页（下标 0）起连续已缓存的页；中间缺一页就停。
+     *
+     * 直接打开已读扫描件时只能拿这一段拼正文：后面的文字层页/零散缓存若跳过缺口
+     * 一起拼进来，页起点和原 PDF 页码就会错位。
+     */
+    fun contiguousPrefix(pages: List<Pair<Int, String>>): List<Pair<Int, String>> {
+        val sorted = pages.sortedBy { it.first }
+        val out = ArrayList<Pair<Int, String>>()
+        var expect = 0
+        for (page in sorted) {
+            if (page.first != expect) break
+            out += page
+            expect++
+        }
+        return out
+    }
+
     /** 从 URI 末段或文件名里取书名（去掉路径和扩展名），供清页眉比对。 */
     fun titleFromPath(path: String?): String? {
         val name = path?.trim().orEmpty()

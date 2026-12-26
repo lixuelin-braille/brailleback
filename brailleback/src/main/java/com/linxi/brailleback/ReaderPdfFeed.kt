@@ -36,6 +36,15 @@ internal data class PdfFeed(
     val hasMore: Boolean get() = nextPage < totalPages
 }
 
+/** 再次打开已读扫描件时，直接交给阅读器的缓存正文信息。 */
+internal data class CachedPdfFeed(
+    val uri: Uri,
+    val title: String?,
+    val totalPages: Int,
+    val nextPage: Int,
+    val pageStarts: IntArray,
+)
+
 /** 一次续认识几页：与 PdfOcrActivity 的首批一致，后台跑，不必等太久。 */
 private const val FEED_PAGES_PER_RUN = 6
 
@@ -64,6 +73,27 @@ internal fun BrailleReaderActivity.attachPdfFeedFromIntent() {
         mPdfFeed = PdfFeed(source, next, total, PdfOcrPages.titleFromPath(source.lastPathSegment))
         Log.i(BrailleReaderActivity.LOG_TAG, "pdf feed attached: next=${next + 1}/$total")
     }
+}
+
+/**
+ * 再次打开已读扫描件：不经过识别页，直接用已有缓存正文进阅读器。
+ *
+ * 原 PDF 同时作为进度键与翻译缓存键；断点若还没到最后一页，后台续认会在
+ * [enablePdfFeedAuto] 里自动接上，界面保持安静。
+ */
+internal fun BrailleReaderActivity.attachCachedPdfFeed(feed: CachedPdfFeed) {
+    mDocumentLayout = null
+    mProgressKeyUri = feed.uri.toString()
+    mTranslationCacheUri = feed.uri
+    mPdfPageStarts = feed.pageStarts
+    BookshelfController.removeTemporaryPdfOcrEntries(this)
+    mPdfFeed = if (feed.nextPage in 0 until feed.totalPages) {
+        PdfFeed(feed.uri, feed.nextPage, feed.totalPages, feed.title)
+    } else {
+        null
+    }
+    Log.i(BrailleReaderActivity.LOG_TAG,
+        "pdf cache attached: next=${feed.nextPage + 1}/${feed.totalPages} pages=${feed.pageStarts.size}")
 }
 
 /** 初始正文能读了就开自动续认：默认认到最后一页，不等用户翻到底。 */
