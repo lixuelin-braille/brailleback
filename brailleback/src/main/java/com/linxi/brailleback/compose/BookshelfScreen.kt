@@ -442,24 +442,17 @@ private fun ShelfDialogs(
             )
         }
 
-        is BookshelfDialog.BatchFormat -> AlertDialog(
-            onDismissRequest = actions::onDismissDialog,
-            title = { Text(labels.batch.formatTitle) },
-            text = {
-                // 格式列表就用菜单式的文字按钮，不用单选控件：读屏念「第几项、共几项」
-                // 靠列表本身，单选控件在这里只是多一层要摸。
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    dialog.labels.forEachIndexed { index, label ->
-                        TextButton(onClick = { actions.onBatchFormatPicked(index) }) {
-                            Text(labels.batch.formatItem.format(label, dialog.descriptions.getOrElse(index) { "" }))
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = actions::onDismissDialog) { Text(labels.cancel) }
-            },
+        // 与阅读器格式弹窗共用同一个 ListDialog：整行合并语义、逐条可聚焦、带说明。
+        // 格式顺序与文案统一来自 ExportFormatCatalog，不再单独写一套 AlertDialog+TextButton。
+        is BookshelfDialog.BatchFormat -> ListDialog(
+            ListDialogSpec(
+                title = labels.batch.formatTitle,
+                labels = dialog.labels,
+                cancelLabel = labels.cancel,
+                descriptions = dialog.descriptions,
+            ),
+            onPick = actions::onBatchFormatPicked,
+            onDismiss = actions::onDismissDialog,
         )
 
         is BookshelfDialog.Filter -> AlertDialog(
@@ -527,6 +520,9 @@ private fun BookRow(
             }
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
+        // 视觉上的书名与副行只负责显示：它们的文字语义若并进父节点，父节点的
+        // contentDescription 与合并出来的 text 会被读屏先后念两遍（真机书架实测
+        // 「贝伦与露西恩：插图本…」连读两次）。父节点只保留 entry.description 一条。
         Text(
             text = entry.name,
             // 视觉显示保留；读屏统一只念父节点的 entry.description，避免整条念两遍。

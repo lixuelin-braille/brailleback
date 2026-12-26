@@ -140,7 +140,7 @@ class OpenWithContractTest {
         assertTrue("缺少 onNewIntent（singleTop 复用）", homeActivity.contains("override fun onNewIntent"))
         // 复用既有书架写入与阅读器加载通道，不另拼偏好键。
         assertTrue("未复用 recordRecent", intake.contains("BookshelfActivity.recordRecent"))
-        assertTrue("未走既有 EXTRA_URI 通道", intake.contains("BrailleReaderActivity.EXTRA_URI"))
+        assertTrue("未走统一阅读器路由", intake.contains("BookshelfController.readerIntent("))
         assertFalse("禁止自己拼书架偏好", intake.contains("PREFS_NAME"))
     }
 

@@ -52,8 +52,7 @@ internal enum class ToolboxGroup(val titleRes: Int) {
  * 顺序（先读手头的字，再转文字、再统一格式、再拆分大书，查点位，摸图，处理公式与乐谱，
  * 最后导出打印），不要按字母或笔画重排。标题复用既有功能页的标题文案，不另起一套叫法。
  *
- * 九条都无条件列出：实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
- * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
+ * 九条都无条件列出：入口不做任何开关门控；实验性只体现在摘要文案「（实验功能）」上。
  * 读屏用户看不到界面上的 beta 标记，所以这件事只能靠文案说清。
  */
 internal enum class ToolboxTool(
@@ -85,7 +84,7 @@ internal enum class ToolboxTool(
     /** 乐谱翻译：MusicXML 或简谱进，盲文点位出（2026-12-14 新增，与数理化并列）。 */
     MUSIC(R.string.music_title, R.string.toolbox_music_summary, ToolboxGroup.FORMULA_MUSIC),
 
-    /** 触觉图导出。实验功能：用户 2026-11-28 明确要求收进工具箱，故不读 TactileExperiment 开关。 */
+    /** 触觉图导出。实验功能：用户 2026-11-28 明确要求收进工具箱，入口无条件列出。 */
     EXPORT(
         R.string.tactile_export_title,
         R.string.toolbox_export_summary,

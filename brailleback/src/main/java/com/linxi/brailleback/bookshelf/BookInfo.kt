@@ -71,6 +71,7 @@ internal fun titleSourceWins(next: TitleSource, current: TitleSource): Boolean =
  * @property progress 书架要念的进度形态（见 BookProgress）
  * @property openedAt 上次打开时间（毫秒），0 = 旧数据未知
  * @property sizeBytes 文件字节数，-1 = 没查到（别念成 0 字节）
+ * @property wordCount 解析时算出的总字数（缓存值），null = 该格式不可靠或还没算过
  * @property source URI 来源类型
  */
 internal data class BookInfo(
@@ -82,4 +83,5 @@ internal data class BookInfo(
     val openedAt: Long,
     val sizeBytes: Long,
     val source: BookSource,
+    val wordCount: Int? = null,
 )

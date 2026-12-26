@@ -4,7 +4,8 @@
  * 书架条目朗读与排序的纯逻辑单测（零 Android 依赖，不依赖 Robolectric）。
  *
  * 守的是两件用户能直接听出来的事：
- * 1「一本书念什么」—— 百分比只在算得出来时出现，且不能念「已读 0%」；
+ * // 1「一本书念什么」—— 格式 + 统一百分比（未读 0% / 已读 X% / 已读完 100%）+ 可选缓存字数；
+ *    不再念「已读 x/y 方」；
  * 2「谁在最上面」—— 最近打开的必须置顶，同一分钟打开的两本也要有稳定次序。
  */
 
@@ -177,7 +178,7 @@ class BookshelfControllerTest {
     fun percentFloorsAndCapsAt99WhileUnfinished() {
         // 68% 的常规定位。
         assertEquals(68, readPercent(680, 1000))
-        // 0.5%：向下取整是 0（书架现在念「未读」，不再念「已读 0%」）。
+        // 0.5%：readPercent 返回 0；书架展示层会把已开读的 0% 抬到 1%，未读仍是「未读 0%」。
         assertEquals(0, readPercent(1, 200))
         // 99.6% 封顶 99：没到流末尾就不许念 100%。
         assertEquals(99, readPercent(996, 1000))
@@ -196,6 +197,54 @@ class BookshelfControllerTest {
         assertNull(readPercent(500, 0))
         assertNull(readPercent(500, -1))
         assertNull(readPercent(0, 1000))
+    }
+
+    // ------------------------------------------------ 书架条目：格式 / 进度 / 字数（源码契约）
+
+    @Test
+    fun shelfCardCarriesFormatPercentAndOptionalWordCountInOneDescription() {
+        val path = listOf(
+            "brailleback/src/main/java/com/linxi/brailleback/compose/BookshelfController.kt",
+            "../brailleback/src/main/java/com/linxi/brailleback/compose/BookshelfController.kt",
+        ).map({ java.io.File(it) }).first { it.isFile }.readText()
+        // 格式标签来自统一规则，不再只写宽泛类型。
+        assertEquals(true, path.contains("BookFormats.specificExt(info.kind, info.ext)"))
+        // 进度统一百分比：未读 0% / 已读 X% / 已读完 100%。
+        assertEquals(true, path.contains("BookProgress.percentOf(view)"))
+        assertEquals(false, path.contains("bookshelf_progress_cells"))
+        // 字数从缓存读，不在渲染时实时统计；0/null 省略。
+        assertEquals(true, path.contains("BookWordCountStore.read(activity, book.uri)"))
+        assertEquals(true, path.contains("BookWordCount.displayCount(info.wordCount)"))
+        // 视觉副行也带格式、进度、字数（有才放）。
+        assertEquals(true, path.contains("listOf(formatText, progressText, wordsText, timeLabel)"))
+        // 读屏文案仍只有父节点这一条，字数并入同一句而不是另起播报。
+        assertEquals(true, path.contains("name, formatText, progressText, wordsPart, timeLabel"))
+    }
+
+    @Test
+    fun wordCountIsCachedAtImportAndParseButNeverForPartialScannedPdf() {
+        val reader = listOf(
+            "brailleback/src/main/java/com/linxi/brailleback/ReaderFileLoader.kt",
+            "../brailleback/src/main/java/com/linxi/brailleback/ReaderFileLoader.kt",
+        ).map({ java.io.File(it) }).first { it.isFile }.readText()
+        assertEquals(true, reader.contains("BookWordCountStore.write(applicationContext, wordCountUri"))
+        assertEquals(true, reader.contains("if (!incomplete && !scannedFeedPending)"))
+        assertEquals(true, reader.contains("BookWordCount.isCountableFormat(ext)"))
+
+        val feed = listOf(
+            "brailleback/src/main/java/com/linxi/brailleback/ReaderPdfFeed.kt",
+            "../brailleback/src/main/java/com/linxi/brailleback/ReaderPdfFeed.kt",
+        ).map({ java.io.File(it) }).first { it.isFile }.readText()
+        assertEquals(true, feed.contains("cacheScannedWordCountIfComplete()"))
+        assertEquals(true, feed.contains("if (mPdfFeed != null) return"))
+        assertEquals(true, feed.contains("BookWordCountStore.write(applicationContext, key, it)"))
+
+        val controller = listOf(
+            "brailleback/src/main/java/com/linxi/brailleback/compose/BookshelfController.kt",
+            "../brailleback/src/main/java/com/linxi/brailleback/compose/BookshelfController.kt",
+        ).map({ java.io.File(it) }).first { it.isFile }.readText()
+        assertEquals(true, controller.contains("BookWordCount.isPlainTextExt(ext)"))
+        assertEquals(true, controller.contains("BookWordCountStore.remove(activity, uri)"))
     }
 
     @Test

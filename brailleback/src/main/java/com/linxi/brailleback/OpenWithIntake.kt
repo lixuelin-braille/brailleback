@@ -22,8 +22,11 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import com.googlecode.eyesfree.utils.LogUtils
+import com.linxi.brailleback.bookshelf.BookKinds
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.reader.OpenWithFormats
 
 /** 一次「外部打开」请求解析后的结果。 */
@@ -77,7 +80,7 @@ internal object OpenWithIntake {
     }
 
     /**
-     * 把文件交给阅读器：持久化读权限 → 记进书架 → 走现有 EXTRA_URI 通道加载。
+     * 把文件交给阅读器：持久化读权限 → 记进书架 → 按类型走统一阅读器路由加载。
      *
      * 不支持的格式在这里就用中文提示挡住，不进阅读器，避免用户听一串加载失败。
      */
@@ -95,21 +98,13 @@ internal object OpenWithIntake {
                 activity.startActivity(intent)
             } catch (e: Exception) {
                 LogUtils.logWithTag(Log.ERROR, TAG, "转交拍照识字失败：%s", e.toString())
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.open_with_failed, e.message ?: ""),
-                    Toast.LENGTH_LONG,
-                ).show()
+                feedback(activity, activity.getString(R.string.open_with_failed, e.message ?: ""))
             }
             return
         }
         if (OpenWithFormats.isUnsupported(file.ext)) {
             Log.w(TAG, "不支持的外部文件 ext=${file.ext} uri=${file.uri}")
-            Toast.makeText(
-                activity,
-                activity.getString(R.string.braille_reader_unsupported_format, file.ext),
-                Toast.LENGTH_LONG,
-            ).show()
+            feedback(activity, activity.getString(R.string.braille_reader_unsupported_format, file.ext))
             return
         }
         takeReadPermission(activity, file.uri)
@@ -122,20 +117,24 @@ internal object OpenWithIntake {
         // 书架「最近」先落一条：解码/翻译要跑一会儿，用户此刻就想在书架里看到这本书。
         // 阅读器解码成功后还会再记一次（同一 uri 去重置顶），不影响数据。
         BookshelfActivity.recordRecent(activity, file.uri.toString(), name)
-        val intent = Intent(activity, BrailleReaderActivity::class.java).apply {
-            putExtra(BrailleReaderActivity.EXTRA_URI, file.uri.toString())
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        // 与书架 / 工具导入同一路由：按扩展名判定的通道拼阅读器 Intent，统一落到
+        // BrailleReaderActivity，不另起阅读界面；记不住的类型留给阅读器通道再补。
+        val kind = BookKinds.of(file.ext, null)
+        val intent = BookshelfController.readerIntent(activity, file.uri, kind)
         try {
             activity.startActivity(intent)
         } catch (e: Exception) {
             LogUtils.logWithTag(Log.ERROR, TAG, "转交阅读器失败：%s", e.toString())
-            Toast.makeText(
-                activity,
-                activity.getString(R.string.open_with_failed, e.message ?: ""),
-                Toast.LENGTH_LONG,
-            ).show()
+            feedback(activity, activity.getString(R.string.open_with_failed, e.message ?: ""))
         }
+    }
+
+    /** 统一反馈：读屏走 announce，无读屏才弹 Toast；与阅读器 notifyUser 同一口径。 */
+    private fun feedback(activity: Activity, message: CharSequence) {
+        activity.window?.decorView?.announceForAccessibility(message)
+        val am = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val readerOn = am?.isEnabled == true && am.isTouchExplorationEnabled
+        if (!readerOn) Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
     // ------------------------------------------------------------------
