@@ -355,19 +355,16 @@ internal class BookshelfController(
         }
 
         /**
-         * 长按条目 = 像系统文件管理器一样，在该条目旁弹出单本操作菜单。
+         * 长按条目 = 在屏幕底部弹出单本操作面板，方便直接摸屏幕下方找到。
          *
          * 批量导出仍从上方「批量导出」按钮进入多选；进入多选后长按只切换勾选，
          * 避免把「批量选书」误当成「打开单本菜单」。
          */
         override fun onShowBookMenu(entry: BookshelfEntry) {
-            val index = entries.indexOfFirst { it === entry }.takeIf { it >= 0 }
-                ?: entries.indexOfFirst { it.uri == entry.uri }
             dialog = BookshelfDialog.Menu(
                 entry = entry,
                 title = entry.name,
-                anchored = true,
-                anchorIndex = index,
+                bottomSheet = true,
             )
         }
 
@@ -378,7 +375,7 @@ internal class BookshelfController(
                 return
             }
             val only = picked.single()
-            dialog = BookshelfDialog.Menu(only, only.name, anchored = false)
+            dialog = BookshelfDialog.Menu(only, only.name, bottomSheet = false)
         }
 
         override fun onDismissDialog() {
