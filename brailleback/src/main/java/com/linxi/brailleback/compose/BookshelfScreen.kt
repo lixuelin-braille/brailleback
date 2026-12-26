@@ -11,28 +11,46 @@
  * 选中时点条目是勾选/取消，不是打开书——批量期间误点一下就把用户踢进阅读器，
  * 后面勾的全丢；长按在选中模式下也只切换勾选。
  *
- * 2026-12-12 同日：长按条目改成「进多选并选上这一本」（用户要求），
+ * 2026-12-12 同日：长按条目曾改成「进多选并选上这一本」（用户要求），
  * 原来的单本菜单（打开/重命名/重识别/删除）挪到多选工具栏的「更多操作」。
+ * 2026-12-26：改回像手机文件管理器那样，长按书目直接在该条目旁弹出操作卡片；
+ * 打开/重命名/删除排在上方三个快捷项，重新识别/取消列在下面。
+ * 批量导出仍从「批量导出」按钮进入多选。
  */
 
 package com.linxi.brailleback.compose
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,12 +65,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.linxi.brailleback.bookshelf.BookKind
 import com.linxi.brailleback.bookshelf.BookInfo
@@ -118,8 +141,13 @@ internal data class FilterOption(val kind: BookKind?, val label: String)
 
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
-    /** 单本菜单：打开 / 重命名 / 重识别 / 删除。入口是多选工具栏的「更多操作」。 */
-    data class Menu(val entry: BookshelfEntry, val title: String) : BookshelfDialog
+    /** 单本菜单：打开 / 重命名 / 重新识别 / 删除。长按书目时贴在该条目旁弹出；批量工具栏的更多操作仍用居中对话框。 */
+    data class Menu(
+        val entry: BookshelfEntry,
+        val title: String,
+        val anchored: Boolean = true,
+        val anchorIndex: Int = -1,
+    ) : BookshelfDialog
 
     data class DeleteConfirm(val uri: String, val title: String, val message: String) : BookshelfDialog
 
@@ -141,8 +169,8 @@ internal interface BookshelfActions {
     fun onImport()
     fun onOpen(entry: BookshelfEntry)
 
-    /** 长按条目：进入多选并把这一本选上（不再是弹菜单）。 */
-    fun onEnterSelection(entry: BookshelfEntry)
+    /** 长按条目：像文件管理器一样，在该条目旁弹出单本操作菜单。 */
+    fun onShowBookMenu(entry: BookshelfEntry)
     fun onDismissDialog()
     fun onMenuOpen(entry: BookshelfEntry)
     fun onMenuRename(entry: BookshelfEntry)
@@ -237,6 +265,9 @@ internal fun BookshelfScreen(
                 actions = actions,
                 emptyText = filter.emptyText.ifEmpty { labels.empty },
                 firstFocus = firstFocus,
+                menuIndex = (dialog as? BookshelfDialog.Menu)
+                    ?.takeIf { it.anchored }
+                    ?.anchorIndex,
             )
         }
     }
@@ -258,6 +289,7 @@ private fun LazyListScope.shelfItems(
     actions: BookshelfActions,
     emptyText: String,
     firstFocus: FocusRequester,
+    menuIndex: Int?,
 ) {
     if (entries.isEmpty()) {
         item(key = "empty") {
@@ -348,12 +380,15 @@ private fun LazyListScope.shelfItems(
             selectedLabel = labels.batch.selected,
             unselectedLabel = labels.batch.unselected,
             focusRequester = if (index == 0) firstFocus else null,
+            menuOpen = !selecting && menuIndex == index,
+            labels = labels,
+            actions = actions,
             onClick = {
                 if (selecting) actions.onBatchToggle(entry) else actions.onOpen(entry)
             },
             onLongClick = {
-                // 多选模式下长按也是切换勾选：此时长按弹单本菜单会让人以为没进多选。
-                if (selecting) actions.onBatchToggle(entry) else actions.onEnterSelection(entry)
+                // 多选模式下长按仍切换勾选；平时长按在该书目旁弹出操作卡片。
+                if (selecting) actions.onBatchToggle(entry) else actions.onShowBookMenu(entry)
             },
         )
     }
@@ -366,7 +401,7 @@ private fun ShelfDialogs(
     actions: BookshelfActions,
 ) {
     when (dialog) {
-        is BookshelfDialog.Menu -> AlertDialog(
+        is BookshelfDialog.Menu -> if (!dialog.anchored) AlertDialog(
             onDismissRequest = actions::onDismissDialog,
             title = { Text(dialog.title) },
             text = {
@@ -473,40 +508,152 @@ private fun BookRow(
     checked: Boolean,
     selectedLabel: String,
     unselectedLabel: String,
+    menuOpen: Boolean,
+    labels: BookshelfLabels,
+    actions: BookshelfActions,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     focusRequester: FocusRequester? = null,
 ) {
+    Box(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .then(
+                    // 第一行挂焦点请求器：切换筛选后把无障碍/键盘焦点直接放到这一行，
+                    // 读屏随即念出「书名，类型，进度，时间」，不用用户自己摸回列表头。
+                    if (focusRequester != null) {
+                        Modifier.focusRequester(focusRequester).focusable()
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = entry.description
+                    if (selecting) stateDescription = if (checked) selectedLabel else unselectedLabel
+                }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (entry.meta.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = entry.meta,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // 和手机文件管理器一致：长按哪本书，就在那本书旁边弹出操作卡片，不再把焦点/按钮放到列表顶部。
+        if (menuOpen) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = actions::onDismissDialog,
+                modifier = Modifier.width(260.dp),
+                offset = DpOffset(12.dp, 0.dp),
+            ) {
+                BookActionMenu(entry, labels, actions)
+            }
+        }
+    }
+}
+
+/** 文件管理器式长按卡片：上面三个带图标的快捷项，下面两行文字操作。 */
+@Composable
+private fun BookActionMenu(
+    entry: BookshelfEntry,
+    labels: BookshelfLabels,
+    actions: BookshelfActions,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            BookMenuQuickAction(Icons.Filled.PlayArrow, labels.open) {
+                actions.onMenuOpen(entry)
+            }
+            BookMenuQuickAction(Icons.Filled.Edit, labels.rename) {
+                actions.onMenuRename(entry)
+            }
+            BookMenuQuickAction(Icons.Filled.Delete, labels.delete, destructive = true) {
+                actions.onMenuDelete(entry)
+            }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 8.dp))
+        BookMenuListAction(Icons.Filled.Refresh, labels.reocr) {
+            actions.onMenuReocr(entry)
+        }
+        BookMenuListAction(Icons.Filled.Close, labels.cancel) {
+            actions.onDismissDialog()
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BookMenuQuickAction(
+    icon: ImageVector,
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .then(
-                // 第一行挂焦点请求器：切换筛选后把无障碍/键盘焦点直接放到这一行，
-                // 读屏随即念出「书名，类型，进度，时间」，不用用户自己摸回列表头。
-                if (focusRequester != null) {
-                    Modifier.focusRequester(focusRequester).focusable()
-                } else {
-                    Modifier
-                },
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = entry.description
-                if (selecting) stateDescription = if (checked) selectedLabel else unselectedLabel
-            }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .weight(1f)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = entry.name,
-            style = MaterialTheme.typography.bodyLarge,
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(24.dp),
         )
-        if (entry.meta.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = entry.meta,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun BookMenuListAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+        )
     }
 }

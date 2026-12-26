@@ -355,20 +355,20 @@ internal class BookshelfController(
         }
 
         /**
-         * 长按条目 = 进多选并选上这一本。
+         * 长按条目 = 像系统文件管理器一样，在该条目旁弹出单本操作菜单。
          *
-         * 以前长按弹「打开/重命名/重识别/删除」菜单；改成多选入口后，那些单本动作
-         * 移到多选工具栏的「更多操作」里——长按一下就能连着勾几本，比先点「批量导出」
-         * 再找书快得多。
+         * 批量导出仍从上方「批量导出」按钮进入多选；进入多选后长按只切换勾选，
+         * 避免把「批量选书」误当成「打开单本菜单」。
          */
-        override fun onEnterSelection(entry: BookshelfEntry) {
-            if (!selecting) {
-                selecting = true
-                selected = emptySet()
-            }
-            selected = selected + entry.uri
-            announceBatch(
-                activity.getString(R.string.bookshelf_batch_item_selected, entry.name))
+        override fun onShowBookMenu(entry: BookshelfEntry) {
+            val index = entries.indexOfFirst { it === entry }.takeIf { it >= 0 }
+                ?: entries.indexOfFirst { it.uri == entry.uri }
+            dialog = BookshelfDialog.Menu(
+                entry = entry,
+                title = entry.name,
+                anchored = true,
+                anchorIndex = index,
+            )
         }
 
         override fun onBatchMore() {
@@ -378,7 +378,7 @@ internal class BookshelfController(
                 return
             }
             val only = picked.single()
-            dialog = BookshelfDialog.Menu(only, only.name)
+            dialog = BookshelfDialog.Menu(only, only.name, anchored = false)
         }
 
         override fun onDismissDialog() {

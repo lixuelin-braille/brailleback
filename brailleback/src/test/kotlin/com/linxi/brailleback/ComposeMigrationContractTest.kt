@@ -476,6 +476,14 @@ class ComposeMigrationContractTest {
         val screen = compose("BookshelfScreen.kt")
         assertTrue("书架顶栏不该再有清空按钮",
             !screen.contains("actions::onClear"))
+        assertTrue("长按应在书目旁弹出操作卡片", screen.contains("DropdownMenu("))
+        assertTrue("长按应调用单本菜单入口", screen.contains("actions.onShowBookMenu(entry)"))
+        assertTrue("长按卡片应包含三个顶排快捷项和下方文字操作",
+            screen.contains("BookMenuQuickAction(") && screen.contains("BookMenuListAction("))
+        val showMenu = controller.substringAfter("override fun onShowBookMenu(entry: BookshelfEntry)")
+            .substringBefore("override fun onBatchMore()")
+        assertTrue("长按应打开单本菜单", showMenu.contains("BookshelfDialog.Menu("))
+        assertFalse("长按不应再自动进入批量选择", showMenu.contains("selecting = true"))
     }
 
     @Test
