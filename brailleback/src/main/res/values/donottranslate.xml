@@ -41,7 +41,6 @@
     </string-array>
     <string name="pref_category_miscellaneous_key">category_miscellaneous</string>
     <string name="pref_category_developer_key">category_developer</string>
-  <string name="pref_category_stability_key">category_stability</string>
     <string name="pref_connection_protocol_key">connection_protocol</string>
     <string name="pref_connection_transport_key">connection_transport</string>
     <string-array name="pref_connection_transport_values">

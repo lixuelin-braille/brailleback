@@ -115,6 +115,9 @@
     <string name="braille_reader_prev_page">Previous page</string>
     <string name="braille_reader_next_page">Next page</string>
     <string name="braille_reader_translator_pending">Translation is starting; reading the original text for now</string>
+    <string name="braille_reader_translator_pending_status">Showing the original text; braille translation pending</string>
+    <string name="braille_reader_opening">Opening…</string>
+    <string name="braille_reader_translating_status">Translating…</string>
     <string name="braille_reader_translator_unavailable">Translation did not start; reading the original text</string>
     <string name="braille_reader_export_wait_translate">Translation is still running — the export dialog will open as soon as it finishes.</string>
     <string name="braille_reader_export_need_translate">Export needs braille, but the translation service is not ready. Reading the original text for now; try exporting again once translation is available.</string>
@@ -212,7 +215,7 @@
     <string name="braille_reader_page_cells">Page %1$d / %2$d · %3$d cells</string>
     <string name="braille_reader_loaded">Loaded, %1$d pages</string>
     <string name="braille_reader_toc">Contents</string>
-    <string name="braille_reader_bookmark">Bookmark</string>
+    <string name="braille_reader_bookmark">Add bookmark</string>
     <string name="braille_reader_goto">Go to</string>
     <string name="braille_reader_no_content">Open a file first</string>
     <string name="braille_reader_toc_title">Contents</string>
@@ -229,7 +232,8 @@
     <string name="braille_reader_toc_jump_not_found">"Chapter %1$d not found"</string>
     <string name="braille_reader_toc_jump_multiple">"Multiple chapter %1$d found, choose one"</string>
     <string name="braille_reader_toc_back_to_blocks">"Back to chapter blocks"</string>
-    <string name="braille_reader_bookmarks_title">Bookmarks</string>
+    <string name="braille_reader_bookmarks_title">Bookmark list</string>
+    <string name="braille_reader_bookmarks_title_count">Bookmark list (%1$d)</string>
     <string name="braille_reader_bm_item">p.%1$d  %2$s</string>
     <string name="braille_reader_bm_added">Bookmarked page %1$d</string>
     <string name="braille_reader_bm_exists">Page %1$d is already bookmarked</string>
@@ -249,6 +253,9 @@
     <string name="braille_reader_bm_folder_desc">See all bookmarks in this book: edit note, go to, delete</string>
     <string name="braille_reader_goto_title">Go to page</string>
     <string name="braille_reader_goto_hint">1 - %1$d</string>
+    <string name="braille_reader_number_invalid">Enter a number from 1 to %1$d</string>
+    <string name="braille_reader_toc_loading">Recognizing table of contents…</string>
+    <string name="braille_reader_toc_fallback_title">Contents (grouped by page; no chapters recognized)</string>
     <string name="braille_reader_page_only">Page %1$d of %2$d</string>
     <string name="braille_reader_page_line">Line %1$d of %2$d</string>
     <string name="braille_reader_page_line_title">Go to line on this page</string>
@@ -258,10 +265,13 @@
     <string name="braille_reader_page_scrubber">Page %1$d of %2$d</string>
     <string name="braille_reader_page_scrubber_action">Enter page number</string>
     <string name="braille_reader_page_percent">%1$d%%</string>
-    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <!-- Shelf item: format (TXT/EPUB/PDF/BRF or score/math document), unified percent, optional word count -->
     <string name="bookshelf_progress_percent">%1$d%% read</string>
-    <string name="bookshelf_progress_done">finished</string>
-    <string name="bookshelf_progress_unread">not started</string>
+    <string name="bookshelf_progress_done">finished 100%</string>
+    <string name="bookshelf_progress_unread">not started 0%</string>
+    <string name="bookshelf_progress_cells">%1$d/%2$d cells read</string>
+    <string name="bookshelf_words_count">%1$d characters</string>
+    <string name="bookshelf_desc_word_part">", %1$d characters"</string>
     <string name="bookshelf_kind_music">score</string>
     <string name="bookshelf_kind_math">math document</string>
     <string name="bookshelf_kind_braille">braille book</string>
@@ -275,10 +285,11 @@
     <string name="bookshelf_filter_option">%1$s, %2$d books</string>
     <string name="bookshelf_filter_empty">no %1$s yet</string>
     <string name="bookshelf_filter_kind_math">math</string>
-    <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s, last opened %4$s</string>
-    <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
-    <string name="bookshelf_item_desc_progress_no_kind">%1$s, %2$s, last opened %3$s</string>
-    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s, %2$s</string>
+    <!-- Order: title, format, progress, optional word count (%4$s carries its own separator when present), last opened -->
+    <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s%4$s, last opened %5$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s%4$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s, %2$s%3$s, last opened %4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s, %2$s%3$s</string>
     <string name="braille_reader_font_size">Font</string>
     <string name="braille_reader_layout_preserve_title">Keep original book layout</string>
     <string name="braille_reader_layout_preserve_desc_on">On: keeps original line breaks, leading blanks and blank lines; no auto reflow</string>
@@ -291,8 +302,10 @@
     <string name="braille_reader_export">Export as braille</string>
     <string name="braille_reader_export_setup_title">"Export"</string>
     <string name="braille_reader_export_setup_start">"Start export (%1$s, %2$d cells per line, %3$d lines per page, %4$s)"</string>
-    <string name="braille_reader_export_setup_edit">"Open Braille export settings"</string>
-    <string name="braille_reader_export_setup_edit_desc">"Format, cells per line, lines per page and page numbers live in settings; this screen only exports with them."</string>
+    <string name="braille_reader_export_setup_start_simple">"Start export (%1$s)"</string>
+    <string name="braille_reader_export_setup_no_layout_hint">"This format does not use cells per line or page numbers"</string>
+    <string name="braille_reader_export_setup_edit">"Open Braille export settings for more options"</string>
+    <string name="braille_reader_export_setup_edit_desc">"Lines per page, page numbers, splitting and export folder live in settings; format and cells changed here stay in sync."</string>
     <string name="braille_reader_export_setup_pages_on">"page numbers on"</string>
     <string name="braille_reader_export_setup_pages_off">"page numbers off"</string>
     <string name="braille_reader_export_setup_hint_live">"Current settings: %1$d cells per line from the connected display"</string>
@@ -313,7 +326,12 @@
     <string name="braille_reader_export_fmt_toc">Table of contents (braille)</string>
     <string name="braille_reader_export_fmt_toc_desc">Chapter titles with leader dots and page numbers, saved as its own BRF file. Page numbers follow the body export layout, so they match the page headers.</string>
     <string name="braille_reader_export_preparing">Preparing to export…</string>
+    <string name="braille_reader_export_progress_working">Exporting…</string>
     <string name="braille_reader_export_done">Exported: %1$s</string>
+    <string name="braille_reader_export_folder">Folder: %1$s</string>
+    <string name="braille_reader_export_done_title">Export complete</string>
+    <string name="braille_reader_export_open_folder">Open containing folder</string>
+    <string name="braille_reader_export_open_failed">Could not open the folder; the file is in %1$s</string>
     <string name="braille_reader_export_orig_done">Original file saved unchanged: %1$s</string>
     <string name="braille_reader_export_hanzi_done">Chinese text exported: %1$s; %2$d marks need a check</string>
     <string name="braille_reader_export_hanzi_header">[Back-translated] %1$d places could not be decided and are marked ?</string>
@@ -343,6 +361,11 @@
     <string name="braille_reader_audit_item_noline">"Item %1$d of %2$d, %3$s"</string>
     <string name="braille_reader_audit_omitted">"%1$d more not shown"</string>
     <string name="braille_reader_audit_skipped">"The check did not finish, so layout problems are unknown"</string>
+    <string name="braille_reader_audit_skipped_items">"Not checked: %1$s"</string>
+    <string name="braille_reader_audit_skipped_unmapped">"Unmapped characters (the current table provides no character set)"</string>
+    <string name="braille_reader_audit_skipped_contraction">"Contraction density (the export stream has no segmented syllables)"</string>
+    <string name="braille_reader_audit_skipped_txt">"Plain-text export skips the layout check"</string>
+    <string name="braille_reader_audit_readback_fail">"Read-back check failed; the file may be incomplete"</string>
     <string name="braille_reader_export_geometry_title">Choose page layout</string>
     <string name="braille_reader_export_geometry_follow">Use the braille display: %1$d cells × %2$d lines (follows the device)</string>
     <string name="braille_reader_export_geometry_hint_connected">Braille display connected: the device reports %1$d cells, so layouts can follow it.</string>
@@ -980,7 +1003,7 @@
         <item>Device care: allow background activity for this app</item>
     </string-array>
 
-    <!-- 实验功能：触觉图导出（默认关闭，见 TactileExperiment）。文案供 TalkBack 朗读。 -->
+    <!-- 实验功能：触觉图导出。文案供 TalkBack 朗读。 -->
     <string name="tactile_export_title">Tactile image export</string>
     <string name="tactile_export_back">Back</string>
     <string name="tactile_export_first_hint">Experimental feature: turn an image into a printable raised tactile picture.</string>

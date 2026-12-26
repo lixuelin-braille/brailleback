@@ -144,6 +144,9 @@
     <string name="braille_reader_at_start">"已经是书的开头了。"</string>
     <string name="braille_reader_at_end">"已经是书的末尾了。"</string>
     <string name="braille_reader_translator_pending">"翻译服务启动中，先读原文"</string>
+    <string name="braille_reader_translator_pending_status">"当前按原文显示，盲文翻译待启动"</string>
+    <string name="braille_reader_opening">"正在打开…"</string>
+    <string name="braille_reader_translating_status">"正在翻译…"</string>
     <string name="braille_reader_translator_unavailable">"翻译服务没启动，先按原文读"</string>
     <string name="braille_reader_export_wait_translate">"正在翻译，翻完就自动打开导出。"</string>
     <string name="braille_reader_export_need_translate">"导出需要盲文，但翻译服务还没就绪。现在按原文显示，等翻译可用后再导出。"</string>
@@ -180,7 +183,7 @@
     <string name="braille_reader_page_cells">"第 %1$d / %2$d 页 · %3$d 方"</string>
     <string name="braille_reader_loaded">"已加载，共 %1$d 页"</string>
     <string name="braille_reader_toc">"目录"</string>
-    <string name="braille_reader_bookmark">"书签"</string>
+    <string name="braille_reader_bookmark">"加书签"</string>
     <string name="braille_reader_goto">"跳页"</string>
     <string name="braille_reader_no_content">"请先打开文件"</string>
     <string name="braille_reader_first_page">"已经是第一页"</string>
@@ -201,7 +204,8 @@
     <string name="braille_reader_toc_jump_not_found">"没有找到第 %1$d 章"</string>
     <string name="braille_reader_toc_jump_multiple">"找到多个第 %1$d 章，请选择"</string>
     <string name="braille_reader_toc_back_to_blocks">"返回分章目录"</string>
-    <string name="braille_reader_bookmarks_title">"书签"</string>
+    <string name="braille_reader_bookmarks_title">"书签夹"</string>
+    <string name="braille_reader_bookmarks_title_count">"书签夹（共 %1$d 条）"</string>
     <string name="braille_reader_bm_item">"第%1$d页  %2$s"</string>
     <string name="braille_reader_bm_added">"已添加书签：第 %1$d 页"</string>
     <string name="braille_reader_bm_exists">"第 %1$d 页已在书签中"</string>
@@ -221,6 +225,9 @@
     <string name="braille_reader_bm_folder_desc">"查看这本书的全部书签，可改备注、跳转、删除"</string>
     <string name="braille_reader_goto_title">"跳到指定页"</string>
     <string name="braille_reader_goto_hint">"1 - %1$d"</string>
+    <string name="braille_reader_number_invalid">"请输入 1 到 %1$d 之间的数字"</string>
+    <string name="braille_reader_toc_loading">"正在识别目录…"</string>
+    <string name="braille_reader_toc_fallback_title">"目录（按页分组，未识别到章节）"</string>
     <string name="braille_reader_page_only">"第 %1$d / %2$d 页"</string>
     <string name="braille_reader_page_line">"第 %1$d 行 / 共 %2$d 行"</string>
     <string name="braille_reader_page_line_title">"跳到本页指定行"</string>
@@ -230,10 +237,13 @@
     <string name="braille_reader_page_scrubber">"第 %1$d 页 共 %2$d 页"</string>
     <string name="braille_reader_page_scrubber_action">"输入页码"</string>
     <string name="braille_reader_page_percent">"%1$d%%"</string>
-    <!-- 书架条目朗读：已读百分比（只算得出来时才念） -->
+    <!-- 书架条目：格式（TXT/EPUB/PDF/BRF 或 乐谱/数理化）、统一百分比进度、可选总字数 -->
     <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
-    <string name="bookshelf_progress_done">"已读完"</string>
-    <string name="bookshelf_progress_unread">"未读"</string>
+    <string name="bookshelf_progress_done">"已读完 100%"</string>
+    <string name="bookshelf_progress_unread">"未读 0%"</string>
+    <string name="bookshelf_progress_cells">"已读 %1$d/%2$d 方"</string>
+    <string name="bookshelf_words_count">"%1$d 字"</string>
+    <string name="bookshelf_desc_word_part">"，%1$d 字"</string>
     <string name="bookshelf_kind_music">"乐谱"</string>
     <string name="bookshelf_kind_math">"数理化文档"</string>
     <string name="bookshelf_kind_braille">"盲文电子书"</string>
@@ -247,10 +257,11 @@
     <string name="bookshelf_filter_option">"%1$s %2$d 本"</string>
     <string name="bookshelf_filter_empty">"没有%1$s"</string>
     <string name="bookshelf_filter_kind_math">"数理化"</string>
-    <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
-    <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
-    <string name="bookshelf_item_desc_progress_no_kind">%1$s，%2$s，上次打开 %3$s</string>
-    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s，%2$s</string>
+    <!-- 顺序：书名，格式，进度，可选字数（%4$s 自带分隔，无字数时为空），上次打开时间 -->
+    <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s%4$s，上次打开 %5$s</string>
+    <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s%4$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s，%2$s%3$s，上次打开 %4$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s，%2$s%3$s</string>
     <string name="braille_reader_font_size">"字号"</string>
     <string name="braille_reader_layout_preserve_title">"原样保留原书排版"</string>
     <string name="braille_reader_layout_preserve_desc_on">"已开启：保留原书换行、行首空方与空行，不自动折行"</string>
@@ -263,8 +274,10 @@
     <string name="braille_reader_export">"导出为盲文"</string>
     <string name="braille_reader_export_setup_title">"导出"</string>
     <string name="braille_reader_export_setup_start">"开始导出（%1$s，每行 %2$d 方，每页 %3$d 行，%4$s）"</string>
-    <string name="braille_reader_export_setup_edit">"去「盲文导出设置」修改格式与版面"</string>
-    <string name="braille_reader_export_setup_edit_desc">"格式、每行方数、每页行数、页码都在设置页；这里只按设置导，不能再临时改。"</string>
+    <string name="braille_reader_export_setup_start_simple">"开始导出（%1$s）"</string>
+    <string name="braille_reader_export_setup_no_layout_hint">"这个格式不按每行方数或页码排版"</string>
+    <string name="braille_reader_export_setup_edit">"去「盲文导出设置」修改更多设置"</string>
+    <string name="braille_reader_export_setup_edit_desc">"每页行数、页码、拆分与导出目录等更多设置在设置页；这里改的格式和方数会同步过去。"</string>
     <string name="braille_reader_export_setup_pages_on">"带页码"</string>
     <string name="braille_reader_export_setup_pages_off">"不带页码"</string>
     <string name="braille_reader_export_setup_hint_live">"当前设置：每行方数取连接的点显器 %1$d 方"</string>
@@ -285,7 +298,12 @@
     <string name="braille_reader_export_fmt_toc">"目录（盲文）"</string>
     <string name="braille_reader_export_fmt_toc_desc">"章节标题加引导点和页码，存成单独的 BRF。页码按正文导出的版面算，和正文页眉上的页码一致。"</string>
     <string name="braille_reader_export_preparing">"正在导出，请稍候…"</string>
+    <string name="braille_reader_export_progress_working">"正在导出…"</string>
     <string name="braille_reader_export_done">"已导出：%1$s"</string>
+    <string name="braille_reader_export_folder">"位置：%1$s"</string>
+    <string name="braille_reader_export_done_title">"导出完成"</string>
+    <string name="braille_reader_export_open_folder">"打开所在目录"</string>
+    <string name="braille_reader_export_open_failed">"无法打开所在目录，文件在：%1$s"</string>
     <string name="braille_reader_export_orig_done">"已原样保存原文件：%1$s"</string>
     <string name="braille_reader_export_hanzi_done">"已导出汉字版：%1$s；有 %2$d 处标了问号，需要核对"</string>
     <string name="braille_reader_export_hanzi_header">"【反译】共 %1$d 处不确定，已标出"</string>
@@ -315,6 +333,11 @@
     <string name="braille_reader_audit_item_noline">"第 %1$d 条，共 %2$d 条，%3$s"</string>
     <string name="braille_reader_audit_omitted">"其余 %1$d 条已省略"</string>
     <string name="braille_reader_audit_skipped">"这次体检没做完，没法确认有没有排版问题"</string>
+    <string name="braille_reader_audit_skipped_items">"未执行检查：%1$s"</string>
+    <string name="braille_reader_audit_skipped_unmapped">"未覆盖字符（当前朗读表不提供字符集）"</string>
+    <string name="braille_reader_audit_skipped_contraction">"缩写密度（导出流不含分词语节）"</string>
+    <string name="braille_reader_audit_skipped_txt">"纯文本导出未执行版式体检"</string>
+    <string name="braille_reader_audit_readback_fail">"写后回读校验未通过，文件可能不完整"</string>
     <string name="braille_reader_export_geometry_title">"选择版面（每行方数 × 每页数行）"</string>
     <string name="braille_reader_export_geometry_follow">"按点显器：%1$d 方 × %2$d 行（跟随设备）"</string>
     <string name="braille_reader_export_geometry_hint_connected">"已连接点显器，设备上报 %1$d 方，可以按它排版"</string>
@@ -782,7 +805,7 @@
         <item>设备保护里允许本应用后台活动</item>
     </string-array>
 
-    <!-- 实验功能：触觉图导出（默认关闭，见 TactileExperiment）。 -->
+    <!-- 实验功能：触觉图导出。 -->
     <string name="tactile_export_title">触觉图导出</string>
     <string name="tactile_export_back">返回</string>
     <string name="tactile_export_first_hint">实验功能：把图片导出成可触摸的凸起图。</string>
