@@ -29,6 +29,7 @@ import com.linxi.brailleback.isOpeningPunctuation
  * necessary, to explicitly mark the first braille position after a string of
  * removable break points as an unremovable break point.
  */
+@Suppress("TooManyFunctions") // 换行/断点/段落/光标算法同属一个排版状态机，拆分会共享大量内部表
 abstract class WrapStrategy {
 
     protected var mContent: Content? = null

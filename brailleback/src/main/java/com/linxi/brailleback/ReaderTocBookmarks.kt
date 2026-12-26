@@ -46,6 +46,12 @@ internal fun BrailleReaderActivity.showToc() {
     }
     val table = mCellSpans as? CellPositionSource
     if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
+        // 章节检测在后台跑，大书要等几秒：先弹只读占位并播报「正在识别」，
+        // 免得盲人以为点了没反应。关闭弹窗会取消检测。
+        readerDialog = ReaderDialog.Loading(
+            getString(R.string.braille_reader_toc_title),
+            getString(R.string.braille_reader_toc_loading))
+        announce(getString(R.string.braille_reader_toc_loading))
         scheduleTocDetect(table)
         return
     }
@@ -96,12 +102,12 @@ private fun BrailleReaderActivity.applyTocChapters(
     table: CellPositionSource,
 ) {
     if (chapters.size < 2) {
-        showPageGroupedToc(table)
+        showPageGroupedToc(table, fallback = true)
         return
     }
     val targets = mapChaptersToStream(chapters, table)
     if (targets.size != chapters.size) {
-        showPageGroupedToc(table)
+        showPageGroupedToc(table, fallback = true)
         return
     }
     val groups = ReaderChapters.group(chapters)
@@ -441,8 +447,14 @@ internal fun chapterTextOffsets(
         }
     }
 
-    /** 兜底目录：按页分组，条目数控制在 [BrailleReaderActivity.TOC_MAX_ENTRIES] 以内，尽量带上首行预览。 */
-internal fun BrailleReaderActivity.showPageGroupedToc(table: CellPositionSource?) {
+    /**
+     * 兜底目录：按页分组，条目数控制在 [BrailleReaderActivity.TOC_MAX_ENTRIES] 以内，尽量带上首行预览。
+     * [fallback] 为 true 表示章节识别没成功/没识别到，标题里要明说，别让用户以为这本书本来就没有目录。
+     */
+internal fun BrailleReaderActivity.showPageGroupedToc(
+        table: CellPositionSource?,
+        fallback: Boolean = false,
+    ) {
         mTocChapters = emptyList()
         mTocGroups = emptyList()
         mTocTargets = emptyList()
@@ -474,7 +486,8 @@ internal fun BrailleReaderActivity.showPageGroupedToc(table: CellPositionSource?
             u = last + 1
         }
         readerDialog = ReaderDialog.Toc(
-            getString(R.string.braille_reader_toc_title), labels, targets,
+            getString(if (fallback) R.string.braille_reader_toc_fallback_title else R.string.braille_reader_toc_title),
+            labels, targets,
             focusIndex = currentGroup)
     }
 
@@ -562,8 +575,7 @@ internal fun BrailleReaderActivity.onTocJumpCancel() {
 internal fun BrailleReaderActivity.onTocJumpConfirmed(raw: String) {
         val number = ReaderChapterNumbers.parseInput(raw)
         if (number == null) {
-            Toast.makeText(this, R.string.braille_reader_toc_jump_invalid,
-                Toast.LENGTH_SHORT).show()
+            notifyUser(R.string.braille_reader_toc_jump_invalid, Toast.LENGTH_SHORT)
             return
         }
         val table = mCellSpans as? CellPositionSource
@@ -576,9 +588,7 @@ internal fun BrailleReaderActivity.onTocJumpConfirmed(raw: String) {
             ReaderChapterNumbers.parseChapterNumber(mTocChapters[it].title) == number
         }
         if (allMatches.isEmpty()) {
-            Toast.makeText(this, getString(
-                R.string.braille_reader_toc_jump_not_found, number),
-                Toast.LENGTH_SHORT).show()
+            notifyUser(getString(R.string.braille_reader_toc_jump_not_found, number), Toast.LENGTH_SHORT)
             return
         }
         val currentVolume = groupIndexForChapter(mTocGroups, currentChapter)

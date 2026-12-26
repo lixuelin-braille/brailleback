@@ -138,6 +138,7 @@ internal fun ScrubberBar(
     // 手势里要读的值都用 rememberUpdatedState 拿「最新的那一份」：
     // 翻译还在跑时 totalUnits/行数会跳变，一旦把这些当 pointerInput 的 key，
     // 手势会被中途重建，拖动只认按下那一刻的坐标（表现为「拖不到末尾」）。
+    val currentIndex = rememberUpdatedState(index)
     val currentMaxIndex = rememberUpdatedState(maxIndex)
     val currentCount = rememberUpdatedState(count)
     val currentOnSeek = rememberUpdatedState(onSeek)
@@ -174,21 +175,23 @@ internal fun ScrubberBar(
                         (count - 2).coerceAtLeast(0),
                     )
                     setProgress { target ->
+                        // 回调可能被读屏持有到重组之后：状态与回调都读最新一份，
+                        // 不能捕获组合时的旧闭包值（总数/回调一路跳变时尤其明显）。
                         val hit = scrubberHitForAdjust(
-                            index = index,
+                            index = currentIndex.value,
                             target = target.roundToInt(),
-                            maxIndex = maxIndex,
-                            overflowEnabled = overflowEnabled,
+                            maxIndex = currentMaxIndex.value,
+                            overflowEnabled = currentOverflowEnabled.value,
                         )
                         when {
-                            hit.overflow != 0 -> onOverflow(hit.overflow)
-                            hit.index >= 0 -> onSeek(hit.index)
+                            hit.overflow != 0 -> currentOnOverflow.value(hit.overflow)
+                            hit.index >= 0 -> currentOnSeek.value(hit.index)
                         }
                         true
                     }
                 }
                 onClick(label = actionLabel) {
-                    onEdit()
+                    currentOnEdit.value()
                     true
                 }
             },

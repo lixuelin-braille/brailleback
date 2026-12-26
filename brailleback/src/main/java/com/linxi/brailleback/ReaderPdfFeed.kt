@@ -23,6 +23,8 @@ import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_NEXT_PAGE
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_PAGE_STARTS
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_PDF_URI
+import com.linxi.brailleback.bookshelf.BookWordCount
+import com.linxi.brailleback.bookshelf.BookWordCountStore
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_TOTAL_PAGES
 import com.linxi.brailleback.ocr.PdfOcrExtractor
 import com.linxi.brailleback.ocr.PdfOcrPages
@@ -135,6 +137,7 @@ internal fun BrailleReaderActivity.pumpPdfFeed() {
 
 /** 后台认下一批：只碰缓存与 OCR，不碰界面字段。 */
 private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
+    mPdfFeedThread = Thread.currentThread()
     var next = feed.nextPage
     var failure: String? = null
     val pages = ArrayList<Pair<Int, String>>()
@@ -145,7 +148,8 @@ private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
     } else {
         try {
             var fresh = 0
-            while (next < feed.totalPages) {
+            // 销毁 / 停止时被 interrupt：循环条件直接收尾，不再往后认。
+            while (next < feed.totalPages && !Thread.currentThread().isInterrupted) {
                 val cached = extractor.isCached(next)
                 if (!cached && fresh >= FEED_PAGES_PER_RUN) break
                 if (!cached) fresh++
@@ -156,6 +160,7 @@ private fun BrailleReaderActivity.recognizePdfFeed(feed: PdfFeed) {
         } finally {
             extractor.close()
             engine.close()
+            mPdfFeedThread = null
         }
     }
     val joined = if (pages.isEmpty()) null else PdfOcrPages.joinWithPageStarts(pages, feed.bookTitle)
@@ -200,6 +205,7 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     if (text.isBlank()) {
         // 这一批整批没字（全空白页）：页起点已记下，断点已前进，接着认下一批。
         appendPdfPageStarts(pageStarts, mSourceText.length + sep.length)
+        cacheScannedWordCountIfComplete()
         pumpPdfFeed()
         return
     }
@@ -219,6 +225,8 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     // 这一批在全书原文里的起点：逐段翻译给的是「批内下标」，直接追进表会全指到书开头。
     appendPdfPageStarts(pageStarts, textBase)
     appendSourceText(delta)
+    // 全部分页 OCR 完成（feed 已无后续）才按逻辑 PDF uri 缓存总字数；分批途中不写半本假数。
+    cacheScannedWordCountIfComplete()
     startPdfBatchTranslation(feed, translator, delta, base)
 }
 
@@ -239,6 +247,7 @@ private fun BrailleReaderActivity.appendPdfRawBatch(
     appendPdfPageStarts(pageStarts, textBase)
     appendSourceText(delta)
     appendPlainTextStream(delta)
+    cacheScannedWordCountIfComplete()
     mAnnouncedEnd = false
     Log.i(BrailleReaderActivity.LOG_TAG,
         "pdf feed appended source: +${delta.length} total=${mSourceText.length} " +
@@ -260,7 +269,7 @@ private fun BrailleReaderActivity.startPdfBatchTranslation(
     val cacheTable = translationTableName()
     // 追加这一批译文前先撤掉前缀标记：中途被杀时不会把半批当完整缓存复用。
     ReaderTranslationCache.invalidateMarker(this, cacheUri, cacheTable)
-    Thread({
+    val translateThread = Thread({
         translateParagraphs(delta, translator,
             onPersist = { deltaText, deltaCells ->
                 ReaderTranslationCache.append(
@@ -271,7 +280,24 @@ private fun BrailleReaderActivity.startPdfBatchTranslation(
                     onPdfTranslationChunk(chunk, base, cacheUri, cacheTable)
                 }
             })
-    }, "pdf-feed-translate").start()
+    }, "pdf-feed-translate")
+    mPdfFeedTranslateThread = translateThread
+    translateThread.start()
+}
+
+/** 全部分页 OCR 完成后在后台统计并按逻辑 PDF uri 缓存字数；未完成或盲文/乐谱不写。 */
+private fun BrailleReaderActivity.cacheScannedWordCountIfComplete() {
+    if (mPdfFeed != null) return
+    val key = mProgressKeyUri ?: return
+    val snapshot = mSourceText
+    if (snapshot.isEmpty()) return
+    Thread({
+        runCatching {
+            BookWordCount.count(snapshot)?.let {
+                BookWordCountStore.write(applicationContext, key, it)
+            }
+        }
+    }, "pdf-word-count").start()
 }
 
 /** 一批译文的分片回流：追加盲文流，全部落完后推进下一批。 */
@@ -281,8 +307,11 @@ private fun BrailleReaderActivity.onPdfTranslationChunk(
     cacheUri: Uri,
     cacheTable: String,
 ) {
-    if (isFinishing || isDestroyed) {
+    // 销毁 / 停止：界面已收尾，或翻译线程被 interrupt，就不再追加点位。
+    val interrupted = mPdfFeedTranslateThread?.isInterrupted == true
+    if (isFinishing || isDestroyed || interrupted) {
         mPdfFeedTranslating = false
+        mPdfFeedTranslateThread = null
         return
     }
     if (chunk.text.isNotEmpty()) {
@@ -291,6 +320,7 @@ private fun BrailleReaderActivity.onPdfTranslationChunk(
     if (chunk.done) {
         // 这一批才落完，下一批接着来：两批的流尾不能交错。
         mPdfFeedTranslating = false
+        mPdfFeedTranslateThread = null
         val stopped = mCancelTranslate
         mCancelTranslate = false
         if (!stopped && chunk.failedAtParagraph == 0) {

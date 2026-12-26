@@ -14,6 +14,7 @@ import com.linxi.brailleback.ReaderSegment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import android.net.Uri
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** 阅读器界面静态文案（取自资源，Screen 不碰 Context）。 */
@@ -72,16 +76,12 @@ internal data class ReaderUiState(
     val fontSizeSp: Int = 18,
     /** 有没有可读内容。没有时不摆一排停用按钮，只留提示与字号。 */
     val hasContent: Boolean = false,
-    val prevEnabled: Boolean = false,
-    val nextEnabled: Boolean = false,
     val tocEnabled: Boolean = false,
     val bookmarkEnabled: Boolean = false,
-    val gotoEnabled: Boolean = false,
-    val exportEnabled: Boolean = false,
-    /** 「翻译」按钮能不能点：只有明眼文字（需要翻译的那种）才有意义。 */
-    val translateEnabled: Boolean = false,
     /** 「更多」按钮：有正文才摆出来。 */
     val moreEnabled: Boolean = false,
+    /** 常驻状态条：加载中 / 当前按原文 / 翻译中 / 部分失败；空串表示不显示。 */
+    val statusText: String = "",
 )
 
 /**
@@ -190,15 +190,73 @@ internal sealed interface ReaderDialog {
         val labels: List<String>,
         val offsets: List<Int>,
     ) : ReaderDialog
-    data class Goto(val title: String, val hint: String) : ReaderDialog
-    /** 跳到本页第 N 行：标题 + 可输入范围提示。 */
-    data class PageLine(val title: String, val hint: String) : ReaderDialog
-    /** 导出：标题、条目、每条的说明，以及弹窗顶部「方数从哪来」一句。 */
+    /** 清空全部书签的二次确认：确认后才真正清空，取消什么都不做。 */
+    data class ClearAllBookmarks(
+        val title: String,
+        val message: String,
+        val confirmLabel: String,
+        val cancelLabel: String,
+    ) : ReaderDialog
+    /** 打开/识别失败兜底：说明原因，给「重试 / 返回书架」两条路。 */
+    data class OpenFailed(
+        val title: String,
+        val message: String,
+        val retryLabel: String,
+        val backLabel: String,
+    ) : ReaderDialog
+    /** 跳页：范围内校验由弹窗做，[invalidMessage] 在输错/越界时显示并播报。 */
+    data class Goto(
+        val title: String,
+        val hint: String,
+        val max: Int,
+        val invalidMessage: String,
+    ) : ReaderDialog
+    /** 跳到本页第 N 行：标题 + 可输入范围提示 + 上限与错误文案。 */
+    data class PageLine(
+        val title: String,
+        val hint: String,
+        val max: Int,
+        val invalidMessage: String,
+    ) : ReaderDialog
+    /** 后台任务进行中的占位弹窗（如目录识别）；不可选项，只有取消/返回。 */
+    data class Loading(val title: String, val message: String) : ReaderDialog
+    /** 内嵌图文档逐张 OCR：显示当前识别进度，提供「取消」按钮停止后续图片。 */
+    data class OcrProgress(
+        val title: String,
+        val message: String,
+        val cancelLabel: String,
+    ) : ReaderDialog
+    /** 导出主弹窗：开始导出 / 格式 / 方数 / 设置页，顶部一句「方数从哪来」。 */
     data class ExportFormat(
         val title: String,
         val labels: List<String>,
         val descriptions: List<String>,
         val hint: String,
+    ) : ReaderDialog
+    /** 导出格式选择：六种格式，每条带用途说明；当前项标签已带「（当前）」。 */
+    data class ExportFormatChoices(
+        val title: String,
+        val labels: List<String>,
+        val descriptions: List<String>,
+    ) : ReaderDialog
+    /** 导出版面方数选择：跟随点显 / 固定档 / 自定义…；当前项标签已带「（当前）」。 */
+    data class ExportCells(
+        val title: String,
+        val labels: List<String>,
+        val descriptions: List<String>,
+    ) : ReaderDialog
+    /**
+     * 导出自定义版面：每行方数 16–40、每页行数 1–60，预填当前有效值。
+     * 校验失败内联报错且不关窗；取消回到导出主弹窗。
+     */
+    data class ExportCustomGeometry(
+        val title: String,
+        val cellsHint: String,
+        val linesHint: String,
+        val initialCells: String,
+        val initialLines: String,
+        val cellsInvalid: String,
+        val linesInvalid: String,
     ) : ReaderDialog
     /**
      * 导出进度：确定进度给 [progress]（0..1），null 表示不确定进度。
@@ -210,6 +268,17 @@ internal sealed interface ReaderDialog {
         val cancelLabel: String,
         val progress: Float? = null,
         val cancelEnabled: Boolean = true,
+    ) : ReaderDialog
+    /**
+     * 导出完成卡：把结果、所在文件夹和「打开所在目录」一起摆在屏上，
+     * 不再只弹一句转瞬即逝的 Toast。folderUri 为 null 时只展示位置不摆打开按钮。
+     */
+    data class ExportDone(
+        val title: String,
+        val message: String,
+        val folderUri: Uri?,
+        val openFolderLabel: String,
+        val closeLabel: String,
     ) : ReaderDialog
     data class FontSize(val title: String, val labels: List<String>) : ReaderDialog
     /** 翻译菜单：标题、条目、每条的说明、以及每条对应的动作。 */
@@ -265,8 +334,8 @@ internal sealed interface ReaderDialog {
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
 internal enum class TranslateAction { RETRY, STOP, CLEAR_CACHE }
 
-/** 「更多」菜单里的动作：翻译、查找、摘录导出、字号、导出。 */
-internal enum class MoreAction { TRANSLATE, FIND, EXCERPT, BOOKMARKS, FONT, LAYOUT, EXPORT }
+/** 「更多」菜单里的动作：翻译、摘录导出、书签、字号、排版、导出。 */
+internal enum class MoreAction { TRANSLATE, EXCERPT, BOOKMARKS, FONT, LAYOUT, EXPORT }
 
 @Composable
 internal fun BrailleReaderScreen(
@@ -291,6 +360,15 @@ internal fun BrailleReaderScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (uiState.statusText.isNotBlank()) {
+                Text(
+                    text = uiState.statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             ReaderBodyList(
                 modifier = Modifier.weight(1f),
                 uiState = uiState,
@@ -415,14 +493,21 @@ private fun ReaderDialogHost(
     when (dialog) {
         null -> Unit
         is ReaderDialog.Toc, is ReaderDialog.TocVolumes,
-        is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters -> TocDialogHost(dialog, labels, actions)
-        is ReaderDialog.DeleteBookmark, is ReaderDialog.Goto,
+        is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters,
+        is ReaderDialog.Loading -> TocDialogHost(dialog, labels, actions)
+        is ReaderDialog.DeleteBookmark, is ReaderDialog.ClearAllBookmarks,
+        is ReaderDialog.Goto,
         is ReaderDialog.PageLine -> PageDialogHost(dialog, labels, actions, scroll)
-        is ReaderDialog.ExportFormat, is ReaderDialog.ExportProgress ->
+        is ReaderDialog.OpenFailed -> OpenFailedDialog(
+            dialog, actions.dialogs.onRetryOpen, actions.dialogs.onBackToShelf)
+        is ReaderDialog.ExportFormat, is ReaderDialog.ExportFormatChoices,
+        is ReaderDialog.ExportCells, is ReaderDialog.ExportCustomGeometry,
+        is ReaderDialog.ExportProgress, is ReaderDialog.ExportDone ->
             ExportDialogHost(dialog, labels, actions)
         is ReaderDialog.FontSize, is ReaderDialog.Translate,
         is ReaderDialog.More -> MoreDialogHost(dialog, labels, actions)
         is ReaderDialog.FindInput, is ReaderDialog.FindHits -> FindDialogHost(dialog, labels, actions)
+        is ReaderDialog.OcrProgress -> OcrProgressDialog(dialog, actions.dialogs.onOcrCancel)
         // 剩下的种类多、每条都短：跳章、书签列表、书签操作、备注、体检清单。
         // 新增弹窗类型时在这条线上补进来，别往上面加。
         else -> MiscDialogHost(dialog, labels, actions)
@@ -436,11 +521,20 @@ private fun TocDialogHost(
     labels: ReaderLabels,
     actions: ReaderActionBundle,
 ) {
+    // 目录层：平铺 / 卷 / 块 / 章 四层列表长得一模一样，只差标题和条目；
+    // 识别中同样挂在这里显示只读占位，防止盲人以为点击没反应。
     val spec = when (dialog) {
         is ReaderDialog.Toc -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.TocVolumes -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.TocChapters -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.TocBlocks -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        is ReaderDialog.Loading -> {
+            ListDialog(
+                ListDialogSpec(dialog.title, emptyList(), labels.cancel,
+                    hint = dialog.message, rowSelectable = false),
+                onPick = {}, onDismiss = actions.dialogs.onDismissDialog)
+            return
+        }
         else -> return
     }
     ListDialog(
@@ -474,16 +568,23 @@ private fun PageDialogHost(
         is ReaderDialog.DeleteBookmark -> ListDialog(
             ListDialogSpec(dialog.title, dialog.labels, labels.cancel),
             onPick = d.onDeletePick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ClearAllBookmarks -> ListDialog(
+            ListDialogSpec(
+                dialog.title, listOf(dialog.message), dialog.cancelLabel,
+                confirmLabel = dialog.confirmLabel, rowSelectable = false),
+            onPick = {}, onConfirm = d.bookmarks.onClearConfirm,
+            onDismiss = d.bookmarks.onClearCancel)
         is ReaderDialog.Goto -> GotoDialog(dialog, labels, d.onGotoConfirm, d.onDismissDialog)
         is ReaderDialog.PageLine -> NumberInputDialog(
-            title = dialog.title, hint = dialog.hint, okLabel = labels.ok,
-            cancelLabel = labels.cancel, onConfirm = scroll.line.onConfirm,
-            onDismiss = d.onDismissDialog)
+            title = dialog.title, hint = dialog.hint, max = dialog.max,
+            invalidMessage = dialog.invalidMessage,
+            okLabel = labels.ok, cancelLabel = labels.cancel,
+            onConfirm = scroll.line.onConfirm, onDismiss = d.onDismissDialog)
         else -> Unit
     }
 }
 
-/** 导出：只读展示当期设置 + 「开始导出 / 回设置页」两条路。 */
+/** 导出：当前设置展示 + 「开始导出 / 格式 / 方数 / 回设置页」四条路。 */
 @Composable
 private fun ExportDialogHost(
     dialog: ReaderDialog?,
@@ -496,9 +597,22 @@ private fun ExportDialogHost(
             ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
                 descriptions = dialog.descriptions, hint = dialog.hint),
             onPick = d.onExportPick, onDismiss = d.onDismissDialog)
+        is ReaderDialog.ExportFormatChoices -> ListDialog(
+            ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
+                descriptions = dialog.descriptions),
+            onPick = d.onExportFormatPick, onDismiss = d.onExportFormatBack)
+        is ReaderDialog.ExportCells -> ExportCellsDialog(
+            dialog, labels, d.onExportCellsPick, d.onExportCellsBack)
+        is ReaderDialog.ExportCustomGeometry -> CustomGeometryDialog(
+            dialog, labels, d.onExportCustomConfirm, d.onExportCustomCancel)
         is ReaderDialog.ExportProgress -> ExportProgressDialog(
             dialog = dialog,
             onCancel = d.onExportCancel,
+        )
+        is ReaderDialog.ExportDone -> ExportDoneDialog(
+            dialog = dialog,
+            onRevealFolder = d.onShowExportFolder,
+            onDismiss = d.onDismissDialog,
         )
         else -> Unit
     }

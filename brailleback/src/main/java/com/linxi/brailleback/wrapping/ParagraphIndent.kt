@@ -129,19 +129,7 @@ object ParagraphIndent {
         val textToCell = translation.textToBraillePositions
         val cellToText = translation.brailleToTextPositions
 
-        // 每个段首把「原文自带的缩进空格 + 空行换行符翻出的空白方」整段
-        // 换成恰好两格空白。微信读书的段间是空行，若只合并空格、不合并
-        // 换行空方，段首就会叠成四方，像“1750年…”这种正好 40 方的日期行
-        // 会被挤到下一行。换行本身仍由 WrapStrategy 的 split point 强制断行。
-        val edits = ArrayList<IndentEdit>(starts.size)
-        var lastAnchor = -1
-        for (start in starts) {
-            val edit = buildIndentEdit(start, text, textToCell, cells)
-            if (edit != null && edit.rangeEnd != lastAnchor) {
-                lastAnchor = edit.rangeEnd
-                edits.add(edit)
-            }
-        }
+        val edits = collectEdits(text, starts, cells, textToCell)
         if (edits.isEmpty()) {
             return translation
         }
@@ -203,12 +191,34 @@ object ParagraphIndent {
         return TranslationResult(newCells, newTextToCell, newCellToText, newCursor)
     }
 
-    /** 为单个段首计算要替换的空白格区间；段尾之外或重复锚点由调用方忽略。 */
-    private fun buildIndentEdit(
-        start: Int,
+    /**
+     * 每个段首把「原文自带的缩进空格 + 空行换行符翻出的空白方」整段换成恰好
+     * 两格空白。微信读书的段间是空行，若只合并空格、不合并换行空方，段首就会
+     * 叠成四方，像“1750年…”这种正好 40 方的日期行会被挤到下一行。换行本身仍由
+     * WrapStrategy 的 split point 强制断行。
+     */
+    private fun collectEdits(
         text: CharSequence?,
-        textToCell: IntArray,
+        starts: IntArray,
         cells: ByteArray,
+        textToCell: IntArray,
+    ): List<IndentEdit> {
+        val edits = ArrayList<IndentEdit>(starts.size)
+        var lastAnchor = -1
+        for (start in starts) {
+            val edit = editForStart(text, start, cells, textToCell, lastAnchor) ?: continue
+            lastAnchor = edit.rangeEnd
+            edits.add(edit)
+        }
+        return edits
+    }
+
+    private fun editForStart(
+        text: CharSequence?,
+        start: Int,
+        cells: ByteArray,
+        textToCell: IntArray,
+        lastAnchor: Int,
     ): IndentEdit? {
         var effectiveStart = start
         if (text != null) {
@@ -222,6 +232,7 @@ object ParagraphIndent {
         } else {
             cells.size
         }).coerceIn(0, cells.size)
+        if (anchor == lastAnchor) return null
         var spaceTextStart = effectiveStart
         while (spaceTextStart > 0 && text != null &&
             isParagraphGapChar(text[spaceTextStart - 1])
@@ -235,8 +246,8 @@ object ParagraphIndent {
         } else {
             anchor
         }
-        // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向
-        // 上一字符的实字格；只有候选区间全是空方才真的把它们合并掉。
+        // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向上一字符的
+        // 实字格；只有候选区间全是空方才真的把它们合并掉。
         val rangeStart = if ((candidateStart until anchor).all { cells[it] == 0.toByte() }) {
             candidateStart
         } else {

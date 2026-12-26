@@ -37,8 +37,7 @@ internal fun BrailleReaderActivity.togglePreserveLayout() {
         if (next) R.string.braille_reader_layout_preserve_on
         else R.string.braille_reader_layout_reflow_on
     )
-    announce(message)
-    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    notifyUser(message, Toast.LENGTH_SHORT)
     val uri = mFileUri
     if (uri != null) {
         loadBytes(uri, resetPosition = false)

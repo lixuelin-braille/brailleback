@@ -179,6 +179,26 @@ class ReaderSourceModelTest {
         assertEquals(listOf("出版说明", "正文正常", "参考文献"), view.focusSegments)
     }
 
+    /** 段落计数与原 split('\n') 口径一致（含空段/末尾换行），且同一原文重复构建结果稳定。 */
+    @Test
+    fun paragraphCountMatchesSplitSemanticsAndCaches() {
+        val source = "甲\n\n乙\n"
+        val spans = spansFor(source)
+        // split('\n') -> ["甲", "", "乙", ""] 共 4 段
+        val first = ReaderSourceModel.build(
+            ReaderSourceKind.TEXT, source, "", spans,
+            offset = 0, count = source.length, currentUnit = 0, totalUnits = 1,
+        )
+        assertEquals(4, first.paragraphCount)
+        assertEquals(0, first.paragraphIndex)
+        val second = ReaderSourceModel.build(
+            ReaderSourceKind.TEXT, source, "", spans,
+            offset = source.length, count = 1, currentUnit = 0, totalUnits = 1,
+        )
+        assertEquals(4, second.paragraphCount)
+        assertEquals(3, second.paragraphIndex)
+    }
+
     /** 构造逐字对齐的格级跨度（测试桩）。 */
     private fun spansFor(source: String): List<CellSource> {
         return source.mapIndexed { i, ch ->

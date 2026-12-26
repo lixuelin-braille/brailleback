@@ -13,8 +13,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.linxi.brailleback.bookshelf.BookWordCount
+import com.linxi.brailleback.bookshelf.BookWordCountStore
 import com.linxi.brailleback.ocr.EmbeddedImageOcr
 import com.linxi.brailleback.compose.BookshelfController
+import com.linxi.brailleback.compose.ReaderDialog
 import com.linxi.brailleback.bookshelf.TitleSource
 import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
@@ -59,10 +62,14 @@ internal fun BrailleReaderActivity.loadFile(uri: Uri, targetOffset: Int? = null)
         try {
             loadBytes(uri, resetPosition = true, targetOffset = targetOffset)
         } catch (e: Exception) {
-            Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+            setReaderStatus("")
+            val msg = loadFailureText(e)
+            notifyUser(msg, Toast.LENGTH_LONG)
             if (e.isPermissionDenial()) {
                 pendingRecoverOffset = targetOffset
                 askForFileAgain()
+            } else {
+                openOpenFailedDialog(msg)
             }
         }
     }
@@ -176,11 +183,18 @@ private fun BrailleReaderActivity.cachedScannedPdf(uri: Uri): CachedScannedPdf? 
      *   null 则按 [resetPosition] 决定从 0 还是按比例保持。
      */
 internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, targetOffset: Int? = null) {
+        // 大书解码在后台可能要等：进线程前先给常驻状态与一次播报，别让用户对着空屏猜。
+        setReaderStatus(getString(R.string.braille_reader_opening))
+        announce(getString(R.string.braille_reader_opening))
         // 本次加载代际号：进入后台线程前取好，回调回到主线程时比对，代际已变说明
         // 用户又开了新书/重读过，旧结果一律丢弃，不弹旧 Toast、不启动旧翻译、不覆盖标题/流。
         val myGen = nextLoadGeneration()
         // 排版模式在进后台线前拍快照：解码与 setBrailleStream 使用同一口径。
         val preserveLayout = isPreserveLayoutEnabled()
+        // 扫描件分批：此时正文只是第一批，等全部分页 OCR 完再算字数，不缓存半本假数。
+        val scannedFeedPending = mPdfFeed != null
+        // 字数归属的书：扫描临时 txt 归原 PDF（与进度键同一口径）。
+        val wordCountUri = mProgressKeyUri ?: uri.toString()
         // 读文件 + 解码是 IO/CPU 密集操作（txt/bdo 可能数 MB），放在后台线程，
         // 避免阻塞主线程导致打开大书时卡顿/ANR；UI 更新（startTranslation /
         // setBrailleStream）回到主线程执行。失败时在主线程 Toast 提示。
@@ -329,6 +343,16 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                     ?.takeIf { it.isNotBlank() }
                     ?: name
                 text to bookName
+            } catch (e: EmbeddedOcrCancelledException) {
+                // 用户点了内嵌图 OCR 的「取消」：不弹打开失败，静默收尾并回到空状态。
+                Log.i(BrailleReaderActivity.LOG_TAG, "embedded ocr cancelled: ${e.message}")
+                runOnUiThread {
+                    if (isCurrentLoadGeneration(myGen)) {
+                        if (readerDialog is ReaderDialog.OcrProgress) readerDialog = null
+                        setReaderStatus("")
+                    }
+                }
+                null
             } catch (e: ScannedPdfException) {
                 // 已经读过/认过的扫描件：不再进「正在识别第 X 页」，直接拿已有缓存正文进阅读器，
                 // 剩余页由阅读器自动续认。只有第 1 页起一份缓存都没有的新书才去识别页。
@@ -365,10 +389,14 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 if (!isFinishing) {
                     runOnUiThread {
                         if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
-                        Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                        setReaderStatus("")
+                        val msg = loadFailureText(e)
+                        notifyUser(msg, Toast.LENGTH_LONG)
                         if (e.isPermissionDenial()) {
                             pendingRecoverOffset = targetOffset
                             askForFileAgain()
+                        } else {
+                            openOpenFailedDialog(msg)
                         }
                     }
                 }
@@ -380,6 +408,23 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             val text = decoded.first
             val name = decoded.second
             Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
+            // 解析出完整正文后缓存总字数（纯 JVM 计数，不在这里碰界面）。
+            // 盲文点位、乐谱、缺页残本、尚未认完的扫描 PDF 都不算，避免显示假数据。
+            if (!incomplete && !scannedFeedPending) {
+                runCatching {
+                    val ext = name?.substringAfterLast('.', "").orEmpty().lowercase()
+                    val countable = BookWordCount.isCountableFormat(ext) &&
+                        !BrailleFileDecoder.isBrailleFileName(name.orEmpty()) &&
+                        MusicFileImport.classify(name.orEmpty(), text) == null &&
+                        BrailleFileDecoder.detectKind(text) ==
+                        BrailleFileDecoder.ContentKind.TEXT
+                    if (countable) {
+                        BookWordCount.count(text)?.let {
+                            BookWordCountStore.write(applicationContext, wordCountUri, it)
+                        }
+                    }
+                }.onFailure { Log.w(BrailleReaderActivity.LOG_TAG, "word count skipped: ${it.message}") }
+            }
             runOnUiThread {
                 if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
                 // 已读扫描件：把原 PDF 身份、页起点和后台续认断点挂好，再按普通原文铺正文。
@@ -402,8 +447,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 // 缺页的提醒要抢在「翻译完成」之前说，否则会被后一句播报盖掉。
                 if (incomplete) {
                     val warn = getString(R.string.braille_reader_warn_incomplete)
-                    announce(warn)
-                    Toast.makeText(this, warn, Toast.LENGTH_LONG).show()
+                    notifyUser(warn, Toast.LENGTH_LONG)
                 }
                 // 后缀本身是电子盲文（.brf/.brl/.bdo/.bdoc）就直接读点位，不送翻译：
                 // 内容启发式只在后缀不表态时才用，因为部分 BRF 的 ASCII 组成
@@ -628,6 +672,8 @@ internal fun BrailleReaderActivity.setBrailleStream(
         cellSpans: List<CellSource>? = null,
         notifyLoaded: Boolean = true,
         preserveLayout: Boolean? = null,
+        /** 实时翻译首块直接落紧凑结构：后续每 2 秒交块只做均摊 O(1) 追加，不再中途整本切档。 */
+        preferCompact: Boolean = false,
     ) {
         val oldLength = mStream.length
 val preserve = preserveLayout ?: isPreserveLayoutEnabled()
@@ -647,6 +693,7 @@ val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         // 超大盲文文件（几十兆的 brf/bdo）也走紧凑流，String 版会直接吃掉几百兆。
         // 必须等 mCellSpans 落位后再切：切档要连逐格源下标一起换。
         compactStreamIfHuge()
+        if (preferCompact && mStream !is BrailleCellStream) compactCurrentStream()
         // 换一本新内容：上一本的到头播报标记复位，别压住新书真正的文末播报。
         mAnnouncedEnd = false
         // 每进一次流记一条：同一本书若出现两条以上，说明真的重复解码/翻译了。
@@ -674,19 +721,22 @@ val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         } else if (resetPosition) {
             mOffset = 0
         } else if (oldLength > 0) {
-            // 屏幕尺寸或点显器方数变化后按位置比例还原，保持阅读进度
-            mOffset = (mOffset * mStream.length / oldLength).coerceIn(0, maxOffset())
+            // 屏幕尺寸、点显器方数或原文/译文流切换后按位置比例还原，保持阅读进度。
+            // 用 Long 计算：百万字长文的偏移乘积会超过 Int.MAX_VALUE，溢出会被夹成 0。
+            mOffset = ((mOffset.toLong() * mStream.length) / oldLength)
+                .toInt().coerceIn(0, maxOffset())
         }
-        // 续读传了 targetOffset 就保留精确到格的位置，不能再吸附到手机版面页首：
-        // 否则定位光标/逐行停下的位置会被拉回本页开头，下次还要翻好几下才找回来。
-        rebuildPageOffsets(keepPosition = effectiveTarget != null)
+        // 首屏内容已落地（或原文已铺好）：撤掉「正在打开」常驻状态；翻译链路随后会换成自己的状态。
+        setReaderStatus("")
+        // 续读传了 targetOffset，或原地换流（翻译/重排，resetPosition=false）时保留精确位置，
+        // 不能吸附到手机版面页首；只有打开新文件、重置位置时才吸附到页首。
+        rebuildPageOffsets(keepPosition = effectiveTarget != null || !resetPosition)
         // 续读就是把 mOffset 落回上次停的那一方：点显器从这一方起推，屏上行滑块
         // 也停在这一行。点显器与屏幕首字对齐（viewportAtOffset），定位光标续读时
         // 该格就是新一屏的第一方。不再额外播报「已回到上次位置」，位置本身就在屏上。
         showPage(viewportAtOffset = effectiveTarget != null)
         if (notifyLoaded) {
-            Toast.makeText(this, getString(R.string.braille_reader_loaded,
-                totalUnits()), Toast.LENGTH_SHORT).show()
+            notifyUser(getString(R.string.braille_reader_loaded, totalUnits()), Toast.LENGTH_SHORT)
         }
     }
 
@@ -759,9 +809,8 @@ private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
         showImageText(uri, name, cached)
         return
     }
-    Toast.makeText(this, R.string.ocr_working, Toast.LENGTH_SHORT).show()
-    // Toast 不一定被读屏念到：图片进来时先明确说一句，用户才知道这一两秒在干什么。
-    announce(getString(R.string.ocr_working))
+    // 图片进来时先明确说一句，用户才知道这一两秒在干什么；读屏走 announce，无读屏才 Toast。
+    notifyUser(R.string.ocr_working, Toast.LENGTH_SHORT)
     Thread {
         val text = try {
             val bitmap = decodeImage(uri)
@@ -787,7 +836,7 @@ private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
         runOnUiThread {
             if (!isFinishing) {
                 if (text.isNullOrBlank()) {
-                    Toast.makeText(this, R.string.ocr_empty, Toast.LENGTH_LONG).show()
+                    notifyUser(R.string.ocr_empty, Toast.LENGTH_LONG)
                 } else {
                     showImageText(uri, name, text)
                 }
@@ -812,6 +861,11 @@ private fun BrailleReaderActivity.imageTextCache(uri: Uri): File =
 /**
  * 图片型文档（epub/docx/pptx/odt）提取不到文字时的兜底：逐张识别图里的字。
  * 结果按 uri 缓存——一本图册认一次要几十秒，重开时不该再等一遍。
+ *
+ * 识别期间在阅读页弹出进度弹窗（当前第 i / 共 N 张），带「取消」按钮：
+ * 取消置 [BrailleReaderActivity.mEmbeddedOcrCancelled] 并中断加载线程，
+ * [EmbeddedImageOcr.run] 在当前这一张结束后停下，加载线程抛 [EmbeddedOcrCancelledException]
+ * 交给 loadBytes 静默收尾（不落缓存、不弹打开失败）。
  */
 private fun BrailleReaderActivity.embeddedImageText(
     bytes: ByteArray,
@@ -823,12 +877,61 @@ private fun BrailleReaderActivity.embeddedImageText(
     if (cache.isFile) {
         runCatching { cache.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
     }
-    val text = EmbeddedImageOcr.run(this, bytes) { message ->
-        runOnUiThread { announce(message) }
-    } ?: return null
-    OcrCacheStore.writeText(applicationContext, cache, text)
+    mEmbeddedOcrCancelled = false
+    val title = getString(R.string.reader_ocr_progress_title)
+    val working = getString(R.string.ocr_working)
+    val cancelLabel = getString(R.string.ocr_cancel)
+    runOnUiThread {
+        if (!mEmbeddedOcrCancelled && !isFinishing && !isDestroyed) {
+            readerDialog = ReaderDialog.OcrProgress(title, working, cancelLabel)
+        }
+    }
+    val worker = Thread.currentThread()
+    mEmbeddedOcrThread = worker
+    val text = try {
+        EmbeddedImageOcr.run(
+            this,
+            bytes,
+            onProgress = { message ->
+                runOnUiThread {
+                    if (mEmbeddedOcrCancelled || isFinishing || isDestroyed) return@runOnUiThread
+                    announce(message)
+                    val current = readerDialog
+                    if (current is ReaderDialog.OcrProgress) {
+                        readerDialog = current.copy(message = message)
+                    }
+                }
+            },
+            isCancelled = { mEmbeddedOcrCancelled || isFinishing || isDestroyed },
+        )
+    } finally {
+        if (mEmbeddedOcrThread === worker) mEmbeddedOcrThread = null
+        runOnUiThread {
+            if (readerDialog is ReaderDialog.OcrProgress) readerDialog = null
+        }
+    }
+    if (mEmbeddedOcrCancelled || worker.isInterrupted) {
+        throw EmbeddedOcrCancelledException()
+    }
+    if (text == null) return null
+    // 空白结果不落缓存：避免空缓存把这张图永久标记为「已认过、无文字」。
+    if (OcrCacheStore.shouldCacheText(text)) {
+        OcrCacheStore.writeText(applicationContext, cache, text)
+    }
     return text
 }
+
+/** 内嵌图 OCR 进度弹窗上点「取消」：置标记、关闭弹窗、中断加载线程并播报。 */
+internal fun BrailleReaderActivity.cancelEmbeddedOcr() {
+    if (readerDialog !is ReaderDialog.OcrProgress) return
+    mEmbeddedOcrCancelled = true
+    readerDialog = null
+    mEmbeddedOcrThread?.interrupt()
+    announce(getString(R.string.ocr_cancelled))
+}
+
+/** 内嵌图 OCR 被用户取消：加载层静默结束，不当成打开失败。 */
+private class EmbeddedOcrCancelledException : Exception("用户取消图片识别")
 
 /** 解码到最长边 2000：原图 4000 像素级只会白烧内存，识别精度靠的是有效像素密度。 */
 private fun BrailleReaderActivity.decodeImage(uri: Uri): android.graphics.Bitmap {

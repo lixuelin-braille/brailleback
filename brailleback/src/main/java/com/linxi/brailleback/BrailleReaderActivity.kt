@@ -16,12 +16,14 @@
 
 package com.linxi.brailleback
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -47,7 +49,7 @@ import com.linxi.brailleback.compose.ReaderMoreActions
 import com.linxi.brailleback.compose.ReaderPageSeek
 import com.linxi.brailleback.compose.ReaderScrollActions
 import com.linxi.brailleback.compose.ReaderTocActions
-import com.linxi.brailleback.compose.ExportFormatCatalog
+import com.linxi.brailleback.export.ExportFormatCatalog
 import com.linxi.brailleback.compose.ExportGeometryCatalog
 import com.linxi.brailleback.compose.GeometryChoice
 import com.linxi.brailleback.compose.ReaderDialog
@@ -195,6 +197,19 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 正在翻译标志，防止重复触发。 */
     internal var mTranslating = false
 
+    /**
+     * 本轮翻译写缓存用的排版宽度：结构化文档取开始翻译时的 mDisplayCells，
+     * 纯文本 / 扫描件为 0（译文与宽度无关）。开始后固定，避免中途连设备改宽度写串键。
+     */
+    internal var mTranslationLayoutWidth = 0
+
+    /** 内嵌图 OCR 用户取消标记；OCR 线程每张图边界检查，取消后停止后续图片。 */
+    @Volatile
+    internal var mEmbeddedOcrCancelled = false
+
+    /** 正在跑内嵌图 OCR 的加载线程；取消时 interrupt，让识别循环尽快收尾。 */
+    internal var mEmbeddedOcrThread: Thread? = null
+
     /** 用户在翻译未完成时点了导出：翻完自动把导出弹窗接着打开。 */
     internal var mPendingExport = false
 
@@ -312,6 +327,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 正在认下一批：这期间别再触发，否则并发开两个 PdfRenderer 抢同一个 fd。 */
     internal var mPdfFeedBusy = false
+
+    /** 续认识别线程句柄：销毁 / 停止时 interrupt，循环内查中断标记收尾。 */
+    internal var mPdfFeedThread: Thread? = null
+
+    /** 续认翻译线程句柄：销毁时一并 interrupt。 */
+    internal var mPdfFeedTranslateThread: Thread? = null
 
     /** 翻译服务未就绪时挂起的翻译请求。 */
     internal var mPendingTranslation: PendingTranslation? = null
@@ -489,16 +510,43 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         reopenLauncher.launch(arrayOf("*/*"))
     }
 
+    /**
+     * 打开/识别失败兜底弹窗：原因常驻在屏上，给「重试 / 返回书架」两条路。
+     * 失败只弹转瞬即逝的 Toast 时，盲人用户听不到、也没有下一步可点。
+     */
+    internal fun openOpenFailedDialog(message: String) {
+        readerDialog = ReaderDialog.OpenFailed(
+            title = getString(R.string.braille_reader_open_failed_title),
+            message = message,
+            retryLabel = getString(R.string.braille_reader_open_failed_retry),
+            backLabel = getString(R.string.braille_reader_open_failed_back_shelf),
+        )
+    }
+
+    /** 失败弹窗「重试」：按当前 uri 再加载一次，续读上次保存的位置。 */
+    internal fun onRetryOpen() {
+        readerDialog = null
+        val uri = mFileUri ?: return
+        loadFile(uri, pendingRecoverOffset)
+    }
+
+    /** 失败弹窗「返回书架」：放弃本次打开，退出阅读器。 */
+    internal fun onBackToShelf() {
+        readerDialog = null
+        finish()
+    }
+
     private fun showExportMenu() {
         if (mStream.isEmpty()) {
-            announce(getString(R.string.braille_reader_export_empty))
-            Toast.makeText(this, R.string.braille_reader_export_empty,
-                Toast.LENGTH_SHORT).show()
+            notifyUser(R.string.braille_reader_export_empty, Toast.LENGTH_SHORT)
             return
         }
-        // 原文流还没翻成盲文：这时用户点导出，就按需要把整本翻一遍，
-        // 翻完再把导出格式弹窗打开；用户不用提前等翻译。
-        if (mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
+        // 翻译没完成时导出的会把明眼汉字当盲文丢光，全是问号。
+        // 原文件另存直接复制源文件字节，不读阅读流，翻译没完也能导；
+        // 其余格式按需要把整本翻一遍，翻完再弹导出格式选择，用户不用提前等翻译。
+        val exportFmt = exportPlan().format
+        if (exportFmt != BrailleExportFormat.ORIGINAL &&
+            mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
             if (!mTranslating) {
                 val uri = mFileUri
                 if (uri != null) {
@@ -515,8 +563,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 } else {
                     getString(R.string.braille_reader_export_wait_translate)
                 }
-                announce(msg)
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                notifyUser(msg, Toast.LENGTH_SHORT)
                 return
             }
         }
@@ -527,6 +574,28 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     internal fun announce(msg: CharSequence) {
         window.decorView.announceForAccessibility(msg)
+    }
+
+    /**
+     * 结果反馈统一入口：读屏走 announce，Toast 只作无读屏时的可视兜底。
+     *
+     * TalkBack 开启时会自己朗读 Toast，同文再 Toast 一次就是双份播报甚至互相打断；
+     * 因此检测到读屏/触摸探索开启时只 announce，不弹 Toast。
+     */
+    internal fun notifyUser(message: CharSequence, length: Int = Toast.LENGTH_LONG) {
+        announce(message)
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val screenReaderOn = am?.isEnabled == true && am.isTouchExplorationEnabled
+        if (!screenReaderOn) Toast.makeText(this, message, length).show()
+    }
+
+    internal fun notifyUser(resId: Int, length: Int = Toast.LENGTH_LONG) {
+        notifyUser(getString(resId), length)
+    }
+
+    /** 常驻状态条：加载中 / 原文模式 / 翻译中 / 部分失败都留一行可见文字。 */
+    internal fun setReaderStatus(text: String) {
+        if (uiState.statusText != text) uiState = uiState.copy(statusText = text)
     }
 
     // ------------------------------------------------------------------
@@ -583,14 +652,18 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             try {
                 openMathDocument(Uri.parse(mathDoc))
             } catch (e: Exception) {
-                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                val msg = loadFailureText(e)
+                notifyUser(msg, Toast.LENGTH_LONG)
+                openOpenFailedDialog(msg)
             }
         } else if (!intent.getStringExtra(EXTRA_MUSIC_DOC).isNullOrBlank()) {
             // 乐谱：同样按「虚拟书」打开，翻页/目录/进度/书签全用阅读器这一套
             try {
                 openMusicDocument(Uri.parse(intent.getStringExtra(EXTRA_MUSIC_DOC)))
             } catch (e: Exception) {
-                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                val msg = loadFailureText(e)
+                notifyUser(msg, Toast.LENGTH_LONG)
+                openOpenFailedDialog(msg)
             }
         } else intent.getStringExtra(EXTRA_URI)?.let { uriStr ->
             try {
@@ -608,7 +681,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 takeReadGrant(uri)
                 loadFile(uri, savedOffset)
             } catch (e: Exception) {
-                Toast.makeText(this, loadFailureText(e), Toast.LENGTH_LONG).show()
+                val msg = loadFailureText(e)
+                notifyUser(msg, Toast.LENGTH_LONG)
+                openOpenFailedDialog(msg)
             }
         }
         updateUiState()
@@ -676,6 +751,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onDestroy() {
         super.onDestroy()
+        // 续认后台线程收尾：interrupt 后循环 / 回调查中断标记退出，不再追加正文。
+        mPdfFeedThread?.interrupt()
+        mPdfFeedTranslateThread?.interrupt()
+        mPdfFeedThread = null
+        mPdfFeedTranslateThread = null
         stopCursorBlink()
         // 兜底：万一没走 onPause（异常销毁），也要把"阅读器在前台"的标记清掉，
         // 否则服务会一直以为阅读器还占着屏，别的应用就摸不到字了。
@@ -768,6 +848,10 @@ Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
         return "${info.id ?: ""}|${info.locale}|${info.grade}|${info.isEightDot}"
     }
 
+    /** 本轮译文依赖的排版宽度：只有带标题版面的文档才随宽度变化，其余传 0。 */
+    internal fun translationLayoutWidth(): Int =
+        if (mDocumentLayout != null) mDisplayCells else 0
+
     /**
      * 「更多」菜单：翻译、查找、摘录导出、字号、导出。
      *
@@ -816,7 +900,6 @@ Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
         readerDialog = null
         when (action) {
             MoreAction.TRANSLATE -> showTranslateMenu()
-            MoreAction.FIND -> showFindInput()
             MoreAction.EXCERPT -> startExcerptExport()
             MoreAction.BOOKMARKS -> showBookmarks()
             MoreAction.FONT -> showFontSizeDialog()
@@ -849,7 +932,8 @@ Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
             descriptions.add(getString(R.string.braille_reader_translate_retry_desc))
             actions.add(TranslateAction.RETRY)
         }
-        if (ReaderTranslationCache.isComplete(this, cacheUri, translationTableName())) {
+        if (ReaderTranslationCache.isComplete(
+                this, cacheUri, translationTableName(), translationLayoutWidth())) {
             labels.add(getString(R.string.braille_reader_translate_clear))
             descriptions.add(getString(R.string.braille_reader_translate_clear_desc))
             actions.add(TranslateAction.CLEAR_CACHE)
@@ -889,9 +973,7 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
             }
             TranslateAction.CLEAR_CACHE -> {
                 ReaderTranslationCache.clear(this, cacheUri, translationTableName())
-                val msg = getString(R.string.braille_reader_translate_cache_cleared)
-                announce(msg)
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                notifyUser(R.string.braille_reader_translate_cache_cleared, Toast.LENGTH_SHORT)
             }
         }
     }
@@ -912,13 +994,15 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
         if (mTranslating) return
         val table = translationTableName()
         val cacheUri = translationCacheUri() ?: uri
+        val layoutWidth = translationLayoutWidth()
+        mTranslationLayoutWidth = layoutWidth
         // 这本书翻过：直接用上次落盘的点位，不重翻、不播报、不碰翻译服务。
         // 翻译服务没起来也能靠这份缓存读，所以这一步放在取 translator 之前。
         if (!force) {
             if (mTranslationCacheUri != null) {
                 if (resumeScannedTranslation(text, name, uri, resetPosition, targetOffset)) return
             } else {
-                val stored = ReaderTranslationCache.read(this, cacheUri, table)
+                val stored = ReaderTranslationCache.read(this, cacheUri, table, layoutWidth)
                 if (stored != null) {
                     mSourceText = text
                     mSourceKind = ReaderSourceKind.TEXT
@@ -929,6 +1013,11 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                     Log.d(LOG_TAG, "translate cache hit: chars=${stored.text.length}")
                     // 扫描件：这批正文已经能读，剩下的页默认在后台一路认完。
                     enablePdfFeedAuto()
+                    // 翻译服务就绪前点过「导出」并挂了待办：缓存命中同样要接着弹导出设置。
+                    if (mPendingExport) {
+                        mPendingExport = false
+                        showExportMenu()
+                    }
                     return
                 }
             }
@@ -943,20 +1032,16 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
             // 读屏一进书就连着报两句，正文还没开始就先吵了一轮。
             setBrailleStream(text, name, uri, resetPosition, targetOffset,
                 isTranslated = false, notifyLoaded = false)
-            Toast.makeText(this,
-                getString(R.string.braille_reader_translator_pending),
-                Toast.LENGTH_LONG).show()
-            // 8 秒还拿不到翻译器就说明这条链路真的起不来（多包冲突、服务崩溃等），
-            // 明确说一句“先按原文读”，别让用户以为翻译成了只是没声。
-            // 延时不走裸 Handler：Activity 销毁时 lifecycleScope 自动取消。
+            // 立刻说一句并挂常驻状态：不让用户先盲等；8 秒后仍没起来再补一句明确的不可用。
+            setReaderStatus(getString(R.string.braille_reader_translator_pending_status))
+            notifyUser(R.string.braille_reader_translator_pending, Toast.LENGTH_LONG)
             lifecycleScope.launch {
                 delay(TRANSLATOR_WARN_DELAY_MS)
                 if (!mIsTranslated && mSourceKind == ReaderSourceKind.TEXT
                         && !mWarnedTranslatorUnavailable) {
                     mWarnedTranslatorUnavailable = true
-                    val msg = getString(R.string.braille_reader_translator_unavailable)
-                    announce(msg)
-                    Toast.makeText(this@BrailleReaderActivity, msg, Toast.LENGTH_LONG).show()
+                    setReaderStatus(getString(R.string.braille_reader_translator_unavailable))
+                    notifyUser(R.string.braille_reader_translator_unavailable, Toast.LENGTH_LONG)
                 }
             }
             return
@@ -964,6 +1049,7 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
         mTranslating = true
         mCancelTranslate = false
         Log.d(LOG_TAG, "translate start: chars=${text.length}")
+        setReaderStatus(getString(R.string.braille_reader_translating_status))
         uiState = uiState.copy(
             readerText = getString(R.string.braille_reader_translating))
         warnIfTableMismatch(text, translator)
@@ -971,13 +1057,13 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
         // 之后按间隔续块，用户不用干等整本（3MB 书整本约一分钟）。
         mPendingRestoreOffset = targetOffset
         // 边翻边落盘：下次打开这本书直接读点位，不用再翻一遍。
-        ReaderTranslationCache.begin(this, cacheUri, table)
         val layout = mDocumentLayout
-        val layoutWidth = mDisplayCells
         Thread {
+            // 清旧缓存/建新文件也是磁盘 I/O，放到翻译线程，别在启动瞬间占主线程。
+            ReaderTranslationCache.begin(this, cacheUri, table, layoutWidth)
             translateParagraphs(text, translator,
                 onPersist = { deltaText, deltaCells ->
-                    ReaderTranslationCache.append(this, cacheUri, table, deltaText, deltaCells)
+                    ReaderTranslationCache.append(this, cacheUri, table, deltaText, deltaCells, layoutWidth)
                 },
                 onChunk = { chunk ->
                     runOnUiThread {
@@ -1014,9 +1100,9 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 setBrailleStream(mSourceText, name, uri,
                     if (keepPlace) false else resetPosition,
                     if (keepPlace) null else targetOffset)
-                Toast.makeText(this,
-                    getString(R.string.braille_reader_translate_fail),
-                    Toast.LENGTH_LONG).show()
+                val msg = getString(R.string.braille_reader_translate_fail)
+                setReaderStatus(msg)
+                notifyUser(msg, Toast.LENGTH_LONG)
                 return
             }
             setBrailleStream(chunk.text, name, uri,
@@ -1026,10 +1112,13 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 cellSpans = CellSourceTable(mSourceText, chunk.cellPositions),
                 // 翻译只播「开始翻译」和「翻译结束」两句：中间每次切块都报
                 // 「已翻出前 N 页」「已加载共 N 页」，读屏会一直打断正文。
-                notifyLoaded = false)
+                notifyLoaded = false,
+                preferCompact = true)
         } else if (chunk.text.isNotEmpty()) {
             appendBrailleStream(chunk.text, chunk.cellPositions)
         }
+        // 翻译还在继续时把常驻状态挂回来（setBrailleStream 清空了它）。
+        if (!chunk.done) setReaderStatus(getString(R.string.braille_reader_translating_status))
         restorePendingOffsetIfReached()
         if (chunk.done) onTranslatedChunkDone(chunk, uri)
     }
@@ -1046,9 +1135,9 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
         if (!stopped && chunk.failedAtParagraph == 0) {
             if (mTranslationCacheUri != null) {
                 ReaderTranslationCache.markScannedPrefix(
-                    this, cacheUri, cacheTable, mSourceText)
+                    this, cacheUri, cacheTable, mSourceText, mTranslationLayoutWidth)
             } else {
-                ReaderTranslationCache.complete(this, cacheUri, cacheTable)
+                ReaderTranslationCache.complete(this, cacheUri, cacheTable, mTranslationLayoutWidth)
             }
         }
         // 扫描件：第一屏已经落地，剩下的页默认在后台接着认，不等用户翻到底。
@@ -1062,8 +1151,10 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 chunk.failedAtParagraph, totalUnits())
             else -> getString(R.string.braille_reader_translate_done)
         }
-        announce(msg)
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        val hasProblem = stopped || chunk.overflowed || chunk.failedAtParagraph > 0
+        // 正常翻完撤掉状态；停止/部分失败把结果留在常驻状态条上，忙完一眼还能复盘。
+        setReaderStatus(if (hasProblem) msg else "")
+        notifyUser(msg, Toast.LENGTH_LONG)
         Log.d(LOG_TAG, "translate done: paragraphs=${chunk.paragraphs} " +
             "failedAt=${chunk.failedAtParagraph} units=${totalUnits()}")
         // 用户是在“翻译没完”的时候点的导出，这里接着把导出弹窗打开。
@@ -1150,18 +1241,8 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
         internal const val KEY_URI = "last_uri"
         internal const val KEY_OFFSET = "last_offset"
         internal const val KEY_BM_PREFIX = "bm_"
-        internal const val KEY_EXPORT_COLUMNS = "export_columns"
-        internal const val KEY_EXPORT_LINES = "export_lines_per_page"
-        /** 导出排版是否跟随点显器上报的方数；默认开启。 */
-        internal const val KEY_EXPORT_FOLLOW_DISPLAY = "export_follow_display"
-        /** 导出折行是否按词断（空方处断行）；默认开启。 */
-        internal const val KEY_EXPORT_WORD_WRAP = "export_word_wrap"
-
-        /** 三档折行方式存这里（WORD / CELL / NONE）；旧版本只有上面那个布尔开关。 */
-        internal const val KEY_EXPORT_WRAP_MODE = "export_wrap_mode"
-
-        /** BRF 每页页眉是否印「第 X 页」；默认开启，页眉占正文第一行。 */
-        internal const val KEY_EXPORT_PAGE_NUMBERS = "export_page_numbers"
+        // 导出格式/版面/折行/页码统一存于 export/ExportSettingsStore（含旧键迁移），
+        // 这里不再保留第二份旧导出偏好键常量。
         internal const val EXPORT_MIN_COLUMNS = 20
         /** 导出自定义方数上限，与规范上限同源（每行不超过 40 方）。 */
         internal const val EXPORT_MAX_COLUMNS = PageGeometry.MAX_COLUMNS
@@ -1236,14 +1317,31 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 onPick = ::onBookmarkPicked,
                 onDelete = ::onBookmarkDeleteRequested,
                 onClear = ::onBookmarkClearRequested,
+                onClearConfirm = ::onBookmarkClearAllConfirmed,
+                onClearCancel = ::onBookmarkClearAllCancelled,
                 onActionPick = ::onBookmarkActionPicked,
                 onNoteConfirm = ::onBookmarkNoteConfirmed,
             ),
             onDeletePick = ::onDeletePicked,
             onGotoConfirm = ::onGotoConfirmed,
             onExportPick = ::onExportPicked,
+            onExportFormatPick = ::onExportFormatPicked,
+            onExportFormatBack = ::showExportSetup,
+            onExportCellsPick = ::onExportCellsPicked,
+            onExportCellsBack = ::showExportSetup,
+            onExportCustomConfirm = ::onExportCustomLayoutConfirmed,
+            onExportCustomCancel = ::showExportSetup,
             onExportCancel = ::cancelExport,
-            onDismissDialog = { readerDialog = null },
+            onShowExportFolder = ::openExportFolder,
+            onRetryOpen = ::onRetryOpen,
+            onBackToShelf = ::onBackToShelf,
+            onOcrCancel = ::cancelEmbeddedOcr,
+            onDismissDialog = {
+                // 目录识别占位被关闭 = 取消后台检测，旧结果不再弹回来。
+                if (readerDialog is ReaderDialog.Loading) cancelTocDetect()
+                if (readerDialog is ReaderDialog.OcrProgress) cancelEmbeddedOcr()
+                readerDialog = null
+            },
         ),
         find = ReaderFindActions(
             onFindConfirm = ::onFindConfirmed,

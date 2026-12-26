@@ -92,10 +92,13 @@ class CompactCellSourceTable(
     }
 
     /** 追加一段绝对源下标（-1 表示该格无映射），与翻译交块同序调用。 */
-    fun appendAll(more: IntArray) {
-        if (more.isEmpty()) return
-        ensureCodes(cells + more.size)
-        for (k in 0 until more.size) {
+    fun appendAll(more: IntArray) = appendAll(more, more.size)
+
+    /** 追加 [more] 的前 [length] 个元素（整本切换时复用同一块缓冲，避免逐块分配）。 */
+    internal fun appendAll(more: IntArray, length: Int) {
+        if (length <= 0) return
+        ensureCodes(cells + length)
+        for (k in 0 until length) {
             if (cells % BLOCK == 0) {
                 ensureBlocks(blockCount + 1)
                 blockBase[blockCount] = lastPos

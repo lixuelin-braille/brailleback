@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback.compose
 
+import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,13 +43,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.linxi.brailleback.export.ExportCustomLayout
 
 /**
  * 列表弹窗的静态内容。
@@ -166,8 +171,33 @@ internal fun ListDialog(
 }
 
 /**
+ * 打开/识别失败兜底弹窗：说清失败原因，给「重试」与「返回书架」两条路。
+ *
+ * 以前失败只弹一句转瞬即逝的 Toast，盲人用户听不到、也没有下一步可点；
+ * 这里把原因常驻在屏上，重试直接再加载当前书，回书架则退出阅读器。
+ */
+@Composable
+internal fun OpenFailedDialog(
+    dialog: ReaderDialog.OpenFailed,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onBack,
+        title = { Text(dialog.title) },
+        text = { Text(dialog.message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(onClick = onRetry) { Text(dialog.retryLabel) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onBack) { Text(dialog.backLabel) }
+        },
+    )
+}
+
+/**
  * 导出进度对话框：确定进度显示百分比进度条，预检 / 体检阶段显示不确定进度。
- * 取消按钮可用时点击触发协作式取消；取消后按钮禁用，避免重复触发。
+ * 取消按钮可用时点击触发协作式取消；取消后按钮禁用，防止重复触发。
  */
 @Composable
 internal fun ExportProgressDialog(
@@ -195,6 +225,151 @@ internal fun ExportProgressDialog(
             OutlinedButton(onClick = onCancel, enabled = dialog.cancelEnabled) {
                 Text(dialog.cancelLabel)
             }
+        },
+    )
+}
+
+/**
+ * 内嵌图 OCR 进度弹窗：识别多张图可能几十秒，显示当前「第 i / 共 N 张」，
+ * 取消按钮可随时停止后续图片；点弹窗外/返回键等同取消。
+ */
+@Composable
+internal fun OcrProgressDialog(
+    dialog: ReaderDialog.OcrProgress,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(dialog.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(text = dialog.message, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            OutlinedButton(onClick = onCancel) { Text(dialog.cancelLabel) }
+        },
+    )
+}
+
+/**
+ * 导出完成卡：结果文字（含文件夹名）+「打开所在目录」+「好」。
+ * 有目录 uri 时主按钮是打开目录；没有则只留关闭，不让读屏念一个无动作的按钮。
+ */
+@Composable
+internal fun ExportDoneDialog(
+    dialog: ReaderDialog.ExportDone,
+    onRevealFolder: (Uri) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = { Text(dialog.message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            val folder = dialog.folderUri
+            if (folder != null) {
+                Button(onClick = { onRevealFolder(folder) }) { Text(dialog.openFolderLabel) }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(dialog.closeLabel) }
+        },
+    )
+}
+
+/** 导出方数列表：复用 ListDialog；当前项标签已由 Activity 拼上「（当前）」。 */
+@Composable
+internal fun ExportCellsDialog(
+    dialog: ReaderDialog.ExportCells,
+    labels: ReaderLabels,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ListDialog(
+        ListDialogSpec(dialog.title, dialog.labels, labels.cancel,
+            descriptions = dialog.descriptions),
+        onPick = onPick, onDismiss = onDismiss,
+    )
+}
+
+/**
+ * 导出自定义版面：每行方数（16–40）+ 每页行数（1–60）两个数字输入。
+ *
+ * 与跳页数字弹窗同一套报错口径：任一非法都不关窗，错误文案留在对应输入框下方
+ * 并通过 liveRegion 播报；两个数都通过才回传确认。
+ */
+@Composable
+internal fun CustomGeometryDialog(
+    dialog: ReaderDialog.ExportCustomGeometry,
+    labels: ReaderLabels,
+    onConfirm: (cells: Int, lines: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var cells by remember { mutableStateOf(dialog.initialCells) }
+    var lines by remember { mutableStateOf(dialog.initialLines) }
+    var cellsError by remember { mutableStateOf<String?>(null) }
+    var linesError by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = cells,
+                    onValueChange = { cells = it; cellsError = null },
+                    label = { Text(dialog.cellsHint) },
+                    isError = cellsError != null,
+                    singleLine = true,
+                )
+                cellsError?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                TextField(
+                    value = lines,
+                    onValueChange = { lines = it; linesError = null },
+                    label = { Text(dialog.linesHint) },
+                    isError = linesError != null,
+                    singleLine = true,
+                )
+                linesError?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val parsedCells = ExportCustomLayout.parseCells(cells)
+                val parsedLines = ExportCustomLayout.parseLines(lines)
+                if (parsedCells == null) {
+                    cellsError = dialog.cellsInvalid
+                    view.announceForAccessibility(dialog.cellsInvalid)
+                }
+                if (parsedLines == null) {
+                    linesError = dialog.linesInvalid
+                    view.announceForAccessibility(dialog.linesInvalid)
+                }
+                if (parsedCells != null && parsedLines != null) {
+                    onConfirm(parsedCells, parsedLines)
+                }
+            }) { Text(labels.ok) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(labels.cancel) }
         },
     )
 }
@@ -244,16 +419,71 @@ internal fun GotoDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
     ReaderInputDialog(
         title = dialog.title,
-        label = "${dialog.title}，${dialog.hint}",
+        hint = "${dialog.title}，${dialog.hint}",
         value = input,
-        onValueChange = { input = it },
+        onValueChange = { input = it; error = null },
         okLabel = labels.ok,
         cancelLabel = labels.cancel,
-        onConfirm = { input.toIntOrNull()?.let(onConfirm) },
-        onDismiss = onDismiss,
+        error = error,
         keyboardType = KeyboardType.Number,
+        onConfirm = {
+            val n = input.trim().toIntOrNull()
+            if (n == null || n !in 1..dialog.max) {
+                error = dialog.invalidMessage
+                view.announceForAccessibility(dialog.invalidMessage)
+            } else {
+                error = null
+                onConfirm(n)
+            }
+        },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * 纯数字输入弹窗（跳页 / 跳到本页第 N 行共用）。
+ *
+ * 用 label 而不是 placeholder，读屏能念出范围；输错或越界不再静默关窗，
+ * 误差文案留在输入框下方并主动播报，弹窗保持打开让用户重输。
+ */
+@Composable
+private fun NumericInputDialog(
+    title: String,
+    hint: String,
+    max: Int,
+    invalidMessage: String,
+    okLabel: String,
+    cancelLabel: String,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    ReaderInputDialog(
+        title = title,
+        hint = "$title，$hint",
+        value = input,
+        onValueChange = { input = it; error = null },
+        okLabel = okLabel,
+        cancelLabel = cancelLabel,
+        error = error,
+        keyboardType = KeyboardType.Number,
+        onConfirm = {
+            val n = input.trim().toIntOrNull()
+            if (n == null || n !in 1..max) {
+                error = invalidMessage
+                view.announceForAccessibility(invalidMessage)
+            } else {
+                error = null
+                onConfirm(n)
+            }
+        },
+        onDismiss = onDismiss,
     )
 }
 
@@ -271,7 +501,7 @@ internal fun BookmarkNoteDialog(
     var note by remember { mutableStateOf(dialog.initial) }
     ReaderInputDialog(
         title = dialog.title,
-        label = "${dialog.title}，${dialog.hint}",
+        hint = "${dialog.title}，${dialog.hint}",
         value = note,
         onValueChange = { note = it },
         okLabel = labels.ok,
@@ -301,7 +531,7 @@ internal fun FindInputDialog(
 ) {
     ReaderInputDialog(
         title = dialog.title,
-        label = "${dialog.title}，${dialog.hint}",
+        hint = "${dialog.title}，${dialog.hint}",
         value = dialog.text,
         onValueChange = onInputChange,
         okLabel = labels.ok,
@@ -382,13 +612,14 @@ internal fun FindHitsDialog(
 @Composable
 private fun ReaderInputDialog(
     title: String,
-    label: String,
+    hint: String,
     value: String,
     onValueChange: (String) -> Unit,
     okLabel: String,
     cancelLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    error: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -415,13 +646,23 @@ private fun ReaderInputDialog(
                 TextField(
                     value = value,
                     onValueChange = onValueChange,
-                    label = { Text(label) },
+                    label = { Text(hint) },
                     singleLine = true,
+                    isError = error != null,
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                 )
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         },
         confirmButton = {
@@ -437,27 +678,23 @@ private fun ReaderInputDialog(
  * 纯数字输入弹窗（跳到本页第 N 行）。
  *
  * 与 [GotoDialog] 分开：那边文案与「总页数」绑在一起，这里要的是本页行号范围。
+ * 两者共用同一个带范围校验的 [NumericInputDialog]。
  */
 @Composable
 internal fun NumberInputDialog(
     title: String,
     hint: String,
+    max: Int,
+    invalidMessage: String,
     okLabel: String,
     cancelLabel: String,
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var input by remember { mutableStateOf("") }
-    ReaderInputDialog(
-        title = title,
-        label = "$title，$hint",
-        value = input,
-        onValueChange = { input = it },
-        okLabel = okLabel,
-        cancelLabel = cancelLabel,
-        onConfirm = { input.toIntOrNull()?.let(onConfirm) },
-        onDismiss = onDismiss,
-        keyboardType = KeyboardType.Number,
+    NumericInputDialog(
+        title = title, hint = hint, max = max, invalidMessage = invalidMessage,
+        okLabel = okLabel, cancelLabel = cancelLabel,
+        onConfirm = onConfirm, onDismiss = onDismiss,
     )
 }
 
@@ -480,7 +717,7 @@ internal fun TextInputDialog(
     var input by remember { mutableStateOf("") }
     ReaderInputDialog(
         title = title,
-        label = "$title，$hint",
+        hint = "$title，$hint",
         value = input,
         onValueChange = { input = it },
         okLabel = okLabel,

@@ -52,6 +52,7 @@ internal fun maxBrailleCells(
      */
 internal fun BrailleReaderActivity.appendBrailleStream(deltaText: String, deltaCells: IntArray) {
         val before = mStream.length
+        val oldUnits = totalUnits()
         val table = mCellSpans as? CellPositionSource
         if (table != null && table.sourceText == mSourceText) {
             // 表对象不换，只往尾部追加位置：屏显按格取字依赖的正是这一个表。
@@ -74,9 +75,34 @@ internal fun BrailleReaderActivity.appendBrailleStream(deltaText: String, deltaC
         // 长过阀值就切紧凑结构：后面的块直接往一字节/格的流里追，不再拼 String。
         compactStreamIfHuge()
         rebuildPageOffsetsIncremental(keepPosition = true)
-        showPage(resetScroll = false)
+        // 翻译往书尾追加时，用户若停在前文，当前屏与后面两页窗口都不会变化：
+        // 不必每次交块都重铺正文（省掉一次段落重建与整页重组），只轻量更新总页数。
+        // 只有窗口已经贴着旧书尾，新块才可能进入视口/后续焦点窗口，这时才重铺。
+        if (shouldRefreshAfterAppend(mWindowEndUnit, oldUnits)) {
+            showPage(resetScroll = false)
+        } else {
+            refreshPageCountAfterAppend()
+        }
         Log.d(BrailleReaderActivity.LOG_TAG, "append: +${deltaText.length} stream=$before->${mStream.length} " +
             "cells=${mCellSpans?.size} units=${totalUnits()} pos=$mOffset")
+    }
+
+/** 追加后是否需要重铺当前视口/窗口：窗口原本就贴着旧书尾时才需要。 */
+internal fun shouldRefreshAfterAppend(windowEndUnit: Int, oldTotalUnits: Int): Boolean =
+    oldTotalUnits <= 0 || windowEndUnit >= oldTotalUnits - 1
+
+/** 追加只改变总页数、不重铺正文时的轻量状态同步。 */
+internal fun BrailleReaderActivity.refreshPageCountAfterAppend() {
+        val total = totalUnits()
+        if (scrollState.pageCount == total && !mConnected) return
+        val pageInfo = if (mConnected) {
+            getString(R.string.braille_reader_page_cells,
+                currentUnit() + 1, total, mDisplayCells)
+        } else {
+            scrollState.pageInfo
+        }
+        if (scrollState.pageCount == total && scrollState.pageInfo == pageInfo) return
+        scrollState = scrollState.copy(pageInfo = pageInfo, pageCount = total)
     }
 
     /**

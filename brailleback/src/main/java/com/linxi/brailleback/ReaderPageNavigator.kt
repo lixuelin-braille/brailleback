@@ -347,6 +347,7 @@ internal fun BrailleReaderActivity.jumpLineBoundary(toStart: Boolean) {
      *
      * 平移键逐行、上下行键整屏翻、顶/底键跳当前页首尾、回车播报当前页位置。
      */
+@Suppress("CyclomaticComplexMethod", "ReturnCount") // 点显按键守卫链（查找/弹窗/定位）与动作分发集中在此，早退保语义清晰
 internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0) {
     // 每个按键先确认：点显器还在阅读器手里。服务那边也接 K1/K3（就地翻屏），
     // 独占一旦丢了，两边会同时处理同一个键，正文就不动、屏还在抖。
@@ -788,7 +789,6 @@ internal fun BrailleReaderActivity.pagePositionSpeech(): String {
 
 internal fun BrailleReaderActivity.updateUiState() {
         val hasContent = mStream.isNotEmpty()
-        val unit = readingUnit()
         val view = mLastView
         val pdfPager = hasContent && usesPdfPageNumbers()
         val pageInfo = if (!hasContent) {
@@ -821,14 +821,8 @@ internal fun BrailleReaderActivity.updateUiState() {
             fontSizeSp = fontSp,
             indentParagraphs = mSourceKind == ReaderSourceKind.TEXT,
             hasContent = hasContent,
-            prevEnabled = hasContent && mOffset > 0,
-            nextEnabled = hasContent && mOffset + unit <= maxOffset(),
             tocEnabled = hasContent,
             bookmarkEnabled = hasContent,
-            gotoEnabled = hasContent,
-            exportEnabled = hasContent,
-            // 盲文文件本来就不翻译，翻译菜单只在明眼文字书上有意义。
-            translateEnabled = hasContent && mSourceKind == ReaderSourceKind.TEXT,
             moreEnabled = hasContent,
         )
     }

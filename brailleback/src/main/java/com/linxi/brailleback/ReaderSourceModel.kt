@@ -451,16 +451,46 @@ object ReaderSourceModel {
         return (offset.toDouble() / length * 100).roundToInt().coerceIn(0, 99)
     }
 
+    /**
+     * 段落计数缓存：同一份原文（换书/扫描件续写才换对象或长度）只数一遍换行。
+     * 翻译每交一块都会重铺当前屏，旧实现 `split('\n')` 每块都把百万字原文拆成
+     * 十几万个 String，主线程每两秒卡几十毫秒；这里改为无分配扫换行并缓存结果。
+     */
+    private class ParagraphStats(
+        val text: java.lang.ref.WeakReference<String>,
+        val length: Int,
+        val count: Int,
+    )
+
+    @Volatile
+    private var paragraphStats: ParagraphStats? = null
+
+    private fun paragraphCount(sourceText: String): Int {
+        val cached = paragraphStats
+        if (cached != null && cached.length == sourceText.length &&
+            cached.text.get() === sourceText) {
+            return cached.count
+        }
+        var count = 1
+        var next = sourceText.indexOf('\n')
+        while (next >= 0) {
+            count++
+            next = sourceText.indexOf('\n', next + 1)
+        }
+        paragraphStats = ParagraphStats(java.lang.ref.WeakReference(sourceText), sourceText.length, count)
+        return count
+    }
+
     private fun paragraphAt(
         sourceText: String,
         offset: Int,
         length: Int,
     ): Pair<Int, Int> {
         if (sourceText.isEmpty()) return -1 to 0
-        val paras = sourceText.split('\n')
+        val count = paragraphCount(sourceText)
         val ratio = if (length <= 0) 0.0 else offset.toDouble() / length
-        val idx = (ratio * paras.size).toInt().coerceIn(0, paras.size - 1)
-        return idx to paras.size
+        val idx = (ratio * count).toInt().coerceIn(0, count - 1)
+        return idx to count
     }
 
     /**

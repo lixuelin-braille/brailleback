@@ -16,6 +16,7 @@ import com.googlecode.eyesfree.utils.LogUtils
      * 旧实现发送「当前屏幕页的前 N 方」，一页可达数百方，
      * 20 方点显器只能读到开头一小段，其余内容永远读不到。
      */
+@Suppress("CyclomaticComplexMethod", "ReturnCount") // 原文/译文/查找预览/光标叠加与防重发都在一个送屏入口，拆开会重复状态判断
 internal fun BrailleReaderActivity.sendToDisplay() {
         cancelTimeFlash()
         val display = mDisplay ?: return

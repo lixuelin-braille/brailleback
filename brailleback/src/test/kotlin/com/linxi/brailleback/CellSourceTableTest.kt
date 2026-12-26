@@ -117,6 +117,19 @@ class CellSourceTableTest {
     }
 
     @Test
+    fun appendAllAcrossChunksPreservesOrderAndSize() {
+        val source = "abcdefghij"
+        val table = CellSourceTable(source, intArrayOf(0, 1))
+        // 模拟翻译每 2 秒交一块：连续追加多次后表对象与已有格都不变，新格顺序正确。
+        table.appendAll(intArrayOf(2, 3, 4))
+        table.appendAll(intArrayOf(5, 6))
+        table.appendAll(intArrayOf(7, 8, 9))
+        assertEquals(10, table.size)
+        for (i in 0 until 10) assertEquals(i, table.charPosAt(i))
+        assertEquals("j", table[9].sourceText)
+    }
+
+    @Test
     fun tableWithoutStreamUsesCellIndexOffset() {
         val text = "你好世界"
         val table = CellSourceTable(text, intArrayOf(0, 1, 2, 3))

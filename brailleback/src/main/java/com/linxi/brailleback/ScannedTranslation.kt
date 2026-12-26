@@ -32,6 +32,8 @@ internal fun BrailleReaderActivity.resumeScannedTranslation(
 ): Boolean {
     val cacheUri = mTranslationCacheUri ?: return false
     val table = translationTableName()
+    // 扫描件译文不带标题排版宽度依赖，按宽度 0 这组缓存读写。
+    mTranslationLayoutWidth = 0
     val prefix = ReaderTranslationCache.readScannedPrefix(this, cacheUri, table, text)
         ?: return false
     if (prefix.stored.text.isEmpty()) return false

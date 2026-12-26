@@ -9,6 +9,7 @@ package com.linxi.brailleback
 
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -221,7 +222,8 @@ internal fun BrailleReaderActivity.restoreProgress() {
             mFileUri = uri
             showPage()
         } catch (e: Exception) {
-            // 文件已被删除或权限失效：清空进度，回落到提示态
+            // 文件已被删除或权限失效：清空进度，回落到提示态；先告诉用户进度没还原成。
+            notifyUser(R.string.braille_reader_progress_restore_failed, Toast.LENGTH_LONG)
             mStream = ""
             mRawScreenHistory.clear()
             mOffset = 0

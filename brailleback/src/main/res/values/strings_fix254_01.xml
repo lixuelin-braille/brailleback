@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 254 审查分区 C（阅读界面交互与书架）01 修复新增文案；既有文案仍在 strings.xml。 -->
+<resources>
+    <string name="braille_reader_bm_clear_all_confirm">Clear all bookmarks?</string>
+    <string name="braille_reader_bm_clear_cancelled">Clear cancelled</string>
+    <string name="braille_reader_open_failed_title">Open failed</string>
+    <string name="braille_reader_open_failed_retry">Retry</string>
+    <string name="braille_reader_open_failed_back_shelf">Back to bookshelf</string>
+    <string name="braille_reader_progress_restore_failed">The previous reading position could not be restored</string>
+    <string name="braille_reader_font_size_picked">Font size %1$d</string>
+    <string name="bookshelf_name_empty">Name cannot be empty</string>
+    <string name="bookshelf_rename_done">Renamed: %1$s</string>
+    <string name="bookshelf_import_single_done">Added to bookshelf: %1$s</string>
+    <string name="bookshelf_import_single_failed">Could not add to bookshelf</string>
+</resources>

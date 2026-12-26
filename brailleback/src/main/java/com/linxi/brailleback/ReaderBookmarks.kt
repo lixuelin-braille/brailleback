@@ -40,7 +40,7 @@ internal fun BrailleReaderActivity.showBookmarks() {
             return
         }
         readerDialog = ReaderDialog.Bookmarks(
-            getString(R.string.braille_reader_bookmarks_title),
+            getString(R.string.braille_reader_bookmarks_title_count, list.size),
             list.map { bookmarkLabel(it) },
             list.map { it.offset },
             list.map { it.note })
@@ -69,10 +69,8 @@ internal fun BrailleReaderActivity.onBookmarkActionPicked(which: Int) {
                 jumpToOffset(dialog.offset)
             }
             2 -> {
-                removeBookmark(dialog.offset)
-                readerDialog = null
-                Toast.makeText(this, R.string.braille_reader_bm_deleted,
-                    Toast.LENGTH_SHORT).show()
+                // 单条删除也走删除确认弹窗，避免在操作菜单里误点一下直接丢书签。
+                showDeleteBookmark(listOf(dialog.offset))
             }
         }
     }
@@ -88,8 +86,7 @@ internal fun BrailleReaderActivity.openBookmarkNote(offset: Int, initial: String
 internal fun BrailleReaderActivity.onBookmarkNoteConfirmed(offset: Int, note: String) {
         readerDialog = null
         saveBookmarkAt(offset, note.trim())
-        Toast.makeText(this, R.string.braille_reader_bm_note_saved,
-            Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_bm_note_saved, Toast.LENGTH_SHORT)
     }
 
 internal fun BrailleReaderActivity.onBookmarkDeleteRequested() {
@@ -98,13 +95,33 @@ internal fun BrailleReaderActivity.onBookmarkDeleteRequested() {
     }
 
 internal fun BrailleReaderActivity.onBookmarkClearRequested() {
-        clearBookmarks()
+        // 清空是不可逆操作：先弹二次确认，确认后才清；取消什么都不做并播报一句。
+        readerDialog = ReaderDialog.ClearAllBookmarks(
+            title = getString(R.string.braille_reader_bm_folder),
+            message = getString(R.string.braille_reader_bm_clear_all_confirm),
+            confirmLabel = getString(R.string.braille_reader_bm_clear_all),
+            cancelLabel = getString(android.R.string.cancel),
+        )
+    }
+
+/** 清空确认弹窗：确认 → 真正清空书签。 */
+internal fun BrailleReaderActivity.onBookmarkClearAllConfirmed() {
         readerDialog = null
+        clearBookmarks()
+    }
+
+/** 清空确认弹窗：取消 → 保留书签，只回一句播报。 */
+internal fun BrailleReaderActivity.onBookmarkClearAllCancelled() {
+        readerDialog = null
+        notifyUser(R.string.braille_reader_bm_clear_cancelled, Toast.LENGTH_SHORT)
     }
 
     /** 删除单条书签。 */
 internal fun BrailleReaderActivity.showDeleteBookmark(offsets: List<Int>) {
-        val labels = offsets.map { offsetLabel(it) }
+        val byOffset = loadBookmarks().associateBy { it.offset }
+        val labels = offsets.map { offset ->
+            byOffset[offset]?.let { bookmarkLabel(it) } ?: offsetLabel(offset)
+        }
         readerDialog = ReaderDialog.DeleteBookmark(
             getString(R.string.braille_reader_bm_delete), labels, offsets)
     }
@@ -114,8 +131,7 @@ internal fun BrailleReaderActivity.onDeletePicked(which: Int) {
         val offset = dialog.offsets.getOrNull(which) ?: return
         removeBookmark(offset)
         readerDialog = null
-        Toast.makeText(this, R.string.braille_reader_bm_deleted,
-            Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_bm_deleted, Toast.LENGTH_SHORT)
     }
 
     /** 存一条书签：同一偏移只留一条，相当于改备注。 */
@@ -166,7 +182,7 @@ internal fun BrailleReaderActivity.previewAt(offset: Int): String {
 internal fun BrailleReaderActivity.clearBookmarks() {
         getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE).edit()
             .remove(bookmarkKey()).apply()
-        Toast.makeText(this, R.string.braille_reader_bm_cleared, Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_bm_cleared, Toast.LENGTH_SHORT)
     }
 
     /** 跳到指定页（普通书按阅读单元；扫描 PDF 按已识别的原书页码，从 1 开始）。 */
@@ -179,12 +195,16 @@ internal fun BrailleReaderActivity.showGotoDialog() {
         if (pdfPages > 0) {
             readerDialog = ReaderDialog.Goto(
                 getString(R.string.braille_reader_goto_pdf_title),
-                getString(R.string.braille_reader_goto_pdf_hint, pdfTotalPages(), pdfPages))
+                getString(R.string.braille_reader_goto_pdf_hint, pdfTotalPages(), pdfPages),
+                pdfTotalPages().coerceAtLeast(1),
+                getString(R.string.pdf_page_out_of_range, pdfTotalPages()))
             return
         }
         readerDialog = ReaderDialog.Goto(
             getString(R.string.braille_reader_goto_title),
-            getString(R.string.braille_reader_goto_hint, totalUnits()))
+            getString(R.string.braille_reader_goto_hint, totalUnits()),
+            totalUnits().coerceAtLeast(1),
+            getString(R.string.braille_reader_number_invalid, totalUnits().coerceAtLeast(1)))
     }
 
 internal fun BrailleReaderActivity.onGotoConfirmed(n: Int) {
@@ -252,12 +272,12 @@ internal fun BrailleReaderActivity.showPageLineDialog() {        if (mStream.isE
             toastNoContent()
             return
         }
+        val maxLine = mPageLineStarts.size.coerceAtLeast(1)
         readerDialog = ReaderDialog.PageLine(
             getString(R.string.braille_reader_page_line_title),
-            getString(
-                R.string.braille_reader_page_line_hint,
-                mPageLineStarts.size.coerceAtLeast(1),
-            ),
+            getString(R.string.braille_reader_page_line_hint, maxLine),
+            maxLine,
+            getString(R.string.braille_reader_number_invalid, maxLine),
         )
     }
 
@@ -270,8 +290,13 @@ internal fun BrailleReaderActivity.onPageLineConfirmed(n: Int) {
     }
 
 internal fun BrailleReaderActivity.showFontSizeDialog() {
+        val cur = BrailleReaderActivity.FONT_SIZES.firstOrNull {
+            it == getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(BrailleReaderActivity.KEY_READER_FONT_SP, BrailleReaderActivity.DEFAULT_READER_FONT_SP)
+        } ?: BrailleReaderActivity.DEFAULT_READER_FONT_SP
         val labels = BrailleReaderActivity.FONT_SIZES.map {
-            getString(R.string.braille_reader_font_size_item, it)
+            getString(R.string.braille_reader_font_size_item, it) +
+                if (it == cur) getString(R.string.braille_reader_toc_current_suffix) else ""
         }
         readerDialog = ReaderDialog.FontSize(
             getString(R.string.braille_reader_font_size_title), labels)
@@ -284,10 +309,12 @@ internal fun BrailleReaderActivity.onFontSizePicked(index: Int) {
             .putInt(BrailleReaderActivity.KEY_READER_FONT_SP, size)
             .apply()
         updateUiState()
+        // 选完档位要念出所选字号，盲人用户不靠屏上高亮确认落点。
+        notifyUser(getString(R.string.braille_reader_font_size_picked, size), Toast.LENGTH_SHORT)
     }
 
 internal fun BrailleReaderActivity.toastNoContent() {
-        Toast.makeText(this, R.string.braille_reader_no_content, Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_no_content, Toast.LENGTH_SHORT)
     }
 
     /**

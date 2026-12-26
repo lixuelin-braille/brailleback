@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 254 审查分区 C（阅读界面交互与书架）01 修复新增文案；既有文案仍在 strings.xml。 -->
+<resources>
+    <string name="braille_reader_bm_clear_all_confirm">"确定要清除全部书签吗？"</string>
+    <string name="braille_reader_bm_clear_cancelled">"已取消清除"</string>
+    <string name="braille_reader_open_failed_title">"打开失败"</string>
+    <string name="braille_reader_open_failed_retry">"重试"</string>
+    <string name="braille_reader_open_failed_back_shelf">"返回书架"</string>
+    <string name="braille_reader_progress_restore_failed">"上次阅读进度已无法还原"</string>
+    <string name="braille_reader_font_size_picked">"字号 %1$d"</string>
+    <string name="bookshelf_name_empty">"名字不能为空"</string>
+    <string name="bookshelf_rename_done">"已改名：%1$s"</string>
+    <string name="bookshelf_import_single_done">"已加入书架：%1$s"</string>
+    <string name="bookshelf_import_single_failed">"加入书架失败"</string>
+</resources>

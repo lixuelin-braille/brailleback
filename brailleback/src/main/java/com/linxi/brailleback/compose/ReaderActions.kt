@@ -59,6 +59,10 @@ internal class ReaderBookmarkActions(
     val onPick: (Int) -> Unit = {},
     val onDelete: () -> Unit = {},
     val onClear: () -> Unit = {},
+    /** 清空全部书签的二次确认：确认后真正清空。 */
+    val onClearConfirm: () -> Unit = {},
+    /** 清空确认弹窗取消：什么都不做，只回一句播报。 */
+    val onClearCancel: () -> Unit = {},
     /** 三选一菜单：0 改备注、1 跳过去、2 删掉。 */
     val onActionPick: (Int) -> Unit = {},
     /** 备注输入框确认：偏移 + 备注文本。 */
@@ -68,16 +72,37 @@ internal class ReaderBookmarkActions(
 /**
  * 其余弹窗（删除确认、跳页、导出、字号、翻译、更多、体检清单）。
  *
- * 导出只剩「选第几条」（0 开始导出 / 1 回设置页）：版面与格式都搬进了
- * 「盲文导出设置」，页内不再有版面弹窗，所以这里没有几何相关回调。
+ * 导出顶层四条：0 开始导出、1 进格式选择、2 进方数选择、3 回设置页；格式与方数列表
+ * 选一条直接写设置并回主弹窗，方数选「自定义…」还进双输入弹窗，读写同一个导出设置 store。
  */
+@Suppress("LongParameterList") // UI 回调集合，拆包反而让调用方更啰嗦
 internal class ReaderDialogActions(
     val bookmarks: ReaderBookmarkActions = ReaderBookmarkActions(),
     val onDeletePick: (Int) -> Unit = {},
     val onGotoConfirm: (Int) -> Unit = {},
     val onExportPick: (Int) -> Unit = {},
+    /** 导出格式列表选一条：直接写设置并回导出主弹窗。 */
+    val onExportFormatPick: (Int) -> Unit = {},
+    /** 格式列表返回导出主弹窗（不关闭整条导出链路）。 */
+    val onExportFormatBack: () -> Unit = {},
+    /** 导出方数列表选一条：固定档直接写设置，「自定义…」进双输入弹窗。 */
+    val onExportCellsPick: (Int) -> Unit = {},
+    /** 方数列表返回导出主弹窗（不关闭整条导出链路）。 */
+    val onExportCellsBack: () -> Unit = {},
+    /** 导出自定义版面确认：同时写每行方数与每页行数（同一 store）。 */
+    val onExportCustomConfirm: (Int, Int) -> Unit = { _, _ -> },
+    /** 自定义版面取消：返回导出主弹窗。 */
+    val onExportCustomCancel: () -> Unit = {},
     /** 导出进行中的「取消导出」按钮：设协作式取消标记并切到正在取消提示。 */
     val onExportCancel: () -> Unit = {},
+    /** 完成卡上的「打开所在目录」：传入导出文件父目录的 document uri。 */
+    val onShowExportFolder: (android.net.Uri) -> Unit = {},
+    /** 打开失败弹窗：重试当前书。 */
+    val onRetryOpen: () -> Unit = {},
+    /** 打开失败弹窗：放弃本次打开，返回书架。 */
+    val onBackToShelf: () -> Unit = {},
+    /** 内嵌图 OCR 进度弹窗的取消按钮：停止后续图片识别并关闭弹窗。 */
+    val onOcrCancel: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
 )
 

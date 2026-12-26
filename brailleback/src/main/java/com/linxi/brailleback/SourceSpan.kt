@@ -51,8 +51,10 @@ class CellSourceTable(
 ) : AbstractList<CellSource>(), CellPositionSource {
 
     private var positions: IntArray = charPositions
+    /** 有效格数；[positions] 的容量可以大于它，追加按几何增长而不是每块整表复制。 */
+    private var count: Int = charPositions.size
 
-    override val size: Int get() = positions.size
+    override val size: Int get() = count
 
     /** 第 [cell] 格对应的源字符下标；-1 或越界都表示无映射。 */
     override fun charPosAt(cell: Int): Int = positions[cell]
@@ -60,14 +62,26 @@ class CellSourceTable(
     /**
      * 后台翻译续块时往表尾追加一段位置（只在 UI 线程调用，与阅读流追加同序）。
      * 与 [append] 不同，这里保持同一个表对象：`ReaderSourceModel` 拿着的引用不用换。
+     * 大书每 2 秒交一块，逐块 `IntArray(old+new)` 是 O(n²) 复制；改为预留容量后
+     * 均摊 O(1)，只在容量不够时按 1.5 倍增长。
      */
     fun appendAll(more: IntArray) {
         if (more.isEmpty()) return
-        val old = positions
-        val grown = IntArray(old.size + more.size)
-        old.copyInto(grown)
-        more.copyInto(grown, old.size)
-        positions = grown
+        val need = count + more.size
+        if (need > positions.size) {
+            var cap = maxOf(positions.size + (positions.size shr 1) + 16, need)
+            positions = positions.copyOf(cap)
+        }
+        more.copyInto(positions, count)
+        count = need
+    }
+
+    /**
+     * 把有效位置中的一段拷进 [dest]（[CompactCellSourceTable] 整本切换时用）。
+     * 直接走数组拷贝，避免逐格 [charPosAt] 的虚调用开销。
+     */
+    internal fun copyPositions(from: Int, count: Int, dest: IntArray) {
+        positions.copyInto(dest, 0, from, from + count)
     }
 
     /**
