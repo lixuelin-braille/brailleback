@@ -282,6 +282,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 扫描 PDF 每页正文在 mSourceText 里的字符起点（0 起页序）；不再写进正文。 */
     internal var mPdfPageStarts: IntArray = IntArray(0)
 
+    /** 上回提示「后面还没识别/还没翻译」的时间，滑块连续经过未识别页时用来节流。 */
+    internal var mLastPdfPageBlockedAt: Long = 0L
+
     /**
      * 这本书「逻辑身份」的 uri（扫描件是 PDF 自己的 uri）。
      *
@@ -1196,7 +1199,7 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
 
     /** 正文与滑块的滚动动作；集中一处，onCreate 里只留一行。 */
     private fun readerScrollActions(): ReaderScrollActions = ReaderScrollActions(
-        page = ReaderPageSeek(onSeek = ::gotoUnit, onEdit = ::showGotoDialog),
+        page = ReaderPageSeek(onSeek = ::onPageScrubberSeek, onEdit = ::showGotoDialog),
         line = ReaderLineSeek(
             onSeek = ::moveToPageLine,
             onEdit = ::showPageLineDialog,

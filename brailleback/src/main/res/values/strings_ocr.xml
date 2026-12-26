@@ -42,8 +42,9 @@
     <string name="pdf_ocr_empty_page">No text found on this page</string>
     <string name="pdf_feed_still_recognizing">Still recognizing the next pages, try again shortly</string>
     <string name="braille_reader_goto_pdf_title">Go to PDF page</string>
-    <string name="braille_reader_goto_pdf_hint">Pages 1 to %1$d are recognised; enter a page</string>
+    <string name="braille_reader_goto_pdf_hint">%1$d pages in total, recognised to page %2$d; enter a page</string>
     <string name="pdf_page_not_recognized">Later pages are not recognised yet; only page %1$d is available</string>
+    <string name="pdf_page_out_of_range">This book has %1$d pages; enter a number from 1 to %1$d</string>
     <string name="pdf_page_translation_pending">This page is not translated yet; try again later</string>
     <string name="pdf_ocr_hint">This is a scanned PDF without a text layer. Recognise one page, or the whole book, then read it in the reader.</string>
     <string name="pdf_ocr_confirm_title">Recognise the whole book?</string>

@@ -91,4 +91,18 @@ class OcrScanPdfContractTest {
         assertTrue(dialogs.contains("clearAndSetSemantics"))
         assertTrue(Regex("ReaderInputDialog\\(").findAll(dialogs).count() >= 6)
     }
+
+    @Test
+    fun scannedPdfPageSliderAndGotoShareOriginalPdfPages() {
+        val navigator = text(base + "ReaderPageNavigator.kt")
+        assertTrue(navigator.contains("currentPdfPageNumber() - 1"))
+        assertTrue(navigator.contains("pdfTotalPages()"))
+        val activity = text(base + "BrailleReaderActivity.kt")
+        assertTrue(activity.contains("onPageScrubberSeek"))
+        val jump = text(base + "ReaderPdfPageJump.kt")
+        assertTrue(jump.contains("fun BrailleReaderActivity.onPageScrubberSeek"))
+        assertTrue(jump.contains("fun BrailleReaderActivity.pdfTotalPages"))
+        val bookmarks = text(base + "ReaderBookmarks.kt")
+        assertTrue(bookmarks.contains("pdf_page_out_of_range"))
+    }
 }

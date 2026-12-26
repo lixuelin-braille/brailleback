@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback
 
+import android.widget.Toast
 import com.linxi.brailleback.ocr.PdfOcrPages
 
 /** 各 PDF 页正文在源文本里的起点；新版由 intent/续认带下来，旧版正文仍按「第 N 页」行兼容。 */
@@ -16,6 +17,101 @@ internal fun BrailleReaderActivity.pdfPageStarts(): IntArray =
 /** 已识别的原 PDF 页数（按 OCR 页码行顺序，1 页起算）。 */
 internal fun BrailleReaderActivity.pdfRecognizedPages(): Int =
     pdfPageStarts().size
+
+/** 这本书原 PDF 一共多少页：识别完以后 feed 会清空，所以要和已识别页取大值。 */
+internal fun BrailleReaderActivity.pdfTotalPages(): Int =
+    pdfTotalPageCount(pdfRecognizedPages(), mPdfFeed?.totalPages ?: 0)
+
+/** 扫描 PDF 的页码滑块、读屏调节和跳页框统一按原 PDF 页算，普通书仍按屏页。 */
+internal fun BrailleReaderActivity.usesPdfPageNumbers(): Boolean =
+    mProgressKeyUri != null && pdfPageStarts().isNotEmpty()
+
+internal fun pdfTotalPageCount(recognized: Int, feedTotal: Int): Int =
+    maxOf(recognized, feedTotal).coerceAtLeast(1)
+
+/** 原 PDF 页起点表里，[sourceOffset] 落在第几页（1 起）。 */
+internal fun pdfPageAtSourceOffset(starts: IntArray, sourceOffset: Int): Int {
+    if (starts.isEmpty()) return 1
+    var lo = 0
+    var hi = starts.lastIndex
+    var answer = 0
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (starts[mid] <= sourceOffset) {
+            answer = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return answer + 1
+}
+
+/** 原文阅读流只统一换行符；把流下标换回源文本下标，\r\n 才会对得上页起点。 */
+internal fun plainStreamOffsetToSource(source: CharSequence, streamOffset: Int): Int {
+    if (streamOffset <= 0 || source.isEmpty()) return 0
+    var i = 0
+    var consumed = 0
+    while (i < source.length && consumed < streamOffset) {
+        if (source[i] == '\r') {
+            i += if (i + 1 < source.length && source[i + 1] == '\n') 2 else 1
+        } else {
+            i++
+        }
+        consumed++
+    }
+    return i.coerceAtMost(source.length)
+}
+
+/** 当前阅读位置落在原 PDF 第几页（1 起）。 */
+internal fun BrailleReaderActivity.currentPdfPageNumber(): Int {
+    val starts = pdfPageStarts()
+    if (starts.isEmpty()) return 1
+    val sourceOffset = currentSourceOffsetForPdfPage()
+    return pdfPageAtSourceOffset(starts, sourceOffset).coerceIn(1, pdfTotalPages())
+}
+
+private fun BrailleReaderActivity.currentSourceOffsetForPdfPage(): Int {
+    if (!mIsTranslated) {
+        return if (mSourceText.indexOf('\r') < 0) {
+            mOffset.coerceIn(0, mSourceText.length)
+        } else {
+            plainStreamOffsetToSource(mSourceText, mOffset)
+        }
+    }
+    val table = mCellSpans as? CellPositionSource ?: return 0
+    val cell = mStream.cellsBefore(mOffset).coerceAtLeast(0)
+    val pos = table.charPosAt(cell).let { if (it >= 0) it else table.charPosAt(cell - 1) }
+    return pos.coerceIn(0, mSourceText.length)
+}
+
+/**
+ * 页码滑块拖动/读屏上下调时的落点：扫描 PDF 按原 PDF 页跳；
+ * 普通书仍按阅读器屏页跳。
+ */
+internal fun BrailleReaderActivity.onPageScrubberSeek(index: Int) {
+    if (!usesPdfPageNumbers()) {
+        gotoUnit(index)
+        return
+    }
+    val page = index + 1
+    val recognized = pdfRecognizedPages()
+    when {
+        page in 1..recognized -> if (!jumpToPdfPage(page)) {
+            toastPdfPageBlockedThrottled(R.string.pdf_page_translation_pending)
+        }
+        page > recognized -> toastPdfPageBlockedThrottled(
+            R.string.pdf_page_not_recognized, recognized)
+    }
+}
+
+/** 拖页经过还没识别的区域时只提示一次，避免手指没松就连续弹提示。 */
+internal fun BrailleReaderActivity.toastPdfPageBlockedThrottled(resId: Int, vararg args: Any) {
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (now - mLastPdfPageBlockedAt < 1500L) return
+    mLastPdfPageBlockedAt = now
+    Toast.makeText(this, getString(resId, *args), Toast.LENGTH_SHORT).show()
+}
 
 /**
  * 跳到原 PDF 第 [page] 页（1 起）；页未识别或还没翻到这一段时返回 false。

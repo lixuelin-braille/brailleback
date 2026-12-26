@@ -757,7 +757,11 @@ internal fun BrailleReaderActivity.showPage(
 internal fun BrailleReaderActivity.pagePositionSpeech(): String {
         if (mStream.isEmpty()) return ""
         return if (mConnected) {
-            getString(R.string.braille_reader_page_only, currentUnit() + 1, totalUnits())
+            if (usesPdfPageNumbers()) {
+                getString(R.string.braille_reader_page_only, currentPdfPageNumber(), pdfTotalPages())
+            } else {
+                getString(R.string.braille_reader_page_only, currentUnit() + 1, totalUnits())
+            }
         } else {
             scrollState.pageInfo
         }
@@ -767,6 +771,7 @@ internal fun BrailleReaderActivity.updateUiState() {
         val hasContent = mStream.isNotEmpty()
         val unit = readingUnit()
         val view = mLastView
+        val pdfPager = hasContent && usesPdfPageNumbers()
         val pageInfo = if (!hasContent) {
             ""
         } else if (mConnected) {
@@ -790,8 +795,8 @@ internal fun BrailleReaderActivity.updateUiState() {
         val fontSp = BrailleReaderActivity.FONT_SIZES.firstOrNull { it == rawFont } ?: BrailleReaderActivity.DEFAULT_READER_FONT_SP
         scrollState = scrollState.copy(
             pageInfo = pageInfo,
-            pageIndex = currentUnit(),
-            pageCount = totalUnits(),
+            pageIndex = if (pdfPager) currentPdfPageNumber() - 1 else currentUnit(),
+            pageCount = if (pdfPager) pdfTotalPages() else totalUnits(),
         )
         uiState = uiState.copy(
             fontSizeSp = fontSp,

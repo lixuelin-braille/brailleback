@@ -174,11 +174,11 @@ internal fun BrailleReaderActivity.showGotoDialog() {
             toastNoContent()
             return
         }
-        val pdfPages = if (mProgressKeyUri != null) pdfRecognizedPages() else 0
+        val pdfPages = if (usesPdfPageNumbers()) pdfRecognizedPages() else 0
         if (pdfPages > 0) {
             readerDialog = ReaderDialog.Goto(
                 getString(R.string.braille_reader_goto_pdf_title),
-                getString(R.string.braille_reader_goto_pdf_hint, pdfPages))
+                getString(R.string.braille_reader_goto_pdf_hint, pdfTotalPages(), pdfPages))
             return
         }
         readerDialog = ReaderDialog.Goto(
@@ -191,14 +191,18 @@ internal fun BrailleReaderActivity.onGotoConfirmed(n: Int) {
         if (mProgressKeyUri != null) {
             val pages = pdfRecognizedPages()
             if (pages > 0) {
+                val total = pdfTotalPages()
                 when {
-                    n in 1..pages -> if (!jumpToPdfPage(n)) {
-                        Toast.makeText(this, R.string.pdf_page_translation_pending,
-                            Toast.LENGTH_SHORT).show()
-                    }
+                    n !in 1..total -> Toast.makeText(this,
+                        getString(R.string.pdf_page_out_of_range, total),
+                        Toast.LENGTH_SHORT).show()
                     n > pages -> Toast.makeText(this,
                         getString(R.string.pdf_page_not_recognized, pages),
                         Toast.LENGTH_SHORT).show()
+                    else -> if (!jumpToPdfPage(n)) {
+                        Toast.makeText(this, R.string.pdf_page_translation_pending,
+                            Toast.LENGTH_SHORT).show()
+                    }
                 }
                 return
             }
