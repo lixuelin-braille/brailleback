@@ -94,6 +94,42 @@ class ManifestExportSurfaceContractTest {
     }
 
     @Test
+    fun `不再声明 Google 原版同名自定义权限`() {
+        val legacyPermissions = listOf(
+            "com.googlecode.eyesfree.braille.display.PERMISSION_CONNECT",
+            "com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE",
+        )
+        legacyPermissions.forEach { legacy ->
+            assertFalse("Manifest 不得再声明/引用 Google 原版权限：$legacy", manifest.contains(legacy))
+        }
+        listOf(
+            "com.linxi.brailleback.permission.DISPLAY_CONNECT",
+            "com.linxi.brailleback.permission.SELF_BRAILLE_WRITE",
+        ).forEach { name ->
+            assertTrue("必须声明自有权限：$name",
+                manifest.contains("android:name=\"$name\""))
+            val block = manifest.split("<permission").drop(1)
+                .firstOrNull { it.contains("android:name=\"$name\"") }
+                ?.substringBefore("/>")
+                ?: error("缺少 <permission> 声明：$name")
+            assertTrue("$name 保护级别必须是 signature",
+                block.contains("android:protectionLevel=\"signature\""))
+        }
+
+        val clientManifest = projectFile("client/src/main/AndroidManifest.xml").readText()
+        assertTrue(
+            "client 库需申请自有 SELF_BRAILLE_WRITE 权限",
+            clientManifest.contains(
+                "android:name=\"com.linxi.brailleback.permission.SELF_BRAILLE_WRITE\""
+            )
+        )
+        assertFalse(
+            "client 库不得再引用 Google 原版权限",
+            clientManifest.contains("com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE")
+        )
+    }
+
+    @Test
     fun `release 缺少正式密钥时不再回退 debug 签名`() {
         val buildGradle = projectFile("brailleback/build.gradle").readText()
         assertFalse("release 不得再回退 debug 签名",

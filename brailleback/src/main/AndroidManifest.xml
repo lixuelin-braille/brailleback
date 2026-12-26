@@ -50,7 +50,7 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="com.googlecode.eyesfree.braille.display.PERMISSION_CONNECT" />
+    <uses-permission android:name="com.linxi.brailleback.permission.DISPLAY_CONNECT" />
 
     <!-- Overlays are rendered as TYPE_ACCESSIBILITY_OVERLAY inside the
          accessibility service, which does not require SYSTEM_ALERT_WINDOW.
@@ -61,7 +61,7 @@
     <uses-permission android:name="com.google.android.marvin.talkback.permission.LABELING" />
 
     <permission
-        android:name="com.googlecode.eyesfree.braille.display.PERMISSION_CONNECT"
+        android:name="com.linxi.brailleback.permission.DISPLAY_CONNECT"
         android:icon="@drawable/ic_brailleback"
         android:label="@string/permlab_displayConnect"
         android:description="@string/permdesc_displayConnect"
@@ -70,7 +70,7 @@
     <!-- Self-braille is an exported AIDL service for companion accessibility
          apps. Only apps signed with the same key may bind to it. -->
     <permission
-        android:name="com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE"
+        android:name="com.linxi.brailleback.permission.SELF_BRAILLE_WRITE"
         android:protectionLevel="signature" />
 
     <!-- USB 权限代理仍由系统 USB 插入事件外部拉起；额外限定为签名级权限，
@@ -153,7 +153,7 @@
 
         <service
             android:name="com.googlecode.eyesfree.braille.service.display.DisplayService"
-            android:permission="com.googlecode.eyesfree.braille.display.PERMISSION_CONNECT"
+            android:permission="com.linxi.brailleback.permission.DISPLAY_CONNECT"
             android:foregroundServiceType="connectedDevice"
             android:exported="false">
             <intent-filter>
@@ -163,7 +163,7 @@
 
         <service
             android:name=".SelfBrailleService"
-            android:permission="com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE"
+            android:permission="com.linxi.brailleback.permission.SELF_BRAILLE_WRITE"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.googlecode.eyesfree.braille.service.ACTION_SELF_BRAILLE_SERVICE" />

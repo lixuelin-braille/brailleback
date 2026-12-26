@@ -3,5 +3,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
       package="com.googlecode.eyesfree.braille.client">
     <uses-permission
-        android:name="com.googlecode.eyesfree.braille.selfbraille.PERMISSION_WRITE" />
+        android:name="com.linxi.brailleback.permission.SELF_BRAILLE_WRITE" />
 </manifest>
