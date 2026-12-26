@@ -172,8 +172,15 @@ class DeveloperOptionsComposeActivity : AppCompatActivity() {
                     DebugLogActions.shareCurrentLog(this)
                     exportStatus = DebugLogActions.lastStatusText(this)
                 },
-                onCopyLog = { DebugLogActions.copyCurrentLog(this) },
-                onClearLog = { DebugLogActions.clear(this) },
+                // 07-08：复制 / 清除后同步刷新状态摘要，不能只分享时才更新。
+                onCopyLog = {
+                    DebugLogActions.copyCurrentLog(this)
+                    exportStatus = DebugLogActions.lastStatusText(this)
+                },
+                onClearLog = {
+                    DebugLogActions.clear(this)
+                    exportStatus = DebugLogActions.lastStatusText(this)
+                },
                 onOverlayChange = { value ->
                     overlayEnabled = value
                     prefs.edit().putBoolean(overlayKey, value).apply()

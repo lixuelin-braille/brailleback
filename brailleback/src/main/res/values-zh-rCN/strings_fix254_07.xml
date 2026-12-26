@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  docs/254 分区 07（设置页 / 自检 / 引导 / 按键页与输入法小项）修复新增文案（中文）。
+-->
+<resources>
+    <!-- 自检：服务被「受限设置」挡住时的修法。 -->
+    <string name="device_selfcheck_fix_restricted">在应用详情页先允许「受限设置」，再回到无障碍设置启用本服务。</string>
+    <!-- 自检：服务曾开过又被系统清理关闭时的修法。 -->
+    <string name="device_selfcheck_fix_cleaned">服务可能被系统清理：在厂商自启动列表允许本应用，并在最近任务里给本应用加锁。</string>
+    <!-- 自检：读不到明确原因时的兜底修法。 -->
+    <string name="device_selfcheck_fix_unknown">读不到明确原因：先在无障碍设置确认开关；仍异常请按自启动、后台与省电逐项检查。</string>
+    <!-- 按键说明页：当前没有点显器连接。 -->
+    <string name="key_bindings_not_connected">当前还没有连接点显器；连接点显器后回到本页即可查看按键命令。</string>
+</resources>

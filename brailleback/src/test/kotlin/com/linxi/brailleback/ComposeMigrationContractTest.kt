@@ -195,7 +195,7 @@ class ComposeMigrationContractTest {
         // 五个入口是 Preference + 点击监听（wireCategory）。不能用空 PreferenceScreen：
         // androidx 1.2.1 的 PreferenceScreen.onClick() 在无 intent/fragment/子项时直接 return，
         // 点击静默失败；这次真机上五个入口全部点了没反应就是这个原因。
-        val wiring = settings.substringAfter("// 六个分类入口跳各自的 Compose 页。")
+        val wiring = settings.substringAfter("// 五个分类入口跳各自的 Compose 页。")
             .substringBefore("// 屏幕盲文键盘")
         listOf(
             "pref_category_device_key" to "DeviceConnectionComposeActivity",
@@ -203,7 +203,6 @@ class ComposeMigrationContractTest {
             "pref_category_braille_key" to "BrailleDisplayComposeActivity",
             "pref_category_sound_behavior_key" to "SoundBehaviorComposeActivity",
             "pref_category_developer_key" to "DeveloperOptionsComposeActivity",
-            "pref_category_stability_key" to "StabilityComposeActivity",
         ).forEach { (keyRes, activity) ->
             assertTrue(
                 "$keyRes 未接线到 $activity",
@@ -213,8 +212,8 @@ class ComposeMigrationContractTest {
             )
         }
         assertEquals(
-            "六个已迁移的子屏应各有一条 wireCategory 接线",
-            6,
+            "五个已迁移的子屏应各有一条 wireCategory 接线",
+            5,
             Regex("""wireCategory\(""").findAll(wiring).count()
         )
         assertFalse(

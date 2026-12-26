@@ -254,8 +254,7 @@ class KeysGesturesContractTest {
             wiring.contains("DeveloperOptionsComposeActivity::class.java")
         )
         assertEquals(
-            "六个分类入口各一条 wireCategory 接线",
-            6,
+            "五个分类入口各一条 wireCategory 接线（稳定性独立屏已并入设备自检）", 5,
             Regex("""wireCategory\(""").findAll(wiring).count()
         )
         assertTrue(

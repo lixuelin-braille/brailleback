@@ -64,6 +64,7 @@ class IMESetupWizardActivity : ComponentActivity() {
     private var inputMethodManager: InputMethodManager? = null
     private var imePickerJob: Job? = null
     private var step by mutableStateOf(ImeSetupStep.NeedEnable)
+    private var observerRegistered = false
 
     /**
      * 系统输入法设置页返回后统一重查一次状态。
@@ -83,6 +84,7 @@ class IMESetupWizardActivity : ComponentActivity() {
                 Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD),
                 false,
                 contentObserver)
+        observerRegistered = true
 
         setContent {
             MaterialTheme {
@@ -155,8 +157,22 @@ class IMESetupWizardActivity : ComponentActivity() {
 
     override fun finish() {
         imePickerJob?.cancel()
-        contentResolver.unregisterContentObserver(contentObserver)
+        unregisterObserverIfNeeded()
         super.finish()
+    }
+
+    // 07-12：onDestroy 兜底注销观察者，避免未走 finish 的销毁路径泄漏 ContentObserver。
+    override fun onDestroy() {
+        imePickerJob?.cancel()
+        unregisterObserverIfNeeded()
+        super.onDestroy()
+    }
+
+    private fun unregisterObserverIfNeeded() {
+        if (observerRegistered) {
+            contentResolver.unregisterContentObserver(contentObserver)
+            observerRegistered = false
+        }
     }
 
     companion object {

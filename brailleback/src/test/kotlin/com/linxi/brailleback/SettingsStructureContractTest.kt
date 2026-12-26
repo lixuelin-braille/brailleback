@@ -183,7 +183,6 @@ class SettingsStructureContractTest {
             "category_braille" to "pref_category_braille_key",
             "category_sound_behavior" to "pref_category_sound_behavior_key",
             "category_developer" to "pref_category_developer_key",
-            "category_stability" to "pref_category_stability_key",
         )
         catalogEntries().filter { it.section == "SETTINGS" }.forEach { entry ->
             assertEquals(
@@ -342,10 +341,10 @@ class SettingsStructureContractTest {
     @Test
     fun categoryEntriesWireToComposeScreens() {
         // 入口行自己不带内容，靠接线表跳 Compose 页。这里锁的是真正的跳转路径：
-        // 六个入口每一个都必须有一条 wireCategory 接线，且点击后真的 startActivity。
+        // 五个入口每一个都必须有一条 wireCategory 接线，且点击后真的 startActivity。
         // 接线表随主屏宿主迁到 HomeContainerActivity（SettingsActivity 已是转跳别名）。
         val wiring = text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")
-            .substringAfter("// 六个分类入口跳各自的 Compose 页。")
+            .substringAfter("// 五个分类入口跳各自的 Compose 页。")
             .substringBefore("// 屏幕盲文键盘")
         listOf(
             "pref_category_device_key" to "DeviceConnectionComposeActivity",
@@ -353,7 +352,6 @@ class SettingsStructureContractTest {
             "pref_category_braille_key" to "BrailleDisplayComposeActivity",
             "pref_category_sound_behavior_key" to "SoundBehaviorComposeActivity",
             "pref_category_developer_key" to "DeveloperOptionsComposeActivity",
-            "pref_category_stability_key" to "StabilityComposeActivity",
         ).forEach { (keyRes, activity) ->
             val pattern = Regex(
                 """wireCategory\(\s*R\.string\.$keyRes,\s*$activity::class\.java"""
@@ -364,8 +362,8 @@ class SettingsStructureContractTest {
             )
         }
         assertEquals(
-            "六个分类入口应各有一条 wireCategory 接线",
-            6,
+            "五个分类入口应各有一条 wireCategory 接线",
+            5,
             Regex("""wireCategory\(""").findAll(wiring).count(),
         )
         val source = text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")

@@ -57,7 +57,7 @@ class SoundBehaviorContractTest {
      */
     private fun wiring(): String =
         text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")
-            .substringAfter("// 六个分类入口跳各自的 Compose 页。")
+            .substringAfter("// 五个分类入口跳各自的 Compose 页。")
             .substringBefore("// 屏幕盲文键盘")
 
     // -------------------------------------------------------------- 项与键
@@ -409,8 +409,8 @@ class SoundBehaviorContractTest {
             ).containsMatchIn(wiring)
         )
         assertEquals(
-            "六个分类入口各一条 wireCategory 接线",
-            6,
+            "五个分类入口各一条 wireCategory 接线",
+            5,
             Regex("""wireCategory\(""").findAll(wiring).count()
         )
         listOf(
@@ -419,7 +419,6 @@ class SoundBehaviorContractTest {
             "BrailleDisplayComposeActivity",
             "SoundBehaviorComposeActivity",
             "DeveloperOptionsComposeActivity",
-            "StabilityComposeActivity",
         ).forEach { activity ->
             assertTrue("接线缺少 $activity", wiring.contains(activity))
         }
@@ -445,8 +444,8 @@ class SoundBehaviorContractTest {
         assertTrue(manifest.contains("""android:name=".compose.KeypadTestComposeActivity""""))
         assertTrue(manifest.contains("""android:label="@string/keypad_test_title""""))
         assertEquals(
-            "Manifest 中应有九个 Compose 设置子屏（含合并后的设备与稳定性自检与蓝牙小键盘测试）",
-            9,
+            "Manifest 中应有八个 Compose 设置子屏（稳定性独立屏已并入设备自检后删除，另有蓝牙小键盘测试）",
+            8,
             Regex("""android:name="\.compose\.\w+ComposeActivity"""").findAll(manifest).count()
         )
     }

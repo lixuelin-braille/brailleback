@@ -16,7 +16,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.linxi.brailleback.compose.StabilityComposeActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,19 +34,6 @@ class AppLaunchSmokeTest {
         ActivityScenario.launch<HomeContainerActivity>(intent).use { scenario ->
             assertEquals(
                 "设置主屏没有走到 RESUMED：多半是主题或 Preference 解析失败",
-                Lifecycle.State.RESUMED,
-                scenario.state,
-            )
-        }
-    }
-
-    @Test
-    fun stabilityScreenReachesResumed() {
-        // 这一屏在 onCreate 里读系统状态并首次 Composable 渲染，
-        // 资源数组/文案缺失会在这里直接崩，不用等用户点进来才发现。
-        ActivityScenario.launch(StabilityComposeActivity::class.java).use { scenario ->
-            assertEquals(
-                "稳定性与省电屏没有走到 RESUMED",
                 Lifecycle.State.RESUMED,
                 scenario.state,
             )
@@ -126,14 +112,13 @@ class AppLaunchSmokeTest {
     @Test
     fun settingsCategoryKeysAndProtocolLabelsResolve() {
         val res = target.resources
-        // 六个分类入口的 key 必须都能解析，否则 wireCategory 会静默不生效。
+        // 五个分类入口的 key 必须都能解析，否则 wireCategory 会静默不生效。
         listOf(
             R.string.pref_category_device_key,
             R.string.pref_category_keys_key,
             R.string.pref_category_braille_key,
             R.string.pref_category_sound_behavior_key,
             R.string.pref_category_developer_key,
-            R.string.pref_category_stability_key,
         ).forEach { id ->
             assertTrue("分类 key 为空：$id", res.getString(id).isNotBlank())
         }

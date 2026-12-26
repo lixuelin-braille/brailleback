@@ -49,13 +49,14 @@ internal fun StabilitySnapshot.issues(): List<StabilityIssue> = buildList {
 }
 
 /** 厂商保活入口。不同 ROM 的自启动管理页组件名不同，且都可能不存在。 */
-internal enum class OemVendor { XIAOMI, HUAWEI, OPPO, ONEPLUS, VIVO, SAMSUNG, MEIZU, GENERIC }
+internal enum class OemVendor { XIAOMI, HUAWEI, HONOR, OPPO, ONEPLUS, VIVO, SAMSUNG, MEIZU, GENERIC }
 
 /**
  * 按 `Build.MANUFACTURER` / `Build.BRAND` 判定厂商。
  *
- * 大小写不敏感；子品牌跟着母品牌走（Redmi/POCO → 小米，Honor → 华为，realme → OPPO，
- * iQOO → vivo），因为这些子品牌的控制中心界面与母品牌一致。
+ * 大小写不敏感；子品牌跟着母品牌走（Redmi/POCO → 小米，realme → OPPO，iQOO → vivo）。
+ * 荣耀（honor/hihonor）从华为拆出：与 onboarding 层 [com.linxi.brailleback.onboarding.resolveProfile]
+ * 口径一致，避免荣耀机型被并入华为。
  */
 internal fun oemVendor(manufacturer: String?, brand: String?): OemVendor {
     val names = listOfNotNull(manufacturer, brand)
@@ -65,7 +66,9 @@ internal fun oemVendor(manufacturer: String?, brand: String?): OemVendor {
         when {
             name.contains("xiaomi") || name.contains("redmi") || name.contains("poco") ->
                 return OemVendor.XIAOMI
-            name.contains("huawei") || name.contains("honor") ->
+            name.contains("honor") || name.contains("hihonor") ->
+                return OemVendor.HONOR
+            name.contains("huawei") ->
                 return OemVendor.HUAWEI
             name.contains("oneplus") ->
                 return OemVendor.ONEPLUS
@@ -94,6 +97,8 @@ internal fun autostartComponent(vendor: OemVendor): String? = when (vendor) {
         "com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity"
     OemVendor.HUAWEI ->
         "com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+    OemVendor.HONOR ->
+        "com.hihonor.systemmanager/com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
     OemVendor.OPPO ->
         "com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity"
     OemVendor.ONEPLUS ->

@@ -17,6 +17,9 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.onboarding.SelfCheckStatus
+import com.linxi.brailleback.onboarding.ServiceCause
+
 /** 合并后的项标识；顺序无关，分组由 [DeviceSelfCheckModel.groups] 决定。 */
 internal enum class DeviceCheckId {
     /** 无障碍服务是否启用。 */
@@ -62,6 +65,13 @@ internal data class DeviceCheckRow(
 /** 一个分组；空分组不渲染（界面层过滤，模型只保证结构）。 */
 internal data class DeviceCheckGroup(val label: String, val rows: List<DeviceCheckRow>)
 
+/**
+ * 服务未就绪时按四因分类落到的修法分支；纯标签，文案由界面层取资源。
+ * [DEFAULT] 从未启用 → 去无障碍设置启用；[RESTRICTED] 受限设置 → 先在应用详情放行；
+ * [CLEANED] 被系统清理 → 走自启动/加锁；[UNKNOWN] 读不到原因 → 通用兜底检查。
+ */
+internal enum class ServiceFixTag { DEFAULT, RESTRICTED, CLEANED, UNKNOWN }
+
 internal object DeviceSelfCheckModel {
 
     const val GROUP_LINK = "无障碍与连接"
@@ -79,6 +89,22 @@ internal object DeviceSelfCheckModel {
         if (statuses.any { it == DeviceCheckStatus.OFF }) return DeviceCheckStatus.OFF
         if (statuses.any { it == DeviceCheckStatus.MANUAL }) return DeviceCheckStatus.MANUAL
         return DeviceCheckStatus.ON
+    }
+
+    /** 自检引擎结论 → 页面三档状态。 */
+    fun mapEngineStatus(engine: SelfCheckStatus): DeviceCheckStatus = when (engine) {
+        SelfCheckStatus.OK -> DeviceCheckStatus.ON
+        SelfCheckStatus.NEED_ACTION -> DeviceCheckStatus.OFF
+        SelfCheckStatus.UNKNOWN -> DeviceCheckStatus.MANUAL
+    }
+
+    /** 服务四因 → 页面修法分支。 */
+    fun serviceFixTag(cause: ServiceCause): ServiceFixTag = when (cause) {
+        ServiceCause.OK -> ServiceFixTag.DEFAULT
+        ServiceCause.NEVER_ENABLED -> ServiceFixTag.DEFAULT
+        ServiceCause.RESTRICTED_SETTINGS -> ServiceFixTag.RESTRICTED
+        ServiceCause.CLEANED_BY_SYSTEM -> ServiceFixTag.CLEANED
+        ServiceCause.AAPM_SUSPECTED, ServiceCause.UNKNOWN -> ServiceFixTag.UNKNOWN
     }
 
     /** 分组 → 项归属：写死在这里，界面不能自己另排一份。 */

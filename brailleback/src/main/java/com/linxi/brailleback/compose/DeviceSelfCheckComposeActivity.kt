@@ -17,6 +17,7 @@
 
 package com.linxi.brailleback.compose
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -24,6 +25,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
@@ -59,8 +61,11 @@ import com.linxi.brailleback.OemVendor
 import com.linxi.brailleback.R
 import com.linxi.brailleback.oemVendor
 import com.linxi.brailleback.onboarding.OemProfile
+import com.linxi.brailleback.onboarding.SelfCheckCandidate
+import com.linxi.brailleback.onboarding.SelfCheckEngine
 import com.linxi.brailleback.onboarding.SelfCheckRoutes
 import com.linxi.brailleback.onboarding.SelfCheckTarget
+import com.linxi.brailleback.onboarding.ServiceState
 import com.linxi.brailleback.onboarding.resolveProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +73,12 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
 
     private val profile: OemProfile by lazy { resolveProfile(Build.MANUFACTURER, Build.BRAND) }
     private var groups by mutableStateOf(emptyList<DeviceCheckGroup>())
+
+    /** 本次四因分类给出的服务候选步骤，供「无障碍服务」行点开时复用。 */
+    private var serviceCandidates: List<SelfCheckCandidate> = emptyList()
+
+    /** 上一轮是否从无障碍设置返回；回来后下一次采集要把这个信号喂给引擎。 */
+    private var returnedFromA11y = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,10 +116,23 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
         refresh()
     }
 
+    // 07-02：从系统设置页返回 / 切回前台时重新采集，不能只靠进页面那一次。
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
     // ------------------------------------------------------------------ 采集
 
     private fun refresh() {
-        val service = statusOf(readServiceEnabled())
+        val serviceEnabled = readServiceEnabled()
+        val serviceState = serviceState(serviceEnabled)
+        val serviceCause = SelfCheckEngine.decideServiceCause(serviceState)
+        val serviceResult = SelfCheckEngine.evaluate(profile, serviceState, emptyMap())
+            .first { it.target == SelfCheckTarget.SERVICE }
+        val serviceStatus = DeviceSelfCheckModel.mapEngineStatus(serviceResult.status)
+        val serviceFix = serviceFixText(DeviceSelfCheckModel.serviceFixTag(serviceCause))
+        serviceCandidates = serviceResult.candidates
         val battery = if (isIgnoringBatteryOptimizations()) DeviceCheckStatus.ON else DeviceCheckStatus.OFF
         val permissions = if (notificationsEnabled() && bluetoothGranted()) {
             DeviceCheckStatus.ON
@@ -119,9 +143,9 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
             listOf(
                 row(
                     DeviceCheckId.ACCESSIBILITY,
-                    R.string.device_selfcheck_item_accessibility,
-                    R.string.device_selfcheck_fix_accessibility,
-                    service,
+                    getString(R.string.device_selfcheck_item_accessibility),
+                    serviceFix,
+                    serviceStatus,
                 ),
                 row(
                     DeviceCheckId.USB_LINK,
@@ -170,25 +194,72 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
         return DeviceCheckRow(id = id, name = getString(nameRes), status = status, fix = fix)
     }
 
-    private fun statusOf(enabled: Boolean?): DeviceCheckStatus = when (enabled) {
-        true -> DeviceCheckStatus.ON
-        false -> DeviceCheckStatus.OFF
-        null -> DeviceCheckStatus.MANUAL
+    private fun row(
+        id: DeviceCheckId,
+        name: String,
+        fix: String,
+        status: DeviceCheckStatus,
+    ): DeviceCheckRow = DeviceCheckRow(id = id, name = name, status = status, fix = fix)
+
+    /** 组装引擎要的服务状态：曾经启用过、是否从无障碍设置返回、API 档位、受限失败计数。 */
+    private fun serviceState(enabled: Boolean): ServiceState {
+        val prefs = getSharedPreferences(SELFCHECK_PREFS, Context.MODE_PRIVATE)
+        val everEnabled = prefs.getBoolean(PREF_EVER_ENABLED, false)
+        if (enabled) prefs.edit().putBoolean(PREF_EVER_ENABLED, true).apply()
+        val returning = returnedFromA11y
+        returnedFromA11y = false
+        return ServiceState(
+            isEnabled = enabled,
+            everEnabled = everEnabled,
+            returnedFromAccessibility = returning,
+            apiLevel = Build.VERSION.SDK_INT,
+            restrictedFailures = 0,
+        )
     }
 
-    private fun readServiceEnabled(): Boolean? = try {
-        val listening = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        listening.split(':')
-            .mapNotNull { ComponentName.unflattenFromString(it) }
-            .any {
-                it.packageName == packageName &&
-                    it.className == BrailleBackService::class.java.name
+    private fun serviceFixText(tag: ServiceFixTag): String = when (tag) {
+        ServiceFixTag.DEFAULT ->
+            getString(R.string.device_selfcheck_fix_accessibility)
+        ServiceFixTag.RESTRICTED ->
+            getString(R.string.device_selfcheck_fix_restricted)
+        ServiceFixTag.CLEANED ->
+            getString(R.string.device_selfcheck_fix_cleaned)
+        ServiceFixTag.UNKNOWN ->
+            getString(R.string.device_selfcheck_fix_unknown)
+    }
+
+    /** 07-11：优先用 AccessibilityManager 的已启用服务枚举口径；个别定制 ROM 枚举不全时，再回落到 Settings.Secure。 */
+    private fun readServiceEnabled(): Boolean {
+        val expected = ComponentName(this, BrailleBackService::class.java)
+        val manager = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        if (manager != null) {
+            try {
+                val listed = manager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+                ).any { info ->
+                    val serviceInfo = info.resolveInfo?.serviceInfo
+                    serviceInfo != null &&
+                        ComponentName(serviceInfo.packageName, serviceInfo.name) == expected
+                }
+                if (listed) return true
+            } catch (e: Exception) {
+                // 枚举失败不直接判否，继续走 Secure 兜底。
             }
-    } catch (e: SecurityException) {
-        null
+        }
+        return try {
+            val listening = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ) ?: return false
+            listening.split(':')
+                .mapNotNull { ComponentName.unflattenFromString(it) }
+                .any {
+                    it.packageName == packageName &&
+                        it.className == BrailleBackService::class.java.name
+                }
+        } catch (e: SecurityException) {
+            false
+        }
     }
 
     /** 没插设备或读不到就算「需手动」：不把未知说成本已开启。 */
@@ -242,7 +313,7 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
         val all = resources.getStringArray(R.array.stability_vendor_steps).toList()
         val (start, end) = when (oemVendor(Build.MANUFACTURER, Build.BRAND)) {
             OemVendor.XIAOMI -> 0 to 3
-            OemVendor.HUAWEI -> 3 to 5
+            OemVendor.HUAWEI, OemVendor.HONOR -> 3 to 5
             OemVendor.OPPO, OemVendor.ONEPLUS -> 5 to 7
             OemVendor.VIVO -> 7 to 9
             OemVendor.SAMSUNG, OemVendor.MEIZU, OemVendor.GENERIC -> 9 to all.size
@@ -254,22 +325,25 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
 
     private fun open(id: DeviceCheckId) {
         when (id) {
-            DeviceCheckId.ACCESSIBILITY -> openCandidates(SelfCheckTarget.SERVICE)
+            DeviceCheckId.ACCESSIBILITY -> {
+                // 跳转无障碍设置；回来后下一轮采集要把「返回过」这个信号喂给引擎。
+                returnedFromA11y = true
+                openCandidates(serviceCandidates, SelfCheckTarget.SERVICE)
+            }
             DeviceCheckId.USB_LINK, DeviceCheckId.VENDOR_BACKGROUND -> startSafely(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                     .setData(Uri.fromParts("package", packageName, null)),
             )
-            DeviceCheckId.AUTO_START -> openCandidates(SelfCheckTarget.AUTO_START)
-            DeviceCheckId.BATTERY_PERMISSION -> openCandidates(SelfCheckTarget.BATTERY)
+            DeviceCheckId.AUTO_START -> openCandidates(profile.candidates[SelfCheckTarget.AUTO_START].orEmpty(), SelfCheckTarget.AUTO_START)
+            DeviceCheckId.BATTERY_PERMISSION -> openCandidates(profile.candidates[SelfCheckTarget.BATTERY].orEmpty(), SelfCheckTarget.BATTERY)
             // 厂商独有步骤只有文字路径，没有可跳转的系统页。
             DeviceCheckId.VENDOR_STEPS -> Unit
         }
     }
 
-    private fun openCandidates(target: SelfCheckTarget) {
-        val candidates = profile.candidates[target].orEmpty()
+    private fun openCandidates(candidates: List<SelfCheckCandidate>, target: SelfCheckTarget) {
         for (candidate in candidates) {
-            if (startSafely(intentOf(candidate.action, candidate.component))) return
+            if (startSafely(intentOf(candidate))) return
         }
         // 厂商页都打不开时退回公开设置页，至少让用户能自己找到入口。
         startSafely(
@@ -282,10 +356,12 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
         )
     }
 
-    private fun intentOf(action: String?, component: String?): Intent? = when {
-        action != null -> Intent(action)
-        component != null -> {
-            val (pkg, cls) = parseComponent(component) ?: return null
+    private fun intentOf(candidate: SelfCheckCandidate): Intent? = when {
+        candidate.action != null -> Intent(candidate.action).apply {
+            if (candidate.dataPackage) setData(Uri.fromParts("package", packageName, null))
+        }
+        candidate.component != null -> {
+            val (pkg, cls) = parseComponent(candidate.component) ?: return null
             Intent().setComponent(ComponentName(pkg, cls))
         }
         else -> null
@@ -306,6 +382,11 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
         } catch (e: Exception) {
             false
         }
+    }
+
+    private companion object {
+        const val SELFCHECK_PREFS = "braille_selfcheck"
+        const val PREF_EVER_ENABLED = "selfcheck_ever_enabled"
     }
 }
 

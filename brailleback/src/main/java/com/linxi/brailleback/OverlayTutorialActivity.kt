@@ -101,6 +101,8 @@ class OverlayTutorialActivity : ComponentActivity() {
     }
 
     fun onClickFinishButton() {
+        // 07-09：用户看完教程（或从教程页正常退出）才算已运行，再写盘。
+        markRun(this)
         finish()
     }
 
@@ -123,12 +125,14 @@ class OverlayTutorialActivity : ComponentActivity() {
             if (prefs.getBoolean(PREF_HAS_RUN, false)) {
                 return
             }
-            prefs.edit().putBoolean(PREF_HAS_RUN, true).apply()
-
+            // 07-09：不在弹框时就写盘；用户取消下次还应再提示。标记推迟到确认 / 打开教程后。
             val listener = DialogInterface.OnClickListener { dialog, which ->
                 when (which) {
-                    DialogInterface.BUTTON_POSITIVE -> context.startActivity(
+                    DialogInterface.BUTTON_POSITIVE -> {
+                        markRun(context)
+                        context.startActivity(
                             Intent(context, OverlayTutorialActivity::class.java))
+                    }
                     DialogInterface.BUTTON_NEGATIVE -> {
                         // Do nothing.
                     }
@@ -141,6 +145,11 @@ class OverlayTutorialActivity : ComponentActivity() {
                     .setNegativeButton(android.R.string.cancel, listener)
                     .create()
             dialog.show()
+        }
+
+        /** 教程确已运行过才写盘；取消 / 未打开不写。 */
+        private fun markRun(context: Context) {
+            SettingsStore.get(context).edit().putBoolean(PREF_HAS_RUN, true).apply()
         }
     }
 }

@@ -321,12 +321,6 @@
             android:theme="@style/BraillebackSettingsTheme"
             android:exported="false" />
 
-    <activity
-        android:name=".compose.StabilityComposeActivity"
-        android:label="稳定性与省电"
-        android:theme="@style/BraillebackSettingsTheme"
-        android:exported="false" />
-
     <!-- 设备与稳定性自检：合并后的唯一入口（无障碍与连接 / 自启动与后台 / 省电三组）。 -->
     <activity
         android:name=".compose.DeviceSelfCheckComposeActivity"
@@ -385,8 +379,7 @@
     </receiver>
 
         <!-- 触觉图导出（实验功能）：由主屏「工具」Tab 进入，不再单独占一个桌面图标。
-             实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，从未接进入口），
-             工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。 -->
+             入口无条件列出，不做开关门控；实验性只体现在摘要文案「（实验功能）」上。 -->
         <activity
             android:name=".tactile.TactileExportActivity"
             android:label="@string/tactile_export_title"

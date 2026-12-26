@@ -95,8 +95,8 @@ class KeysGesturesComposeActivity : AppCompatActivity(),
             slot.key to KeysGesturesLogic.initialValue(prefs.getString(slot.key, null), default)
         }
 
-        // 只读连接状态，用来决定「键盘帮助」能否进入；不 poll、不申请蓝牙权限，
-        // 与 KeyBindingsActivity 自身的行为保持一致。
+        // 只读连接状态，用来决定「键盘帮助」能否进入；不申请蓝牙权限，
+        // 连接态在 onResume 主动 poll 一次，不只依赖回调初值。
         displayClient = DisplayClient(this).also { client ->
             client.setOnConnectionStateChangeListener(this)
         }
@@ -155,6 +155,12 @@ class KeysGesturesComposeActivity : AppCompatActivity(),
                 onBack = { finish() },
             )
         }
+    }
+
+    // 07-06：回到本页主动问一次当前连接态，「键盘帮助」可用性不能只靠进页面那一次回调。
+    override fun onResume() {
+        super.onResume()
+        displayClient?.poll()
     }
 
     override fun onDestroy() {

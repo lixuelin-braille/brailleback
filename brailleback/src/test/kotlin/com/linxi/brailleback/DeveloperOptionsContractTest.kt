@@ -55,7 +55,7 @@ class DeveloperOptionsContractTest {
     /** 主屏分类入口的接线区（Preference + 点击监听，不是 PreferenceScreen 导航）。 */
     private fun wiring(): String =
         text(base + "src/main/java/com/linxi/brailleback/HomeContainerActivity.kt")
-            .substringAfter("// 六个分类入口跳各自的 Compose 页。")
+            .substringAfter("// 五个分类入口跳各自的 Compose 页。")
             .substringBefore("// 屏幕盲文键盘")
 
     private fun settingsSource(): String =
@@ -424,8 +424,8 @@ class DeveloperOptionsContractTest {
             ).containsMatchIn(wiring)
         )
         assertEquals(
-            "六个分类入口各一条 wireCategory 接线",
-            6,
+            "五个分类入口各一条 wireCategory 接线",
+            5,
             Regex("""wireCategory\(""").findAll(wiring).count()
         )
         listOf(
@@ -434,7 +434,6 @@ class DeveloperOptionsContractTest {
             "BrailleDisplayComposeActivity",
             "SoundBehaviorComposeActivity",
             "DeveloperOptionsComposeActivity",
-            "StabilityComposeActivity",
         ).forEach { activity ->
             assertTrue("接线缺少 $activity", wiring.contains(activity))
         }
@@ -453,8 +452,8 @@ class DeveloperOptionsContractTest {
         assertTrue(manifest.contains("""android:label="@string/pref_category_developer_title""""))
         assertTrue(manifest.contains("""android:theme="@style/BraillebackSettingsTheme""""))
         assertEquals(
-            "Manifest 中应有九个 Compose 设置子屏（含合并后的设备与稳定性自检与蓝牙小键盘测试）",
-            9,
+            "Manifest 中应有八个 Compose 设置子屏（稳定性独立屏已并入设备自检后删除，另有蓝牙小键盘测试）",
+            8,
             Regex("""android:name="\.compose\.\w+ComposeActivity"""").findAll(manifest).count()
         )
     }

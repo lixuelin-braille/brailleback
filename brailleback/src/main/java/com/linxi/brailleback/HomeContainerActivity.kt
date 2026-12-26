@@ -52,7 +52,6 @@ import com.linxi.brailleback.compose.KeysGesturesComposeActivity
 import com.linxi.brailleback.compose.SettingsHomeCatalog
 import com.linxi.brailleback.compose.SettingsChoiceDialog
 import com.linxi.brailleback.compose.SoundBehaviorComposeActivity
-import com.linxi.brailleback.compose.StabilityComposeActivity
 import com.linxi.brailleback.compose.ToolboxTool
 import com.linxi.brailleback.convert.ConvertActivity
 import com.linxi.brailleback.export.ExportSettingsComposeActivity
@@ -133,13 +132,12 @@ class HomeContainerActivity : AppCompatActivity(),
     /** 分类入口的接线表：偏好键的实际取值 → 目标 Activity。 */
     private val categoryTargets: Map<String, Class<*>> by lazy {
         listOf(
-            // 六个分类入口跳各自的 Compose 页。
+            // 五个分类入口跳各自的 Compose 页。
             wireCategory(R.string.pref_category_device_key, DeviceConnectionComposeActivity::class.java),
             wireCategory(R.string.pref_category_keys_key, KeysGesturesComposeActivity::class.java),
             wireCategory(R.string.pref_category_braille_key, BrailleDisplayComposeActivity::class.java),
             wireCategory(R.string.pref_category_sound_behavior_key, SoundBehaviorComposeActivity::class.java),
             wireCategory(R.string.pref_category_developer_key, DeveloperOptionsComposeActivity::class.java),
-            wireCategory(R.string.pref_category_stability_key, StabilityComposeActivity::class.java),
             // 屏幕盲文键盘（移植自 TalkBack brailleime）不走这张表：入口在
             // onEntryClicked 里单独处理，见 openBrailleKeyboardSettings()。
         ).toMap()
@@ -425,8 +423,7 @@ class HomeContainerActivity : AppCompatActivity(),
      * 五个功能页都是既有页面，进页后会由各自标题栏播报一次标题，所以这里
      * 静默跳转、不再额外 Toast，避免「提示音 + 标题」叠着念两遍。
      *
-     * 实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，从未接进入口），
-     * 工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
+     * 入口无条件列出，不做开关门控；实验性只体现在摘要文案「（实验功能）」上。
      */
     private fun openTool(tool: ToolboxTool) {
         val target = when (tool) {

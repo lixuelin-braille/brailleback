@@ -22,7 +22,6 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.linxi.brailleback.compose.DeviceConnectionComposeActivity
 import com.linxi.brailleback.compose.KeysGesturesComposeActivity
-import com.linxi.brailleback.compose.StabilityComposeActivity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,15 +116,6 @@ class SettingsCategoryNavigationTest {
         clickCategoryAndAssertOpens(
             R.string.pref_category_keys_title,
             KeysGesturesComposeActivity::class.java,
-        )
-    }
-
-    @Test
-    fun stabilityCategoryOpensStabilityScreen() {
-        // 第六个入口是后加的，最容易在 settings.xml 里漏条目。
-        clickCategoryAndAssertOpens(
-            R.string.pref_category_stability_title,
-            StabilityComposeActivity::class.java,
         )
     }
 }

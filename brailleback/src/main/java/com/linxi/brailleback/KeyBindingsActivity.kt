@@ -16,7 +16,6 @@
 
 package com.linxi.brailleback
 
-import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -107,13 +106,8 @@ class KeyBindingsActivity : ComponentActivity(),
                 probeUnknown = probe?.takeIf { it.matched.not() }?.let {
                     getString(R.string.key_probe_unknown, it.commandName)
                 },
-                // 与原实现一致：返回箭头回设置主屏（CLEAR_TOP，不叠栈）。
-                onBack = {
-                    startActivity(
-                        Intent(this@KeyBindingsActivity, SettingsActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    )
-                },
+                // 07-03：返回上一级（按键页），不再硬编码跳回设置主屏。
+                onBack = { finish() },
             )
         }
     }
@@ -127,6 +121,9 @@ class KeyBindingsActivity : ComponentActivity(),
         mSpeech.warmUp()
         // 试听期间服务侧不执行按键动作，一个键只产生一句播报。
         BrailleBackService.suppressInputForApp(true)
+        // 07-05：冷进入主动问一次当前连接态并刷新列表，不空等回调。
+        display.poll()
+        refreshBindings()
     }
 
     override fun onStop() {
@@ -145,6 +142,10 @@ class KeyBindingsActivity : ComponentActivity(),
     override fun onConnectionStateChanged(state: Int) {
         if (state == Display.STATE_CONNECTED) {
             refreshBindings()
+        } else {
+            // 07-05：断连清空旧列表，别把上一台设备的键位留在屏上。
+            bindings = emptyList()
+            notice = getString(R.string.key_bindings_not_connected)
         }
     }
 
@@ -279,15 +280,21 @@ class KeyBindingsActivity : ComponentActivity(),
      */
     private fun refreshBindings() {
         val props = mDisplay?.displayProperties
+        if (props == null) {
+            // 07-05：还没连点显器，给一行明确提示，不空列表等用户找键。
+            bindings = emptyList()
+            notice = getString(R.string.key_bindings_not_connected)
+            return
+        }
         android.util.Log.i(
             "KeyProbe",
-            "refreshBindings props=${props != null} bindings=${props?.keyBindings?.size ?: -1}" +
-                " cmds=" + (props?.keyBindings?.joinToString(";") {
+            "refreshBindings props=${props != null} bindings=${props.keyBindings.size}" +
+                " cmds=" + props.keyBindings.joinToString(";") {
                     BrailleInputEvent.commandToString(it.command) + "=" + it.keyNames.joinToString("+")
-                } ?: "")
+                }
         )
         bindings = loadBindings()
-        notice = if (PhysicalKeyProbe.hasPhysicalKeys(props?.keyBindings)) {
+        notice = if (PhysicalKeyProbe.hasPhysicalKeys(props.keyBindings)) {
             null
         } else {
             getString(R.string.key_bindings_no_physical_keys)

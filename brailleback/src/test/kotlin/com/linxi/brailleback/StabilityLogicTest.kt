@@ -106,7 +106,10 @@ class StabilityLogicTest {
     fun `厂商识别不区分大小写并跟子品牌走`() {
         assertEquals(OemVendor.XIAOMI, oemVendor("Xiaomi", "Redmi"))
         assertEquals(OemVendor.XIAOMI, oemVendor("POCO", null))
-        assertEquals(OemVendor.HUAWEI, oemVendor("HONOR", null))
+        // 07-10：荣耀从华为拆出，与 onboarding Profile 口径一致。
+        assertEquals(OemVendor.HONOR, oemVendor("HONOR", null))
+        assertEquals(OemVendor.HONOR, oemVendor("hihonor", "MagicOS"))
+        assertEquals(OemVendor.HUAWEI, oemVendor("HUAWEI", null))
         assertEquals(OemVendor.OPPO, oemVendor("realme", null))
         assertEquals(OemVendor.VIVO, oemVendor("iQOO", null))
         assertEquals(OemVendor.ONEPLUS, oemVendor("OnePlus", null))
@@ -134,6 +137,14 @@ class StabilityLogicTest {
         assertNull(parseComponent("com.miui.securitycenter/"))
         assertNull(parseComponent("/AutoStart"))
         assertNull(parseComponent(" / "))
+
+        // 荣耀自启动页走 hihonor 组件，不再复用华为组件。
+        val honor = parseComponent(autostartComponent(OemVendor.HONOR))
+        assertEquals("com.hihonor.systemmanager", honor?.first)
+        assertEquals(
+            "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            honor?.second,
+        )
     }
 
     @Test

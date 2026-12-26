@@ -12,6 +12,8 @@
 
 package com.linxi.brailleback.compose
 
+import com.linxi.brailleback.onboarding.SelfCheckStatus
+import com.linxi.brailleback.onboarding.ServiceCause
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -108,6 +110,37 @@ class DeviceSelfCheckModelTest {
         assertEquals(
             DeviceCheckStatus.ON,
             DeviceSelfCheckModel.worst(DeviceCheckStatus.ON, DeviceCheckStatus.ON),
+        )
+    }
+
+    @Test
+    fun `引擎状态映射到页面三档`() {
+        assertEquals(DeviceCheckStatus.ON, DeviceSelfCheckModel.mapEngineStatus(SelfCheckStatus.OK))
+        assertEquals(DeviceCheckStatus.OFF, DeviceSelfCheckModel.mapEngineStatus(SelfCheckStatus.NEED_ACTION))
+        assertEquals(DeviceCheckStatus.MANUAL, DeviceSelfCheckModel.mapEngineStatus(SelfCheckStatus.UNKNOWN))
+    }
+
+    @Test
+    fun `服务四因映射到修法分支`() {
+        assertEquals(
+            ServiceFixTag.DEFAULT,
+            DeviceSelfCheckModel.serviceFixTag(ServiceCause.NEVER_ENABLED),
+        )
+        assertEquals(
+            ServiceFixTag.RESTRICTED,
+            DeviceSelfCheckModel.serviceFixTag(ServiceCause.RESTRICTED_SETTINGS),
+        )
+        assertEquals(
+            ServiceFixTag.CLEANED,
+            DeviceSelfCheckModel.serviceFixTag(ServiceCause.CLEANED_BY_SYSTEM),
+        )
+        assertEquals(
+            ServiceFixTag.UNKNOWN,
+            DeviceSelfCheckModel.serviceFixTag(ServiceCause.AAPM_SUSPECTED),
+        )
+        assertEquals(
+            ServiceFixTag.UNKNOWN,
+            DeviceSelfCheckModel.serviceFixTag(ServiceCause.UNKNOWN),
         )
     }
 
