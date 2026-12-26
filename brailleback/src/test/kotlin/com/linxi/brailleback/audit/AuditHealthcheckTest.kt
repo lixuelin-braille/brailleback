@@ -156,6 +156,35 @@ class AuditHealthcheckTest {
         assertEquals(0, report.countByKind(AuditIssueKind.ORPHAN_LINE))
     }
 
+    // ── 跳过项标注（EX-09）─────────────────────────────────────────────────
+
+    @Test
+    fun `missing covered chars and segments are marked skipped not clean`() {
+        val input = AuditInput(
+            paragraphs = listOf(listOf(line(1, 1, "⠁⠁"))),
+        )
+        val report = BrailleAudit.audit(input)
+        assertEquals(
+            listOf(
+                AuditIssueKind.UNMAPPED_CHARACTER,
+                AuditIssueKind.CONTRACTION_DENSITY,
+            ),
+            report.skippedChecks,
+        )
+    }
+
+    @Test
+    fun `provided covered chars and segments leave no skipped checks`() {
+        val input = AuditInput(
+            paragraphs = listOf(listOf(line(1, 1, "⠁⠁"))),
+            sourceParagraphs = listOf("甲乙"),
+            coveredChars = setOf('甲', '乙'),
+            segments = List(6) { AuditSegment("汉字", isContraction = false) },
+        )
+        val report = BrailleAudit.audit(input)
+        assertTrue(report.skippedChecks.isEmpty())
+    }
+
     // ── 全干净输入 ─────────────────────────────────────────────────────────
 
     @Test

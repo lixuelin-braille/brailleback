@@ -54,6 +54,15 @@ class ExportOverwriteContractTest {
             "分卷写盘必须按 job.overwriteExisting 开流",
             src.contains("open = { name -> openWrite(tree, name, job.format.mime, job.overwriteExisting) }"),
         )
+        assertTrue("批量导出必须走原子写（临时文档写完后改名）",
+            src.contains("SafDocuments.openWriteAtomic(context, tree, fileName, mime, overwrite)"))
+        assertTrue("临时文档后缀固定为 .part",
+            text(base + saf).contains("val tempName = \"\$fileName.part\""))
+        assertTrue("写完临时文档后用 renameDocument 提交正式文件名",
+            text(base + saf).contains("DocumentsContract.renameDocument(resolver, tempDoc, fileName)"))
+        assertTrue("写流失败/异常时不能把半成品改名成正式文件",
+            text(base + saf).contains("if (failed) {"))
+
         assertTrue("覆盖开关来自批次参数，不能写成常量 true",
             src.contains("val overwriteExisting: Boolean = false"))
     }

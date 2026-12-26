@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  docs/256 导出自定义版面修复：阅读器导出弹窗「方数」入口、两级选择与自定义数字输入文案（中文）。
+-->
+<resources>
+    <!-- 导出主弹窗：方数条目，%1$d 为当前每行方数。 -->
+    <string name="braille_reader_export_setup_cells">"方数：每行 %1$d 方"</string>
+    <!-- 方数条目说明：与「盲文导出设置」读写同一份偏好。 -->
+    <string name="braille_reader_export_setup_cells_desc">"每行方数、每页行数与「盲文导出设置」同步，在这里改设置页同样生效。"</string>
+    <!-- 方数选择列表标题。 -->
+    <string name="braille_reader_export_cells_title">"每行方数"</string>
+    <!-- 当前选项标注后缀。 -->
+    <string name="braille_reader_export_cells_current">"（当前）"</string>
+    <!-- 自定义版面弹窗标题（方数 + 行数两个输入）。 -->
+    <string name="braille_reader_export_custom_title">"自定义版面"</string>
+    <!-- 自定义弹窗：每行方数输入框范围提示。 -->
+    <string name="braille_reader_export_custom_cells_hint">"每行方数（16–40）"</string>
+    <!-- 自定义弹窗：每页行数输入框范围提示。 -->
+    <string name="braille_reader_export_custom_lines_hint">"每页行数（1–60）"</string>
+    <!-- 自定义弹窗：每行方数非法 / 越界报错。 -->
+    <string name="braille_reader_export_custom_invalid_cells">"每行方数须在 16–40 之间"</string>
+    <!-- 自定义弹窗：每页行数非法 / 越界报错。 -->
+    <string name="braille_reader_export_custom_invalid_lines">"每页行数须在 1–60 之间"</string>
+
+    <!-- 设置页：自定义每行方数弹窗标题。 -->
+    <string name="export_settings_custom_cells_title">"自定义每行方数"</string>
+    <!-- 设置页：自定义每页行数弹窗标题。 -->
+    <string name="export_settings_custom_lines_title">"自定义每页行数"</string>
+    <!-- 设置页：每行方数输入框范围提示。 -->
+    <string name="export_settings_custom_cells_hint">"每行方数（16–40）"</string>
+    <!-- 设置页：每页行数输入框范围提示。 -->
+    <string name="export_settings_custom_lines_hint">"每页行数（1–60）"</string>
+    <!-- 设置页：每行方数非法 / 越界报错。 -->
+    <string name="export_settings_custom_invalid_cells">"每行方数须在 16–40 之间"</string>
+    <!-- 设置页：每页行数非法 / 越界报错。 -->
+    <string name="export_settings_custom_invalid_lines">"每页行数须在 1–60 之间"</string>
+</resources>

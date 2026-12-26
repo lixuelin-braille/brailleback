@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  docs/259 阅读器导出格式选择修复：主弹窗格式入口、格式列表标题与说明文案（中文）。
+-->
+<resources>
+    <!-- 导出主弹窗：格式条目，%1$s 为当前格式名。 -->
+    <string name="braille_reader_export_setup_format">"格式：%1$s"</string>
+    <!-- 格式条目说明：与「盲文导出设置」读写同一份偏好。 -->
+    <string name="braille_reader_export_setup_format_desc">"导出格式与「盲文导出设置」同步，在这里改设置页同样生效。"</string>
+    <!-- 格式选择列表标题。 -->
+    <string name="braille_reader_export_format_title">"导出格式"</string>
+</resources>

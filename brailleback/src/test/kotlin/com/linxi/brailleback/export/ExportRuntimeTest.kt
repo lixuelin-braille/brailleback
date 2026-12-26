@@ -77,14 +77,24 @@ class ExportRuntimeTest {
         assertEquals(BrailleExportFormat.BRL, ExportRuntime.formatOf("brl"))
         assertEquals(BrailleExportFormat.UNICODE_TXT, ExportRuntime.formatOf("unicode"))
         assertEquals(BrailleExportFormat.HANZI_TXT, ExportRuntime.formatOf("hanzi"))
+        assertEquals(BrailleExportFormat.ORIGINAL, ExportRuntime.formatOf("original"))
+        assertEquals(BrailleExportFormat.TOC_BRF, ExportRuntime.formatOf("toc"))
         assertEquals("旧值 txt 按 Unicode 盲文文本理解", BrailleExportFormat.UNICODE_TXT,
             ExportRuntime.formatOf("txt"))
         assertEquals("未知值回落 BRF", BrailleExportFormat.BRF, ExportRuntime.formatOf("???"))
         // 设置里每个格式值都必须能映射（不能有「选了没反应」的选项）。
         ExportSettingsModel.FORMATS.forEach { (key, _) ->
-            assertTrue("格式值 $key 没有映射", ExportRuntime.formatOf(key) in setOf(
-                BrailleExportFormat.BRF, BrailleExportFormat.BRL,
-                BrailleExportFormat.UNICODE_TXT, BrailleExportFormat.HANZI_TXT))
+            val mapped = ExportRuntime.formatOf(key)
+            val expected = when (key) {
+                "brf" -> BrailleExportFormat.BRF
+                "brl" -> BrailleExportFormat.BRL
+                "unicode" -> BrailleExportFormat.UNICODE_TXT
+                "hanzi" -> BrailleExportFormat.HANZI_TXT
+                "original" -> BrailleExportFormat.ORIGINAL
+                "toc" -> BrailleExportFormat.TOC_BRF
+                else -> error("未登记的格式键 $key")
+            }
+            assertEquals("格式值 $key 映射错了", expected, mapped)
         }
     }
 

@@ -15,19 +15,20 @@
 package com.linxi.brailleback.export
 
 import com.linxi.brailleback.BrailleExportFormat
+import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.PageGeometry
 
 /** 一次导出的最终取值：三处入口都按它排版，界面只读展示它。 */
 internal data class ExportPlan(
     val format: BrailleExportFormat,
     val geometry: PageGeometry,
+    /** 折行方式也由设置统一给出，阅读器与批量不再各读一份旧偏好。 */
+    val wrapMode: BrailleWrapMode,
     val pageNumbers: Boolean,
     /** 跟随点显且取到了实时方数时，这里是那个方数；否则为 null。 */
     val liveCells: Int? = null,
     /** 跟随点显但没连上（或方数不可信），已回落 40 方。 */
     val followFallback: Boolean = false,
-    val keepOriginal: Boolean = true,
-    val keepMarkers: Boolean = true,
 ) {
     val columns: Int get() = geometry.columns
     val linesPerPage: Int get() = geometry.linesPerPage
@@ -50,6 +51,13 @@ internal object ExportRuntime {
     const val MIN_SETTINGS_LINES = 1
     const val MAX_SETTINGS_LINES = 60
 
+    /** 折行键 → 折行方式；未知值回落按词断（默认）。 */
+    fun wrapModeOf(key: String): BrailleWrapMode = when (key) {
+        "cell" -> BrailleWrapMode.CELL
+        "none" -> BrailleWrapMode.NONE
+        else -> BrailleWrapMode.WORD
+    }
+
     /** 设置里的格式键 → 导出格式。未知值回落 BRF（与旧行为一致，绝不导不出东西）。 */
     fun formatOf(key: String): BrailleExportFormat = when (key) {
         "brl" -> BrailleExportFormat.BRL
@@ -57,6 +65,8 @@ internal object ExportRuntime {
         // 旧值 "txt" 当年写的是「纯文本」，按 Unicode 盲文文本理解最接近原意。
         "txt" -> BrailleExportFormat.UNICODE_TXT
         "hanzi" -> BrailleExportFormat.HANZI_TXT
+        "original" -> BrailleExportFormat.ORIGINAL
+        "toc" -> BrailleExportFormat.TOC_BRF
         else -> BrailleExportFormat.BRF
     }
 
@@ -95,11 +105,10 @@ internal object ExportRuntime {
         return ExportPlan(
             format = formatOf(values.format),
             geometry = PageGeometry(columns, lines),
+            wrapMode = wrapModeOf(values.wrapMode),
             pageNumbers = values.pageNumbers,
             liveCells = if (values.lineCells == "follow" && !fallback) columns else null,
             followFallback = values.lineCells == "follow" && fallback,
-            keepOriginal = values.keepOriginal,
-            keepMarkers = values.keepMarkers,
         )
     }
 

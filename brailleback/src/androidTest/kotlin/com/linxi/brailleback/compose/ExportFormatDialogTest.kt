@@ -1,12 +1,12 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 仪器测试：导出格式弹窗的「用途说明」是否真的能被读到、点得到。
+ * 仪器测试：导出版式选择弹窗的「用途说明」是否真的能被读到、点得到。
  *
  * 为什么需要它：弹窗原来是三个纯格式名（BRF / BRL / Text），读屏用户听到
  * 名字也不知道哪个能上点显器、哪个能刻印。现在每条格式都带一句用途说明，并且
- * 格式名与说明合并成同一个焦点。合并语义、说明文字是否存在、点击是否回到正确下标，
- * 这三件事只有真实渲染才能验证，纯 JVM 测不到。
+ * 格式名与说明合并成同一个焦点。合并语义、说明文字是否存在、点击是否回到正确下标、
+ * 取消是否返回导出主弹窗，只有真实渲染才能验证，纯 JVM 测不到。
  *
  * 不启动 Activity：BrailleReaderScreen 是纯展示层（状态走参数、动作走回调），
  * 直接渲染它，测试不依赖 TranslatorManager 与点显器连接。
@@ -34,9 +34,9 @@ class ExportFormatDialogTest {
     val composeRule = createComposeRule()
 
     private val labels = listOf(
-        "BRF (ASCII braille)",
-        "BRL (Unicode braille)",
-        "Text (Unicode braille)",
+        "BRF（ASCII 盲文）（当前）",
+        "BRL（Unicode 盲文）",
+        "文本（Unicode 盲文）",
     )
 
     private val descriptions = listOf(
@@ -45,13 +45,12 @@ class ExportFormatDialogTest {
         "TXT 用途说明：手机电脑上直接读或改",
     )
 
-    private val hint = "想刻印或上点显器，先选 BRF"
-
     private val readerLabels = ReaderLabels(
         prev = "上一页",
         next = "下一页",
         toc = "目录",
         bookmark = "书签",
+        find = "查找",
         goto = "跳页",
         translate = "翻译",
         more = "更多",
@@ -68,7 +67,10 @@ class ExportFormatDialogTest {
     )
 
     @Composable
-    private fun Dialog(picked: MutableList<Int>) {
+    private fun Dialog(
+        picked: MutableList<Int>,
+        backs: MutableList<Unit> = mutableListOf(),
+    ) {
         BrailleReaderScreen(
             uiState = ReaderUiState(
                 readerText = "一个",
@@ -76,24 +78,24 @@ class ExportFormatDialogTest {
             ),
             scrollState = ReaderScrollState(),
             labels = readerLabels,
-            dialog = ReaderDialog.ExportFormat(
-                title = "选择导出格式",
+            dialog = ReaderDialog.ExportFormatChoices(
+                title = "导出格式",
                 labels = labels,
                 descriptions = descriptions,
-                hint = hint,
             ),
-            // Screen 的动作已收进 ReaderActionBundle（见 ReaderActions.kt），
-            // 这里只需要「点格式行能报出下标」这一条，其余留默认空实现。
             actions = ReaderActionBundle(
-                dialogs = ReaderDialogActions(onExportPick = { picked += it }),
+                dialogs = ReaderDialogActions(
+                    onExportFormatPick = { picked += it },
+                    onExportFormatBack = { backs += Unit },
+                ),
             ),
         )
     }
 
     @Test
-    fun everyFormatShowsItsPurposeAndTheHintIsRead() {
+    fun everyFormatShowsItsPurposeAndTitleIsRead() {
         composeRule.setContent { MaterialTheme { Dialog(mutableListOf()) } }
-        composeRule.onNodeWithText(hint, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("导出格式").assertIsDisplayed()
         labels.forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
@@ -109,5 +111,13 @@ class ExportFormatDialogTest {
         composeRule.onNodeWithText(labels[0]).performClick()
         composeRule.onNodeWithText(labels[2]).performClick()
         assertEquals(listOf(0, 2), picked)
+    }
+
+    @Test
+    fun cancelReturnsToExportSetupInsteadOfClosingChain() {
+        val backs = mutableListOf<Unit>()
+        composeRule.setContent { MaterialTheme { Dialog(mutableListOf(), backs) } }
+        composeRule.onNodeWithText(readerLabels.cancel).performClick()
+        assertEquals("取消应返回导出主弹窗而不是关掉整条链路", 1, backs.size)
     }
 }

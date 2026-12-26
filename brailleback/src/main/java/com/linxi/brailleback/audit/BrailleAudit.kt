@@ -19,7 +19,13 @@ object BrailleAudit {
         issues += checkPunctuationAvoidance(input)
         issues += checkContractionDensity(input)
         issues += checkOrphanLines(input)
-        return AuditReport(issues)
+        return AuditReport(issues, skippedChecksOf(input))
+    }
+
+    /** 哪些类别因为输入为空被整类跳过：报告要如实标出，不能当成「检查通过」。 */
+    private fun skippedChecksOf(input: AuditInput): List<AuditIssueKind> = buildList {
+        if (input.coveredChars.isEmpty()) add(AuditIssueKind.UNMAPPED_CHARACTER)
+        if (input.segments.isEmpty()) add(AuditIssueKind.CONTRACTION_DENSITY)
     }
 
     /**
@@ -59,7 +65,7 @@ object BrailleAudit {
         issues += punctuation
         issues += checkContractionDensity(metadata)
         issues += orphan
-        return AuditReport(issues)
+        return AuditReport(issues, skippedChecksOf(metadata))
     }
 
     // ── 1. 未覆盖字符 ──────────────────────────────────────────────────────

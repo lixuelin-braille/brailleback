@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.BrailleReaderActivity
+import com.linxi.brailleback.batch.SafDocuments
 import com.linxi.brailleback.export.DuplicatePolicy
 import com.linxi.brailleback.export.ExportNaming
 import com.linxi.brailleback.export.ExportRuntime
@@ -55,7 +56,6 @@ import com.linxi.brailleback.R
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 
 /** 页面状态：一行状态 + 一行说明 + 按钮的可用性。 */
 internal data class BrfSplitUiState(
@@ -94,6 +94,15 @@ class BrfSplitActivity : AppCompatActivity() {
     private var sourceUri: Uri? = null
     private var sourceName = ""
     private var sourceBytes: ByteArray? = null
+
+    /** 页面退出 = 取消拆分：后台线程在每卷边界检查，已写出的卷会被清理。 */
+    @Volatile
+    private var splitCancelled = false
+
+    override fun onDestroy() {
+        splitCancelled = true
+        super.onDestroy()
+    }
 
     private val fileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri: Uri? -> onFilePicked(uri) }
@@ -274,6 +283,7 @@ class BrfSplitActivity : AppCompatActivity() {
         }
         val bytes = sourceBytes ?: return
         val computed = plan ?: return
+        splitCancelled = false
         state = state.copy(canAdjust = false, canStart = false)
         Thread { runSplit(uri, bytes, computed) }.start()
     }
@@ -295,7 +305,15 @@ class BrfSplitActivity : AppCompatActivity() {
         )
         val written = ArrayList<Uri>(computed.volumes.size)
         var skipped = 0
+        val overwrite = policy == DuplicatePolicy.OVERWRITE
         computed.volumes.forEachIndexed { index, volume ->
+            if (splitCancelled || isFinishing || isDestroyed) {
+                val cleaned = cleanupWritten(written)
+                val msg = getString(R.string.brf_split_cancelled) +
+                    if (cleaned > 0) "；" + getString(R.string.brf_split_cleaned, cleaned) else ""
+                finishSplit(msg, 0, 0)
+                return
+            }
             val entry = names.getOrElse(index) { null } ?: return@forEachIndexed
             if (entry.skip) {
                 skipped += 1
@@ -304,9 +322,13 @@ class BrfSplitActivity : AppCompatActivity() {
             }
             announceProgress(index + 1, computed.volumes.size, entry.fileName)
             val slice = bytes.copyOfRange(volume.start, volume.end)
-            val doc = write(tree, entry.fileName, slice)
+            val doc = write(tree, entry.fileName, slice, overwrite)
             if (doc == null) {
-                finishSplit(getString(R.string.brf_split_write_fail, index + 1), written.size, 0)
+                // 失败不能只停在半路：前面已写出的卷全部清掉，避免目录里留下残卷。
+                val cleaned = cleanupWritten(written)
+                val fail = getString(R.string.brf_split_write_fail, index + 1) +
+                    if (cleaned > 0) "；" + getString(R.string.brf_split_cleaned, cleaned) else ""
+                finishSplit(fail, 0, 0)
                 return
             }
             taken += entry.fileName
@@ -314,6 +336,26 @@ class BrfSplitActivity : AppCompatActivity() {
         }
         val marked = carryBookmarks(bytes, computed, written)
         finishSplit(null, written.size, marked, skipped)
+    }
+
+    private fun cleanupWritten(written: List<Uri>): Int {
+        var cleaned = 0
+        for (uri in written) {
+            try {
+                val ok = try {
+                    DocumentsContract.deleteDocument(contentResolver, uri)
+                } catch (_: IllegalArgumentException) {
+                    // 部分 provider 返回的 uri 不是 document uri（例如下载缓存）：退回 resolver.delete。
+                    contentResolver.delete(uri, null, null) > 0
+                }
+                if (ok) cleaned += 1
+            } catch (e: SecurityException) {
+                Log.w(TAG, "清理已写出的卷无权限", e)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "清理已写出的卷 uri 不合法", e)
+            }
+        }
+        return cleaned
     }
 
     private fun finishSplit(failure: String?, count: Int, marked: Int, skipped: Int = 0) {
@@ -488,30 +530,29 @@ class BrfSplitActivity : AppCompatActivity() {
     /**
      * 建文件并写盘，成功时返回新文件的 uri（书签键要用它）。
      *
-     * `createDocument` 要的是**目录自己的文档 uri**：直接喂 `OpenDocumentTree`
-     * 交回的树 uri，ExternalStorageProvider 会拒绝（真机上的表现是「写不进这个目录」）。
+     * 走批量同一套原子提交：先写 `.part` 临时件，回读校验通过后按备份协议替换旧件；
+     * 写后再按字节数回读一次，不一致就清理该卷并记失败（03-02）。
      */
-    private fun write(tree: Uri, fileName: String, bytes: ByteArray): Uri? = try {
-        val parent = DocumentsContract.buildDocumentUriUsingTree(
-            tree, DocumentsContract.getTreeDocumentId(tree))
-        val doc = DocumentsContract.createDocument(
-            contentResolver, parent, MIME_BRF, fileName)
-        if (doc == null) {
-            Log.w(TAG, "建文件失败: $fileName")
+    private fun write(tree: Uri, fileName: String, bytes: ByteArray, overwrite: Boolean): Uri? {
+        val sink = SafDocuments.openWriteAtomicTracked(
+            this, tree, fileName, MIME_BRF, overwrite,
+        ) ?: return null
+        return try {
+            sink.write(bytes)
+            sink.close()
+            val target = SafDocuments.findDocument(this, tree, fileName) ?: return null
+            // 03-02：每卷写后回读字节数，对不上就清理该卷并记失败。
+            if (SafDocuments.countBytes(this, target) != bytes.size.toLong()) {
+                SafDocuments.deleteDocumentQuietly(this, target)
+                Log.w(TAG, "卷回读字节不一致，已清理: $fileName")
+                return null
+            }
+            sink.committedUri ?: target
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) { // 写盘任何失败都要先 abort 临时件再记失败
+            sink.abort()
+            Log.w(TAG, "写盘失败（$fileName）", e)
             null
-        } else {
-            contentResolver.openOutputStream(doc)?.use { it.write(bytes) }
-            doc
         }
-    } catch (e: IOException) {
-        Log.w(TAG, "写盘失败（$fileName）: ${e.message}")
-        null
-    } catch (e: SecurityException) {
-        Log.w(TAG, "没有写这个目录的权限: ${e.message}")
-        null
-    } catch (e: IllegalArgumentException) {
-        Log.w(TAG, "目录 uri 不合法: ${e.message}")
-        null
     }
 
     // ------------------------------------------------------------------ 杂项

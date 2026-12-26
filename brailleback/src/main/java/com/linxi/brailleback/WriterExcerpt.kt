@@ -40,12 +40,11 @@ internal fun BrailleReaderActivity.startExcerptExport() {
     if (mExporting || isFinishing) return
     val offsets = loadBookmarks().map { it.offset }.sorted()
     if (offsets.isEmpty()) {
-        announce(getString(R.string.braille_reader_excerpt_empty))
-        Toast.makeText(this, R.string.braille_reader_excerpt_empty,
-            Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_excerpt_empty, Toast.LENGTH_SHORT)
         return
     }
     mExporting = true
+    mExportCancelled = false
     pendingExcerptOffsets = offsets
     val base = BrailleExporter.sanitizeFileName(currentBookName())
     val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
@@ -62,11 +61,10 @@ internal fun BrailleReaderActivity.onExcerptUri(uri: Uri?) {
     }
     if (uri == null) {
         mExporting = false
-        announce(getString(R.string.braille_reader_export_cancelled))
-        Toast.makeText(this, R.string.braille_reader_export_cancelled,
-            Toast.LENGTH_SHORT).show()
+        notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
         return
     }
+    startBypassExportProgress()
     // 映射必须在主线程定死：mStream / mCellSpans 只在 UI 线程变，后台线程
     // 只拿算好的坐标去拼文本。
     val targets = excerptTargets(offsets)
@@ -74,31 +72,23 @@ internal fun BrailleReaderActivity.onExcerptUri(uri: Uri?) {
     val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
     val sourceText = mSourceText
     Thread {
-        val document = try {
-            excerptMarkdown(bookName, exportedAt, sourceText, targets)
-        } catch (e: Exception) {
-            Log.w(BrailleReaderActivity.LOG_TAG, "摘录拼装失败: ${e.message}")
-            null
-        }
-        if (document == null) {
-            runOnUiThread { exportFail() }
-            return@Thread
-        }
         try {
-            contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(document.markdown.toByteArray(StandardCharsets.UTF_8))
-            } ?: throw IllegalStateException("openOutputStream returned null")
-            runOnUiThread {
-                mExporting = false
-                val fileName = uri.lastPathSegment ?: ""
-                val done = getString(
-                    R.string.braille_reader_excerpt_done, document.exported, fileName)
-                announce(done)
-                Toast.makeText(this, done, Toast.LENGTH_LONG).show()
+            if (isExportWorkCancelled()) {
+                finishBypassCancelled(uri)
+                return@Thread
             }
+            val document = excerptMarkdown(bookName, exportedAt, sourceText, targets)
+            val bytes = document.markdown.toByteArray(StandardCharsets.UTF_8)
+            writeVerifiedBytes(uri, bytes)
+            val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: ""
+            val done = getString(
+                R.string.braille_reader_excerpt_done, document.exported, fileName)
+            finishBypassSuccess(uri, done)
+        } catch (_: ExportCancelledException) {
+            finishBypassCancelled(uri)
         } catch (e: Exception) {
-            Log.w(BrailleReaderActivity.LOG_TAG, "摘录写盘失败: ${e.message}")
-            runOnUiThread { exportFail() }
+            Log.w(BrailleReaderActivity.LOG_TAG, "摘录导出失败", e)
+            finishBypassFailure(uri)
         }
     }.start()
 }

@@ -16,13 +16,12 @@ package com.linxi.brailleback.export
 internal enum class ExportSettingId {
     FORMAT,
     LINE_CELLS,
+    WRAP_MODE,
     PAGE_LINES,
     PAGE_NUMBERS,
     VOLUME_LIMIT,
     SPLIT_MODE,
     NAME_RULE,
-    KEEP_ORIGINAL,
-    KEEP_MARKERS,
     EXPORT_DIR,
     DUPLICATE_POLICY,
     BATCH_SIZE,
@@ -32,14 +31,14 @@ internal enum class ExportSettingId {
 internal data class ExportSettingsValues(
     val format: String = "brf",
     val lineCells: String = "follow",
+    /** 折行方式：word / cell / none，默认按词断。 */
+    val wrapMode: String = "word",
     val pageLines: Int = 25,
     val pageNumbers: Boolean = false,
     // 沿用现有拆分默认：按页拆 500 页一卷（BrfSplit.DEFAULT_PAGES_PER_VOLUME），搬家不改行为。
     val volumeLimit: Int = 500,
     val splitMode: String = "page",
     val nameRule: String = "book_index",
-    val keepOriginal: Boolean = true,
-    val keepMarkers: Boolean = true,
     val exportDir: String = "",
     val duplicatePolicy: String = "rename",
     // 一批多少本：超过就自动分批，批与批之间不打扰用户（见 docs/241 第 8 节）。
@@ -63,27 +62,49 @@ internal object ExportSettingsModel {
     const val GROUP_FORMAT = "格式"
     const val GROUP_LAYOUT = "版面"
     const val GROUP_SPLIT = "拆分"
-    const val GROUP_CONTENT = "内容"
     const val GROUP_BATCH = "批量"
 
     /**
      * 选项表：值 → 读法。值写进偏好，读法给读屏。
      *
-     * 四个值一一对应 [com.linxi.brailleback.BrailleExportFormat] 的四档真实格式
-     * （BRF / BRL / Unicode 盲文文本 / 反译汉字），映射见 ExportRuntime.formatOf；
-     * 旧值 "txt" 的含义当年没定死，迁移时按 Unicode 盲文文本处理。
+     * 六个值与 [com.linxi.brailleback.BrailleExportFormat] 的六档真实格式一一对应：
+     * BRF = NABCC ASCII 点序、BRL = Unicode 盲文、Unicode 文本、汉字反译、
+     * 原文件另存、目录 BRF。标签必须与菜单 strings 逐字一致（阅读器导出对话框
+     * 与设置页说的是同一份格式名，不能各叫各的）。
      */
-    val FORMATS = listOf(
-        "brf" to "BRF（盲文原字符）",
-        "brl" to "BRF（ASCII 点序）",
-        "unicode" to "Unicode 盲文文本",
-        "hanzi" to "汉字纯文本（反译）",
-    )
+    val FORMATS: List<Pair<String, String>> =
+        ExportFormatCatalog.entries.map { it.key to it.settingsLabel }
     val LINE_CELLS = listOf(
         "follow" to "跟随点显",
         "40" to "每行 40 方",
         "32" to "每行 32 方",
+        "30" to "每行 30 方（中文常用）",
         "16" to "每行 16 方",
+        ExportCustomLayout.CUSTOM_KEY to "自定义…",
+    )
+
+    /** 每页行数固定档；落盘是 int，这里用字符串键与选择表对齐。 */
+    val PAGE_LINES_OPTIONS = listOf(
+        "25" to "25 行",
+        "30" to "30 行",
+        "40" to "40 行",
+        ExportCustomLayout.CUSTOM_KEY to "自定义…",
+    )
+
+    /** 方数固定档键（不含跟随与自定义占位），供「是否手填自定义」判定。 */
+    private val FIXED_CELL_KEYS: Set<String> =
+        LINE_CELLS.map { it.first }
+            .filter { it != "follow" && it != ExportCustomLayout.CUSTOM_KEY }
+            .toSet()
+
+    /** 行数固定档数值，供「是否手填自定义」判定。 */
+    private val FIXED_LINE_VALUES: Set<Int> =
+        PAGE_LINES_OPTIONS.mapNotNull { it.first.toIntOrNull() }.toSet()
+
+    val WRAP_MODES = listOf(
+        "word" to "按词断",
+        "cell" to "按方数硬切",
+        "none" to "不折行",
     )
     val SPLIT_MODES = listOf("page" to "按页拆", "cells" to "按方数拆")
     val NAME_RULES = listOf("book_index" to "书名 + 序号", "book_only" to "只用书名")
@@ -94,12 +115,52 @@ internal object ExportSettingsModel {
         options.firstOrNull { it.first == key }?.second ?: key
 
     fun formatLabel(values: ExportSettingsValues) = labelOf(FORMATS, values.format)
-    fun cellsLabel(values: ExportSettingsValues) = labelOf(LINE_CELLS, values.lineCells)
+    fun cellsLabel(values: ExportSettingsValues) = cellsLabelOf(values.lineCells)
+    fun wrapModeLabel(values: ExportSettingsValues) = labelOf(WRAP_MODES, values.wrapMode)
     fun splitModeLabel(values: ExportSettingsValues) = labelOf(SPLIT_MODES, values.splitMode)
     fun nameRuleLabel(values: ExportSettingsValues) = labelOf(NAME_RULES, values.nameRule)
     fun duplicateLabel(values: ExportSettingsValues) = labelOf(DUPLICATE_POLICIES, values.duplicatePolicy)
 
-    /** 五组（格式 / 版面 / 拆分 / 内容 / 批量），项数 1+3+3+2+2 = 11。 */
+    /**
+     * 每行方数读法：固定档 / 跟随点显走选项表；落在范围内的手填数字念成
+     * 「每行 N 方（自定义）」，不把数字键裸露出来；非法值回落原值回显。
+     */
+    fun cellsLabelOf(key: String): String = when {
+        key == ExportCustomLayout.CUSTOM_KEY -> "自定义…"
+        ExportCustomLayout.isCustomCellsKey(key, FIXED_CELL_KEYS) ->
+            "每行 ${key.trim()} 方（自定义）"
+        else -> labelOf(LINE_CELLS, key)
+    }
+
+    /** 每页行数读法：固定档念「N 行」，手填数字念成「每页 N 行（自定义）」。 */
+    fun linesLabelOf(lines: Int): String {
+        val fixed = PAGE_LINES_OPTIONS.firstOrNull { it.first == lines.toString() }
+        return fixed?.second ?: "每页 $lines 行（自定义）"
+    }
+
+    /** 当前方数是否手填自定义（设置页选中态 / 提示用）。 */
+    fun isCustomCells(values: ExportSettingsValues): Boolean =
+        ExportCustomLayout.isCustomCellsKey(values.lineCells, FIXED_CELL_KEYS)
+
+    /** 当前行数是否手填自定义。 */
+    fun isCustomLines(values: ExportSettingsValues): Boolean =
+        ExportCustomLayout.isCustomLinesValue(values.pageLines, FIXED_LINE_VALUES)
+
+    const val SPLIT_MODE_PAGE = "page"
+
+    /** 每卷上限单位：按页拆用「页」，按方数/行数拆用「行」。 */
+    internal fun volumeUnit(splitMode: String): String =
+        if (splitMode == SPLIT_MODE_PAGE) "页" else "行"
+
+    /** 上限行名随拆分方式变：按页拆念「每卷页数」，按行/方数拆念「每卷行数」。 */
+    internal fun volumeRowName(splitMode: String): String =
+        if (splitMode == SPLIT_MODE_PAGE) "每卷页数" else "每卷行数"
+
+    internal fun volumeRowEffect(splitMode: String): String =
+        if (splitMode == SPLIT_MODE_PAGE) "超过多少页拆卷；调小会拆出更多卷"
+        else "超过多少行拆卷；调小会拆出更多卷"
+
+    /** 四组（格式 / 版面 / 拆分 / 批量），项数 1+4+3+3 = 11。 */
     fun groups(values: ExportSettingsValues): List<ExportSettingGroup> = listOf(
         ExportSettingGroup(
             GROUP_FORMAT,
@@ -108,7 +169,7 @@ internal object ExportSettingsModel {
                     ExportSettingId.FORMAT,
                     "导出格式",
                     formatLabel(values),
-                    "换个格式只改文件后缀与写法，书的内容和页码不变",
+                    "不同格式的写法与分页不同：BRF 分页可带页码，BRL 折行不分页，Unicode 文本不折行，汉字版不排版",
                 ),
             ),
         ),
@@ -122,16 +183,22 @@ internal object ExportSettingsModel {
                     "方数越少每行越短、行数越多；跟随点显按当前点显器上报的方数走",
                 ),
                 row(
+                    ExportSettingId.WRAP_MODE,
+                    "折行方式",
+                    wrapModeLabel(values),
+                    "按词断在词间空方换行；按方数硬切填满每行；不折行保留原书每行；只影响分页盲文格式",
+                ),
+                row(
                     ExportSettingId.PAGE_LINES,
                     "每页行数",
-                    "${values.pageLines} 行",
+                    linesLabelOf(values.pageLines),
                     "只影响分页与页码位置，不影响文字",
                 ),
                 row(
                     ExportSettingId.PAGE_NUMBERS,
                     "页码",
                     if (values.pageNumbers) "带页码" else "不带页码",
-                    "带页码时每页末尾占一行，正文可用行数少一行",
+                    "带页码时每页第一行印「第几页」占一行，正文可用行数少一行；只有 BRF 分页",
                 ),
             ),
         ),
@@ -140,9 +207,9 @@ internal object ExportSettingsModel {
             listOf(
                 row(
                     ExportSettingId.VOLUME_LIMIT,
-                    "单文件方数上限",
-                    "${values.volumeLimit}",
-                    "超过上限才拆卷；调小会拆出更多卷",
+                    volumeRowName(values.splitMode),
+                    "${values.volumeLimit} ${volumeUnit(values.splitMode)}",
+                    volumeRowEffect(values.splitMode),
                 ),
                 row(
                     ExportSettingId.SPLIT_MODE,
@@ -155,23 +222,6 @@ internal object ExportSettingsModel {
                     "拆分后命名",
                     nameRuleLabel(values),
                     "书名 + 序号会得到「书名-1.brf」这种名字，只用书名会重名，冲突时按同名处理规则办",
-                ),
-            ),
-        ),
-        ExportSettingGroup(
-            GROUP_CONTENT,
-            listOf(
-                row(
-                    ExportSettingId.KEEP_ORIGINAL,
-                    "保留原文对照",
-                    if (values.keepOriginal) "保留" else "不保留",
-                    "保留时一行原文一行盲文，体积翻倍",
-                ),
-                row(
-                    ExportSettingId.KEEP_MARKERS,
-                    "数学与音乐保留原标记",
-                    if (values.keepMarkers) "保留" else "不保留",
-                    "保留时公式与乐谱的原标记一起写进文件，方便回查",
                 ),
             ),
         ),

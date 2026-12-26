@@ -29,6 +29,7 @@ import com.linxi.brailleback.BrailleExporter
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.BraillePagedWriter
 import com.linxi.brailleback.BrailleWrapMode
+import com.linxi.brailleback.FragmentCapture
 import com.linxi.brailleback.PageGeometry
 import com.linxi.brailleback.R
 import com.linxi.brailleback.ReaderTranslationCache
@@ -36,7 +37,6 @@ import com.linxi.brailleback.export.DuplicatePolicy
 import com.linxi.brailleback.export.PlannedName
 
 import java.io.IOException
-import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 
@@ -313,7 +313,7 @@ internal class BatchExportRunner(private val context: Context) {
     /** 已翻译过的书直接拿缓存点位：省一遍整本翻译，也和用户当时读到的一模一样。 */
     private fun cachedStream(uri: Uri, job: BatchJob): Prepared.Ok? {
         val cached = try {
-            ReaderTranslationCache.read(context, uri, job.tableName)
+            ReaderTranslationCache.readAnyWidth(context, uri, job.tableName)
         } catch (e: IOException) {
             Log.w(TAG, "读翻译缓存失败: ${e.message}")
             null
@@ -394,35 +394,40 @@ internal class BatchExportRunner(private val context: Context) {
                 input.close()
                 return BatchItemResult(bookName, failure = BatchFailure.WRITE)
             }
+        val capture = FragmentCapture()
+        var total = 0L
         val copied = try {
-            input.use { from -> out.use { to -> drain(from, to) } }
+            input.use { from ->
+                out.use { to ->
+                    val buffer = ByteArray(COPY_BUFFER)
+                    while (true) {
+                        val read = from.read(buffer)
+                        if (read <= 0) break
+                        to.write(buffer, 0, read)
+                        capture.write(buffer, 0, read)
+                        total += read
+                    }
+                    total
+                }
+            }
         } catch (e: IOException) {
             Log.w(TAG, "写盘失败（$bookName）: ${e.message}")
             -1L
         }
+        val target = SafDocuments.findDocument(context, tree, fileName)
+        val verified = target != null &&
+            copied > 0L &&
+            SafDocuments.verifyReadback(context, target, capture)
         return when {
             copied == 0L -> BatchItemResult(bookName, failure = BatchFailure.EMPTY)
-            copied < 0L -> BatchItemResult(bookName, failure = BatchFailure.WRITE)
+            copied < 0L || !verified -> BatchItemResult(bookName, failure = BatchFailure.WRITE)
             else -> BatchItemResult(bookName, outputs = listOf(fileName))
         }
     }
 
-    /** 分块搬运；返回字节数，出错返回 -1。 */
-    private fun drain(from: InputStream, to: OutputStream): Long {
-        val buffer = ByteArray(COPY_BUFFER)
-        var total = 0L
-        while (true) {
-            val read = from.read(buffer)
-            if (read <= 0) break
-            to.write(buffer, 0, read)
-            total += read
-        }
-        return total
-    }
-
-    /** 开一条写流：覆盖策略下先找同名文档截断重写，否则新建。 */
+    /** 开一条原子写流：先写 .part 临时文档，成功后改名替换，失败时旧文件保持不动。 */
     private fun openWrite(tree: Uri, fileName: String, mime: String, overwrite: Boolean): OutputStream? =
-        SafDocuments.openWrite(context, tree, fileName, mime, overwrite)
+        SafDocuments.openWriteAtomic(context, tree, fileName, mime, overwrite)
 
     /** 整份写一次（只有不分页的格式与汉字稿走这里）。 */
     private fun writeAll(

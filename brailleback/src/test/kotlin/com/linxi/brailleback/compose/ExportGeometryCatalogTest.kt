@@ -151,7 +151,6 @@ class ExportGeometryCatalogTest {
         assertTrue(choices.contains(GeometryChoice.Fixed(42, 25)))
     }
 
-    
     @Test
     fun presetsAndDefaultNeverExceedStandardMaximum() {
         assertTrue(PageGeometry.PRESET_COLUMNS.all { it <= PageGeometry.MAX_COLUMNS })

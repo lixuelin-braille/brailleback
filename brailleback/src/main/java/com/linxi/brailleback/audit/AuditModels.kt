@@ -81,6 +81,13 @@ data class AuditIssue(
 /** 体检报告：问题清单 + 按类计数；对外只暴露可朗读结构，不给宽表格。 */
 data class AuditReport(
     val issues: List<AuditIssue>,
+    /**
+     * 因缺少输入而未执行的检查类别。
+     *
+     * 「跑过且没发现问题」与「根本没跑」必须是两件事：调用方播报「体检通过」前
+     * 要把这份清单一起带出来，否则用户会把盲区当成了干净。
+     */
+    val skippedChecks: List<AuditIssueKind> = emptyList(),
 ) {
     val isClean: Boolean get() = issues.isEmpty()
 

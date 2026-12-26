@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  docs/254 分区 03（导出/批量/拆分/文字工具）修复新增文案（中文）。键与英文文件一一对应。
+-->
+<resources>
+    <!-- 文字工具输入超长守卫：%1$d 为允许的最大字数。 -->
+    <string name="fix254_text_too_long">输入内容过长，最多支持 %1$d 字，请精简后再试</string>
+    <!-- 打印预检结论：%1$s 为结论（可打/需重排），%2$d 为问题项数。 -->
+    <string name="fix254_preflight_result">打印预检：%1$s，问题 %2$d 项</string>
+    <!-- 预检未跑完（异常中断），与「检查通过」必须区分开。 -->
+    <string name="fix254_preflight_skipped">打印预检未跑完</string>
+    <!-- 批量续跑时导出目录持久授权已失效：需要重选目录。 -->
+    <string name="fix254_export_dir_permission_lost">导出目录授权已失效，请重新选择目录</string>
+    <!-- 文字工具后台处理中。 -->
+    <string name="fix254_working">正在处理…</string>
+</resources>

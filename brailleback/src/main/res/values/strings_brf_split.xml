@@ -31,6 +31,8 @@
     <string name="brf_split_done">Done: %1$d volumes written</string>
     <string name="brf_split_done_marks">Split into %1$d volumes; %2$d kept the old bookmarks</string>
     <string name="brf_split_write_fail">Stopped at volume %1$d: could not write it</string>
+    <string name="brf_split_cancelled">Split cancelled; written volumes were removed</string>
+    <string name="brf_split_cleaned">%1$d written volumes were removed</string>
 
     <string name="brf_split_volume_suffix">Part%1$02d</string>
     <string name="brf_split_close">Close</string>

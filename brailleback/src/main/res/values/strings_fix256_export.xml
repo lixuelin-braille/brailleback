@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  docs/256 导出自定义版面修复：阅读器导出弹窗「方数」入口、两级选择与自定义数字输入文案。
+  默认语言为英文；中文见 values-zh-rCN/strings_fix256_export.xml。
+-->
+<resources>
+    <!-- 导出主弹窗：方数条目，%1$d 为当前每行方数。 -->
+    <string name="braille_reader_export_setup_cells">Layout: %1$d cells per line</string>
+    <!-- 方数条目说明：与「盲文导出设置」读写同一份偏好。 -->
+    <string name="braille_reader_export_setup_cells_desc">Cells per line and lines per page are shared with Braille export settings; changes here apply there too.</string>
+    <!-- 方数选择列表标题。 -->
+    <string name="braille_reader_export_cells_title">Cells per line</string>
+    <!-- 当前选项标注后缀。 -->
+    <string name="braille_reader_export_cells_current"> (current)</string>
+    <!-- 自定义版面弹窗标题（方数 + 行数两个输入）。 -->
+    <string name="braille_reader_export_custom_title">Custom layout</string>
+    <!-- 自定义弹窗：每行方数输入框范围提示。 -->
+    <string name="braille_reader_export_custom_cells_hint">Cells per line (16–40)</string>
+    <!-- 自定义弹窗：每页行数输入框范围提示。 -->
+    <string name="braille_reader_export_custom_lines_hint">Lines per page (1–60)</string>
+    <!-- 自定义弹窗：每行方数非法 / 越界报错。 -->
+    <string name="braille_reader_export_custom_invalid_cells">Cells per line must be from 16 to 40</string>
+    <!-- 自定义弹窗：每页行数非法 / 越界报错。 -->
+    <string name="braille_reader_export_custom_invalid_lines">Lines per page must be from 1 to 60</string>
+
+    <!-- 设置页：自定义每行方数弹窗标题。 -->
+    <string name="export_settings_custom_cells_title">Custom cells per line</string>
+    <!-- 设置页：自定义每页行数弹窗标题。 -->
+    <string name="export_settings_custom_lines_title">Custom lines per page</string>
+    <!-- 设置页：每行方数输入框范围提示。 -->
+    <string name="export_settings_custom_cells_hint">Cells per line (16–40)</string>
+    <!-- 设置页：每页行数输入框范围提示。 -->
+    <string name="export_settings_custom_lines_hint">Lines per page (1–60)</string>
+    <!-- 设置页：每行方数非法 / 越界报错。 -->
+    <string name="export_settings_custom_invalid_cells">Cells per line must be from 16 to 40</string>
+    <!-- 设置页：每页行数非法 / 越界报错。 -->
+    <string name="export_settings_custom_invalid_lines">Lines per page must be from 1 to 60</string>
+</resources>

@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.addCallback
@@ -47,17 +48,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
-import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.BrailleExportFormat
-import com.linxi.brailleback.BrailleReaderActivity
-import com.linxi.brailleback.BrailleWrapMode
 import com.linxi.brailleback.R
 import com.linxi.brailleback.TranslatorManager
 import com.linxi.brailleback.export.DuplicatePolicy
 import com.linxi.brailleback.export.ExportPlan
 import com.linxi.brailleback.export.ExportRuntime
+import com.linxi.brailleback.export.ExportSettingId
 import com.linxi.brailleback.export.ExportSettingsStore
 import com.linxi.brailleback.export.PlannedName
+import com.linxi.brailleback.export.exportPageHeader
 
 import java.io.File
 
@@ -148,7 +148,10 @@ class BatchExportActivity : AppCompatActivity() {
             toastAndFinish(getString(R.string.batch_export_nothing_selected))
             return
         }
-        format = parseFormat(intent)
+        // 格式不再由书架通过 Intent 另传一份：一律读统一的导出设置（ExportSettingsStore.FORMAT）。
+        // 若设置里选了批量不支持导出的格式，退回 BRF，保证批量总能产出文件。
+        format = exportPlan().format
+            .takeIf { BatchFormats.supports(it) } ?: BrailleExportFormat.BRF
         translatorManager = TranslatorManager(this)
         store = BatchProgressStore(File(filesDir, BatchProgressStore.FILE_NAME))
         queue = BatchQueue.resume(
@@ -268,7 +271,26 @@ class BatchExportActivity : AppCompatActivity() {
     private fun restoreTree() {
         val saved = ExportSettingsStore.load(this).exportDir
         if (saved.isBlank()) return
-        tree = runCatching { Uri.parse(saved) }.getOrNull()
+        val parsed = runCatching { Uri.parse(saved) }.getOrNull() ?: return
+        // 试列目录复核持久授权：失效则清空目录并提示重选，避免跑到写盘才报无权限。
+        if (SafDocuments.canAccess(this, parsed)) {
+            tree = parsed
+        } else {
+            tree = null
+            ExportSettingsStore.put(this, ExportSettingId.EXPORT_DIR, "")
+            announce(getString(R.string.fix254_export_dir_permission_lost))
+        }
+    }
+
+    /** 查源文件显示名：原文件另存的扩展名要跟真实源文件名走；查询失败返回 null。 */
+    private fun sourceDisplayName(uriText: String): String? {
+        val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return null
+        return runCatching {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            }
+        }.getOrNull()
     }
 
     private fun onTreePicked(uri: Uri?) {
@@ -286,6 +308,8 @@ class BatchExportActivity : AppCompatActivity() {
             Log.w(TAG, "目录权限无法持久化：${e.message}")
         }
         tree = uri
+        // 批量页选的目录回写设置：下次进批量页/设置页读的是同一个目录。
+        ExportSettingsStore.put(this, ExportSettingId.EXPORT_DIR, uri.toString())
         startRun()
     }
 
@@ -305,6 +329,14 @@ class BatchExportActivity : AppCompatActivity() {
 
     private fun startRun() {
         val dir = tree ?: return
+        // 续跑前再复核一次授权：失效就清空目录、回到选目录步骤，不带着失效权限开跑。
+        if (!SafDocuments.canAccess(this, dir)) {
+            tree = null
+            ExportSettingsStore.put(this, ExportSettingId.EXPORT_DIR, "")
+            announce(getString(R.string.fix254_export_dir_permission_lost))
+            treeLauncher.launch(null)
+            return
+        }
         stopRequested = false
         phase = BatchPhase.RUNNING
         BatchRunTracker.start(queue.books.size, batchSize)
@@ -349,7 +381,10 @@ class BatchExportActivity : AppCompatActivity() {
         val runner = BatchExportRunner(this)
         val policy = DuplicatePolicy.of(ExportSettingsStore.load(this).duplicatePolicy)
         val pending = queue.books.filter { it.status == BatchBookStatus.PENDING }
-        val desired = pending.map { BatchNames.fileName(it.name, format, it.name) }
+        // 原文件另存的后缀取源文件真实显示名（不靠书名猜后缀）；取不到再回落书名。
+        val desired = pending.map { item ->
+            BatchNames.fileName(item.name, format, sourceDisplayName(item.uri) ?: item.name)
+        }
         val planned = BatchNames.plan(desired, runner.existingNames(dir), policy)
         val conflicts = planned.filter { it.conflict }.map { it.fileName }.distinct()
         if (policy == DuplicatePolicy.OVERWRITE && conflicts.isNotEmpty()) {
@@ -592,7 +627,7 @@ class BatchExportActivity : AppCompatActivity() {
         val header = if (format == BrailleExportFormat.BRF &&
             plan.pageNumbers && translator != null
         ) {
-            headerProvider(translator)
+            exportPageHeader(translator, getString(R.string.braille_reader_export_page_label))
         } else {
             null
         }
@@ -600,7 +635,7 @@ class BatchExportActivity : AppCompatActivity() {
         return BatchJob(
             format = format,
             geometry = plan.geometry,
-            wrapMode = storedWrapMode(),
+            wrapMode = plan.wrapMode,
             pageHeader = header,
             pageNumbersWanted = plan.pageNumbers,
             tableName = tableNameOf(translator),
@@ -636,26 +671,6 @@ class BatchExportActivity : AppCompatActivity() {
     internal fun exportPlan(): ExportPlan =
         ExportRuntime.plan(ExportSettingsStore.load(this), liveCells = null)
 
-    /**
-     * 页眉生成器：与阅读器单本导出同一口径，只是翻译器从外面传进来。
-     *
-     * 「第 N 页」必须走当前翻译表正向译成点位：写死点阵等于绕开用户的表，
-     * 换表之后页眉就和正文不是同一套点位了。
-     */
-    private fun headerProvider(translator: BrailleTranslator): (Int) -> String {
-        val template = getString(R.string.braille_reader_export_page_label)
-        val cache = HashMap<Int, String>()
-        return { page ->
-            cache.getOrPut(page) {
-                val cells = translator.translate(template.format(page), 0)?.cells
-                buildString {
-                    cells?.forEach { byte ->
-                        append((0x2800 + (byte.toInt() and 0x3F)).toChar())
-                    }
-                }
-            }
-        }
-    }
 
     /**
      * 翻译表名：与阅读器 `translationTableName()` 同一口径。
@@ -669,20 +684,6 @@ class BatchExportActivity : AppCompatActivity() {
         return "${info.id ?: ""}|${info.locale}|${info.grade}|${info.isEightDot}"
     }
 
-    /** 折行方式：读新键，旧版本只有布尔开关时按它折算，与阅读器一致。 */
-    private fun storedWrapMode(): BrailleWrapMode {
-        val prefs = SettingsStore.get(this)
-        val saved = prefs.getString(BrailleReaderActivity.KEY_EXPORT_WRAP_MODE, null)
-        if (saved != null) {
-            return BrailleWrapMode.entries.firstOrNull { it.name == saved }
-                ?: BrailleWrapMode.WORD
-        }
-        return if (prefs.getBoolean(BrailleReaderActivity.KEY_EXPORT_WORD_WRAP, true)) {
-            BrailleWrapMode.WORD
-        } else {
-            BrailleWrapMode.CELL
-        }
-    }
 
     /**
      * 整本明文 → 盲文阅读流。翻不完就返回 null（这本记 TRANSLATE），绝不导半本书。
@@ -743,17 +744,14 @@ class BatchExportActivity : AppCompatActivity() {
         /** 书架交过来的一批书：uri 与书名两个并行数组，按顺序一一对应。 */
         const val EXTRA_URIS = "com.linxi.brailleback.extra.BATCH_URIS"
         const val EXTRA_NAMES = "com.linxi.brailleback.extra.BATCH_NAMES"
-        const val EXTRA_FORMAT = "com.linxi.brailleback.extra.BATCH_FORMAT"
 
-        /** 书架侧唯一的入口：把选中书目与格式装进意图，别处不再拼 extra。 */
+        /** 书架侧唯一入口：只传选中书目；导出格式与版面统一读导出设置。 */
         internal fun intentOf(
             context: Context,
             items: List<BatchItem>,
-            format: BrailleExportFormat,
         ): Intent = Intent(context, BatchExportActivity::class.java).apply {
             putStringArrayListExtra(EXTRA_URIS, ArrayList(items.map { it.uri }))
             putStringArrayListExtra(EXTRA_NAMES, ArrayList(items.map { it.name }))
-            putExtra(EXTRA_FORMAT, format.name)
         }
 
         private fun parseItems(intent: Intent): List<BatchItem>? {
@@ -763,13 +761,7 @@ class BatchExportActivity : AppCompatActivity() {
             return uris.indices.map { BatchItem(uris[it], names[it]) }
         }
 
-        private fun parseFormat(intent: Intent): BrailleExportFormat {
-            val name = intent.getStringExtra(EXTRA_FORMAT) ?: return BrailleExportFormat.BRF
-            return BrailleExportFormat.entries.firstOrNull {
-                it.name == name && BatchFormats.supports(it)
-            } ?: BrailleExportFormat.BRF
-        }
-    }
+            }
 }
 
 /**

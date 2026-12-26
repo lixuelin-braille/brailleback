@@ -29,6 +29,8 @@
     <string name="brf_split_done">完成：写了 %1$d 卷</string>
     <string name="brf_split_done_marks">%1$d 卷已写好，其中 %2$d 卷带上了原来的书签</string>
     <string name="brf_split_write_fail">停在第 %1$d 卷：这一卷写不进去</string>
+    <string name="brf_split_cancelled">已取消拆分，写出的卷已清理</string>
+    <string name="brf_split_cleaned">已写出的 %1$d 卷已清理</string>
 
     <string name="brf_split_volume_suffix">卷%1$02d</string>
     <string name="brf_split_close">关闭</string>

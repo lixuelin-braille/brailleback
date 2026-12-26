@@ -18,6 +18,7 @@ import java.util.Locale
 import com.linxi.brailleback.BrailleExportFormat
 import com.linxi.brailleback.BrailleExporter
 import com.linxi.brailleback.export.DuplicatePolicy
+import com.linxi.brailleback.export.ExportFormatCatalog
 import com.linxi.brailleback.export.ExportNaming
 
 internal object BatchFormats {
@@ -29,13 +30,8 @@ internal object BatchFormats {
      * 拿到每章页码，再排一遍正文，一本书等于两遍排版；批量里成本翻倍，
      * 而且没有章节的书会直接失败。需要目录就在阅读器里单本导。
      */
-    val formats: List<BrailleExportFormat> = listOf(
-        BrailleExportFormat.BRF,
-        BrailleExportFormat.BRL,
-        BrailleExportFormat.UNICODE_TXT,
-        BrailleExportFormat.HANZI_TXT,
-        BrailleExportFormat.ORIGINAL,
-    )
+    val formats: List<BrailleExportFormat> =
+        ExportFormatCatalog.batchEntries.map { it.format }
 
     fun supports(format: BrailleExportFormat): Boolean = format in formats
 

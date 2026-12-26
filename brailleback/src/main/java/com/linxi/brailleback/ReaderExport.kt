@@ -12,15 +12,20 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
-import com.googlecode.eyesfree.utils.SettingsStore
 import com.linxi.brailleback.audit.AuditIssue
 import com.linxi.brailleback.audit.AuditReport
 import com.linxi.brailleback.audit.ExportAuditAdapter
 import com.linxi.brailleback.compose.ReaderDialog
+import com.linxi.brailleback.export.ExportCustomLayout
 import com.linxi.brailleback.export.ExportPlan
+import com.linxi.brailleback.export.exportPageHeader
 import com.linxi.brailleback.export.ExportRuntime
+import com.linxi.brailleback.export.ExportSettingId
 import com.linxi.brailleback.export.ExportSettingsComposeActivity
+import com.linxi.brailleback.export.ExportSettingsModel
 import com.linxi.brailleback.export.ExportSettingsStore
+import com.linxi.brailleback.export.ExportSetupAction
+import com.linxi.brailleback.export.ReaderExportDialogModel
 import com.linxi.brailleback.reader.ReaderChapters
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -32,24 +37,6 @@ import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-internal fun BrailleReaderActivity.exportFormatLabelRes(format: BrailleExportFormat): Int = when (format) {
-        BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf
-        BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl
-        BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf
-        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi
-        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig
-        BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc
-    }
-
-internal fun BrailleReaderActivity.exportFormatDescRes(format: BrailleExportFormat): Int = when (format) {
-        BrailleExportFormat.BRF -> R.string.braille_reader_export_fmt_brf_desc
-        BrailleExportFormat.BRL -> R.string.braille_reader_export_fmt_brl_desc
-        BrailleExportFormat.UNICODE_TXT -> R.string.braille_reader_export_fmt_utf_desc
-        BrailleExportFormat.HANZI_TXT -> R.string.braille_reader_export_fmt_hanzi_desc
-        BrailleExportFormat.ORIGINAL -> R.string.braille_reader_export_fmt_orig_desc
-        BrailleExportFormat.TOC_BRF -> R.string.braille_reader_export_fmt_toc_desc
-    }
 
 /** 导出取消：无论后台在预检还是写盘，都先置协作式取消标记并切到「正在取消」提示。 */
 internal fun BrailleReaderActivity.cancelExport() {
@@ -94,50 +81,129 @@ private fun BrailleReaderActivity.finishExportCancelledBeforeWrite() {
         dismissExportProgress()
         mExporting = false
         mExportCancelled = false
-        announce(getString(R.string.braille_reader_export_cancelled))
-        Toast.makeText(this, R.string.braille_reader_export_cancelled,
-            Toast.LENGTH_SHORT).show()
+        notifyUser(getString(R.string.braille_reader_export_cancelled), Toast.LENGTH_SHORT)
     }
 
 /**
- * 导出入口：只读展示设置里的当期取值，给「开始导出」与「回设置页」两条路。
+ * 导出入口：按当前设置展示「开始导出 / 格式 / 方数 / 回设置页」四条路。
  *
- * 为什么不再在这里选格式、选版面：这两项都进了「盲文导出设置」，页内再留一套
- * 就会出现「设置写 16 方、这次导出按 30 方」的分裂。要改就回设置页改（第 2 条）。
+ * 格式与方数入口都与「盲文导出设置」读写同一个 store：在这里临时改格式、固定档或
+ * 自定义版面，设置页回来读到的是同一份；每页行数、页码等更多设置仍去设置页改。
  */
 internal fun BrailleReaderActivity.showExportSetup() {
         val plan = exportPlan()
-        val pages = getString(
-            if (plan.pageNumbers) R.string.braille_reader_export_setup_pages_on
-            else R.string.braille_reader_export_setup_pages_off)
-        val start = getString(
-            R.string.braille_reader_export_setup_start,
-            getString(exportFormatLabelRes(plan.format)),
-            plan.columns,
-            plan.linesPerPage,
-            pages,
-        )
+        val label = getString(exportFormatLabelRes(plan.format))
+        // 原文件另存与目录页不按版面/页码排版：只说格式，不念方数与行数。
+        val simple = plan.format == BrailleExportFormat.ORIGINAL ||
+            plan.format == BrailleExportFormat.TOC_BRF
+        val start = if (simple) {
+            getString(R.string.braille_reader_export_setup_start_simple, label)
+        } else {
+            val pages = getString(
+                if (plan.pageNumbers) R.string.braille_reader_export_setup_pages_on
+                else R.string.braille_reader_export_setup_pages_off)
+            getString(
+                R.string.braille_reader_export_setup_start,
+                label, plan.columns, plan.linesPerPage, pages)
+        }
         readerDialog = ReaderDialog.ExportFormat(
             getString(R.string.braille_reader_export_setup_title),
-            listOf(start, getString(R.string.braille_reader_export_setup_edit)),
+            listOf(
+                start,
+                getString(R.string.braille_reader_export_setup_format, label),
+                getString(R.string.braille_reader_export_setup_cells, plan.columns),
+                getString(R.string.braille_reader_export_setup_edit),
+            ),
             listOf(
                 getString(exportFormatDescRes(plan.format)),
+                getString(R.string.braille_reader_export_setup_format_desc),
+                getString(R.string.braille_reader_export_setup_cells_desc),
                 getString(R.string.braille_reader_export_setup_edit_desc),
             ),
-            followNote(plan),
+            if (simple) getString(R.string.braille_reader_export_setup_no_layout_hint)
+            else followNote(plan),
         )
     }
 
-/** 对话框选完：0 = 按设置开始导出，1 = 去设置页改；其余一律关掉。 */
+/** 对话框选完：0 开始导出、1 选格式、2 选方数、3 去设置页；越界一律关掉。 */
 internal fun BrailleReaderActivity.onExportPicked(index: Int) {
-        when (index) {
-            0 -> startExportBySettings()
-            1 -> {
+        when (ReaderExportDialogModel.actionAt(index)) {
+            ExportSetupAction.START -> startExportBySettings()
+            ExportSetupAction.FORMAT -> showExportFormatDialog()
+            ExportSetupAction.CELLS -> showExportCellsDialog()
+            ExportSetupAction.SETTINGS -> {
                 readerDialog = null
                 startActivity(Intent(this, ExportSettingsComposeActivity::class.java))
             }
-            else -> readerDialog = null
+            ExportSetupAction.DISMISS -> readerDialog = null
         }
+    }
+
+/** 方数选择列表：跟随点显 / 固定档 / 自定义…，当前项带「（当前）」标注。 */
+internal fun BrailleReaderActivity.showExportCellsDialog() {
+        val values = ExportSettingsStore.load(this)
+        // 手填自定义数字时，当前项落在「自定义…」这一条上。
+        val currentKey = if (ExportSettingsModel.isCustomCells(values)) {
+            ExportCustomLayout.CUSTOM_KEY
+        } else {
+            values.lineCells
+        }
+        val currentSuffix = getString(R.string.braille_reader_export_cells_current)
+        val labels = ReaderExportDialogModel.CELL_CHOICES.map { key ->
+            val choiceLabel = ExportSettingsModel.cellsLabelOf(key)
+            if (key == currentKey) {
+                ReaderExportDialogModel.markCurrent(choiceLabel, currentSuffix)
+            } else {
+                choiceLabel
+            }
+        }
+        val descriptions = List(ReaderExportDialogModel.CELL_CHOICES.size) {
+            getString(R.string.braille_reader_export_setup_cells_desc)
+        }
+        readerDialog = ReaderDialog.ExportCells(
+            title = getString(R.string.braille_reader_export_cells_title),
+            labels = labels,
+            descriptions = descriptions,
+        )
+    }
+
+/** 方数列表选一条：固定档直接写回同一 store；「自定义…」进双输入弹窗。 */
+internal fun BrailleReaderActivity.onExportCellsPicked(index: Int) {
+        val key = ReaderExportDialogModel.cellsChoiceKey(index)
+            ?: run { readerDialog = null; return }
+        if (key == ExportCustomLayout.CUSTOM_KEY) {
+            showExportCustomGeometryDialog()
+            return
+        }
+        ExportSettingsStore.put(this, ExportSettingId.LINE_CELLS, key)
+        announce(getString(
+            R.string.export_settings_changed, "每行方数",
+            ExportSettingsModel.cellsLabelOf(key)))
+        showExportSetup()
+    }
+
+/** 自定义版面弹窗：预填当前有效值，方数 16–40、行数 1–60。 */
+internal fun BrailleReaderActivity.showExportCustomGeometryDialog() {
+        val values = ExportSettingsStore.load(this)
+        readerDialog = ReaderDialog.ExportCustomGeometry(
+            title = getString(R.string.braille_reader_export_custom_title),
+            cellsHint = getString(R.string.braille_reader_export_custom_cells_hint),
+            linesHint = getString(R.string.braille_reader_export_custom_lines_hint),
+            initialCells = ExportCustomLayout.parseCells(values.lineCells)?.toString() ?: "",
+            initialLines = values.pageLines.toString(),
+            cellsInvalid = getString(R.string.braille_reader_export_custom_invalid_cells),
+            linesInvalid = getString(R.string.braille_reader_export_custom_invalid_lines),
+        )
+    }
+
+/** 自定义版面确认：方数与行数写回同一 store，回导出主弹窗并播报。 */
+internal fun BrailleReaderActivity.onExportCustomLayoutConfirmed(cells: Int, lines: Int) {
+        ExportSettingsStore.put(this, ExportSettingId.LINE_CELLS, cells.toString())
+        ExportSettingsStore.put(this, ExportSettingId.PAGE_LINES, lines.toString())
+        val summary = ExportSettingsModel.cellsLabelOf(cells.toString()) +
+            "，" + ExportSettingsModel.linesLabelOf(lines)
+        announce(getString(R.string.export_settings_changed, "自定义版面", summary))
+        showExportSetup()
     }
 
 /** 按设置直接起导出：格式、版面、页码在进线程前一次定死，中途不再变。 */
@@ -159,34 +225,6 @@ internal fun BrailleReaderActivity.startExportBySettings() {
 internal fun BrailleReaderActivity.exportPlan(): ExportPlan =
         ExportRuntime.plan(ExportSettingsStore.load(this), mReportedCells)
 
-/** 弹窗顶部那句「方数从哪来」：实时方数 / 未连接回落 / 固定方数三种说法。 */
-internal fun BrailleReaderActivity.followNote(plan: ExportPlan): String = when {
-        plan.liveCells != null ->
-            getString(R.string.braille_reader_export_setup_hint_live, plan.liveCells)
-        plan.followFallback ->
-            getString(R.string.braille_reader_export_setup_hint_fallback, plan.columns)
-        else -> getString(R.string.braille_reader_export_setup_hint_fixed, plan.columns)
-    }
-
-    /**
-     * 导出折行方式：按词 / 按方数 / 不折行，默认按词。
-     *
-     * 旧版本只存了一个布尔开关（`KEY_EXPORT_WORD_WRAP`），
-     * 升级用户第一次进来时按它折算成两档，之后一律读新键。
-     */
-internal fun BrailleReaderActivity.exportWrapMode(): BrailleWrapMode {
-        val prefs = SettingsStore.get(this)
-        val saved = prefs.getString(BrailleReaderActivity.KEY_EXPORT_WRAP_MODE, null)
-        if (saved != null) {
-            return BrailleWrapMode.entries.firstOrNull { it.name == saved } ?: BrailleWrapMode.WORD
-        }
-        return if (prefs.getBoolean(BrailleReaderActivity.KEY_EXPORT_WORD_WRAP, true)) {
-            BrailleWrapMode.WORD
-        } else {
-            BrailleWrapMode.CELL
-        }
-    }
-
 /** 导出使用的版面：取设置（跟随点显时取实时方数，未连接回落 40 方）。 */
 internal fun BrailleReaderActivity.resolvedGeometry(): PageGeometry = exportPlan().geometry
 
@@ -205,18 +243,7 @@ internal fun BrailleReaderActivity.pageNumbersEnabled(): Boolean = exportPlan().
 internal fun BrailleReaderActivity.pageHeaderProvider(): ((Int) -> String)? {
         if (!pageNumbersEnabled()) return null
         val translator = mTranslatorManager.getTranslator() ?: return null
-        val template = getString(R.string.braille_reader_export_page_label)
-        val cache = HashMap<Int, String>()
-        return { page ->
-            cache.getOrPut(page) {
-                val cells = translator.translate(template.format(page), 0)?.cells
-                buildString {
-                    cells?.forEach { byte ->
-                        append((0x2800 + (byte.toInt() and 0x3F)).toChar())
-                    }
-                }
-            }
-        }
+        return exportPageHeader(translator, getString(R.string.braille_reader_export_page_label))
     }
 
 internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
@@ -297,7 +324,7 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                     text, geometry, wrapMode, header != null, listCells, previewRules,
                     isCancelled = { mExportCancelled || isFinishing })
             } catch (e: ExportCancelledException) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "导出页数预检已取消: ${e.message}")
+                Log.w(BrailleReaderActivity.LOG_TAG, "导出页数预检已取消", e)
                 runOnUiThread {
                     if (isFinishing) {
                         dismissExportProgress()
@@ -309,7 +336,9 @@ internal fun BrailleReaderActivity.startExport(format: BrailleExportFormat) {
                 return@Thread
             } catch (e: Exception) {
                 Log.w(BrailleReaderActivity.LOG_TAG, "导出页数估算失败: ${e.message}")
-                0
+                // 估算失败不能当成 0 页继续：那会播报「共 0 页」并照常写盘。
+                runOnUiThread { exportFail() }
+                return@Thread
             }
             runOnUiThread { proceed(pages) }
         }.start()
@@ -343,12 +372,11 @@ internal fun BrailleReaderActivity.startOriginalExport() {
         if (mExporting || isFinishing) return
         val source = mFileUri
         if (source == null) {
-            announce(getString(R.string.braille_reader_export_orig_no_source))
-            Toast.makeText(this, R.string.braille_reader_export_orig_no_source,
-                Toast.LENGTH_LONG).show()
+            notifyUser(R.string.braille_reader_export_orig_no_source, Toast.LENGTH_LONG)
             return
         }
         mExporting = true
+        mExportCancelled = false
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
         originalExportLauncher.launch(originalExportName(
             bookName = currentBookName(),
@@ -362,41 +390,28 @@ internal fun BrailleReaderActivity.onOriginalExportUri(uri: Uri?) {
         val source = mFileUri
         if (isFinishing || source == null) {
             mExporting = false
-            announce(getString(R.string.braille_reader_export_orig_no_source))
+            notifyUser(R.string.braille_reader_export_orig_no_source, Toast.LENGTH_SHORT)
             return
         }
         if (uri == null) {
             mExporting = false
-            announce(getString(R.string.braille_reader_export_cancelled))
-            Toast.makeText(this, R.string.braille_reader_export_cancelled,
-                Toast.LENGTH_SHORT).show()
+            notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
             return
         }
-        val resolver = contentResolver
+        startBypassExportProgress()
         Thread {
-            val bytes = try {
-                var copied = 0L
-                resolver.openInputStream(source)?.use { input ->
-                    resolver.openOutputStream(uri)?.use { output ->
-                        copied = input.copyTo(output)
-                    } ?: throw IOException("openOutputStream returned null")
-                } ?: throw IOException("openInputStream returned null")
-                copied
+            try {
+                copyOriginalVerified(source, uri)
+            } catch (_: ExportCancelledException) {
+                finishBypassCancelled(uri)
+                return@Thread
             } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "原文件另存失败: ${e.message}")
-                null
+                Log.w(BrailleReaderActivity.LOG_TAG, "原文件另存失败", e)
+                finishBypassFailure(uri)
+                return@Thread
             }
-            runOnUiThread {
-                mExporting = false
-                if (bytes == null) {
-                    exportFail()
-                } else {
-                    val message = getString(R.string.braille_reader_export_orig_done,
-                        uri.lastPathSegment ?: "")
-                    announce(message)
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                }
-            }
+            val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: ""
+            finishBypassSuccess(uri, getString(R.string.braille_reader_export_orig_done, fileName))
         }.start()
     }
 
@@ -409,9 +424,7 @@ internal fun BrailleReaderActivity.onExportUri(uri: Uri?) {
         if (uri == null) {
             dismissExportProgress()
             mExporting = false
-            announce(getString(R.string.braille_reader_export_cancelled))
-            Toast.makeText(this, R.string.braille_reader_export_cancelled,
-                Toast.LENGTH_SHORT).show()
+            notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
             return
         }
         val format = pendingFormat ?: BrailleExportFormat.BRF
@@ -464,7 +477,10 @@ private class ExportSnapshot(
 )
 
 private sealed interface ExportWriteOutcome {
-    data class Success(val result: BrailleExportResult) : ExportWriteOutcome
+    data class Success(
+        val result: BrailleExportResult,
+        val bytesWritten: Long,
+    ) : ExportWriteOutcome
     data class Cancelled(val cleaned: Boolean) : ExportWriteOutcome
     data object Failed : ExportWriteOutcome
 }
@@ -503,32 +519,45 @@ private fun BrailleReaderActivity.writeStreamingExport(
         val cancelled = { mExportCancelled || isFinishing }
         val onProgress = exportProgressReporter(stream.length)
         var outputOpened = false
+        var writtenBytes = 0L
+        val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: "export"
+        val sink = ReaderSafeSink.open(
+            contentResolver, uri, job.format.mime, fileName,
+        ) ?: throw IOException("openOutputStream returned null")
         return try {
-            val result = contentResolver.openOutputStream(uri)?.use { out ->
-                outputOpened = true
-                val charset = if (job.format == BrailleExportFormat.BRF) {
-                    StandardCharsets.US_ASCII
-                } else {
-                    StandardCharsets.UTF_8
-                }
-                // 流式逐段落盘：不在堆里攒整份输出串与整份字节数组，
-                // 大书常驻内存只剩「当前页 / 行 / 一个文本批次」。
-                BrailleExporter.exportStreaming(
-                    stream, job.format, job.geometry, job.wrapMode,
-                    job.snapshot.breakRules, job.header, job.snapshot.listCells,
-                    isCancelled = cancelled,
-                    onProgress = onProgress,
-                ) { text ->
-                    out.write(text.toByteArray(charset))
-                }
-            } ?: throw IOException("openOutputStream returned null")
-            ExportWriteOutcome.Success(result)
+            outputOpened = true
+            val charset = if (job.format == BrailleExportFormat.BRF) {
+                StandardCharsets.US_ASCII
+            } else {
+                StandardCharsets.UTF_8
+            }
+            // 流式逐段落盘：不在堆里攒整份输出串与整份字节数组，
+            // 大书常驻内存只剩「当前页 / 行 / 一个文本批次」。
+            val result = BrailleExporter.exportStreaming(
+                stream, job.format, job.geometry, job.wrapMode,
+                job.snapshot.breakRules, job.header, job.snapshot.listCells,
+                isCancelled = cancelled,
+                onProgress = onProgress,
+            ) { text ->
+                val bytes = text.toByteArray(charset)
+                sink.write(bytes)
+                writtenBytes += bytes.size
+            }
+            sink.close()
+            // 写后回读：写流关掉后再按提交后的 uri 打开一次，字节数对不上就当写盘失败。
+            val committed = sink.committedUri ?: uri
+            if (!verifyExportReadback(committed, writtenBytes)) {
+                throw IOException("readback mismatch: written=$writtenBytes")
+            }
+            ExportWriteOutcome.Success(result, writtenBytes)
         } catch (e: ExportCancelledException) {
-            // 取消时不管文件写到哪一步都删掉半成品，避免留下截断的盲文文件。
+            // 取消时中止临时件：旧文件保持不动，只清可能留下的半成品。
+            sink.abort()
             val cleaned = ExportFileCleanup.deletePartial(contentResolver, uri)
             Log.w(BrailleReaderActivity.LOG_TAG, "导出已取消，半成品清理=$cleaned", e)
             ExportWriteOutcome.Cancelled(cleaned)
         } catch (e: Exception) {
+            sink.abort()
             val cleaned = if (outputOpened) {
                 ExportFileCleanup.deletePartial(contentResolver, uri)
             } else {
@@ -572,8 +601,7 @@ private fun BrailleReaderActivity.finishExportCancelled(cleaned: Boolean) {
         val message = getString(
             if (cleaned) R.string.braille_reader_export_cancelled_cleaned
             else R.string.braille_reader_export_cancelled)
-        announce(message)
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        notifyUser(message, Toast.LENGTH_SHORT)
     }
 
 /** 写盘成功后做流式体检，再回主线程播报；体检失败不影响已写好的文件。 */
@@ -604,6 +632,10 @@ private fun BrailleReaderActivity.runExportAuditAndFinish(
                 } else {
                     job.geometry
                 }
+                // 打印预检复用本次版面与已排好的行；预检自身出错不牵连已写好的文件。
+                val preflight = runCatching {
+                    PrintPreflight.precheck(stream.split("\n"), auditGeometry)
+                }.getOrNull()
                 ExportAuditOutcome(
                     report = auditReport(
                         stream,
@@ -615,6 +647,7 @@ private fun BrailleReaderActivity.runExportAuditAndFinish(
                     ),
                     paginated = format == BrailleExportFormat.BRF,
                     linesPerPage = auditGeometry.linesPerPage,
+                    preflight = preflight,
                 )
             }
             runOnUiThread {
@@ -643,6 +676,8 @@ internal data class ExportAuditOutcome(
     val paginated: Boolean,
     /** 本次版面的每页行数：不分页的格式要靠它把页内行号还原成连续行号。 */
     val linesPerPage: Int,
+    /** 打印预检结果；null 表示未跑 / 不适用（与「跑了且通过」区分）。 */
+    val preflight: PreflightReport? = null,
 )
 
 /**
@@ -696,9 +731,10 @@ internal fun BrailleReaderActivity.exportSuccess(
                     result.eightDotCells))
             }
         }
-        val fileName = uri.lastPathSegment ?: ""
+        val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: ""
         val issues = audit?.report?.issues.orEmpty()
         val kindCount = issues.map { it.kind }.distinct().size
+        val skipped = audit?.report?.skippedChecks.orEmpty()
         val message = buildString {
             append(getString(R.string.braille_reader_export_done, fileName))
             if (warnings.isNotEmpty()) {
@@ -712,16 +748,40 @@ internal fun BrailleReaderActivity.exportSuccess(
                 // 「没跑完」和「干净」必须是两句不同的话。
                 audit != null && audit.report == null -> append("；").append(
                     getString(R.string.braille_reader_audit_skipped))
+                audit == null -> append("；").append(
+                    getString(R.string.braille_reader_audit_skipped_txt))
+            }
+            if (skipped.isNotEmpty()) {
+                append("；").append(getString(
+                    R.string.braille_reader_audit_skipped_items,
+                    skipped.joinToString("、") { auditKindLabel(it) }))
+            }
+            // 打印预检结论：跑完报判定与问题项数；体检跑了但预检没跑出要明确说未完成。
+            val preflight = audit?.preflight
+            when {
+                preflight != null -> append("；").append(
+                    getString(R.string.fix254_preflight_result,
+                        preflight.verdict.label, preflight.issues.size))
+                audit != null -> append("；").append(
+                    getString(R.string.fix254_preflight_skipped))
             }
         }
-        announce(message)
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        val full = withExportFolder(message, uri)
+        notifyUser(full, Toast.LENGTH_LONG)
+        readerDialog = ReaderDialog.ExportDone(
+            title = getString(R.string.braille_reader_export_done_title),
+            message = full,
+            folderUri = folderUriOfDocument(uri),
+            openFolderLabel = getString(R.string.braille_reader_export_open_folder),
+            closeLabel = getString(android.R.string.ok),
+        )
         if (kindCount > 0 && audit != null) {
-            showAuditList(issues, audit.paginated, audit.linesPerPage)
+            // 有问题清单时先让用户看到清单；完成卡由体检关闭后不再强塞，结果已在播报里。
+            showAuditList(issues, audit.paginated, audit.linesPerPage, skipped)
         }
     }
 
-/** 单类问题最多列这么多条：读屏要逐条念，清单太长就没法用。 */
+    /** 单类问题最多列这么多条：读屏要逐条念，清单太长就没法用。 */
 private const val AUDIT_ROWS_PER_KIND = 20
 
 /** 检查器已写在句首的「第 X 页第 Y 行」，摘掉后再按统一口径念一遍。 */
@@ -740,8 +800,15 @@ private fun BrailleReaderActivity.showAuditList(
         issues: List<AuditIssue>,
         paginated: Boolean,
         linesPerPage: Int,
+        skippedChecks: List<com.linxi.brailleback.audit.AuditIssueKind> = emptyList(),
     ) {
         val labels = ArrayList<String>()
+        // 未执行的检查排在清单最前：读屏从第一条开始滑就能知道哪些项没查。
+        if (skippedChecks.isNotEmpty()) {
+            labels += getString(
+                R.string.braille_reader_audit_skipped_items,
+                skippedChecks.joinToString("、") { auditKindLabel(it) })
+        }
         var index = 0
         issues.groupBy { it.kind }.forEach { (_, group) ->
             group.take(AUDIT_ROWS_PER_KIND).forEach { issue ->
@@ -800,12 +867,11 @@ private fun BrailleReaderActivity.auditRowLabel(
 internal fun BrailleReaderActivity.startHanziExport() {
         if (mExporting || isFinishing) return
         if (mTranslatorManager.getTranslator() == null) {
-            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
-            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
-                Toast.LENGTH_LONG).show()
+            notifyUser(R.string.braille_reader_export_hanzi_no_translator, Toast.LENGTH_LONG)
             return
         }
         mExporting = true
+        mExportCancelled = false
         pendingFormat = BrailleExportFormat.HANZI_TXT
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
         hanziExportLauncher.launch(
@@ -825,53 +891,50 @@ internal fun BrailleReaderActivity.onHanziExportUri(uri: Uri?) {
         }
         if (uri == null) {
             mExporting = false
-            announce(getString(R.string.braille_reader_export_cancelled))
-            Toast.makeText(this, R.string.braille_reader_export_cancelled,
-                Toast.LENGTH_SHORT).show()
+            notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
             return
         }
         val translator = mTranslatorManager.getTranslator()
         if (translator == null) {
             mExporting = false
-            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
-            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
-                Toast.LENGTH_LONG).show()
+            notifyUser(R.string.braille_reader_export_hanzi_no_translator, Toast.LENGTH_LONG)
             return
         }
+        startBypassExportProgress()
         // 进线程前拍快照：转换途中换书会改写 mStream，导出的就不是用户看见的那一本了。
         val streamSnapshot = mStream
         Thread {
-            val converted = try {
-                BrailleBackTranslation.toHanzi(
-                    BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0)),
-                ) { cells -> translator.backTranslate(cells) }
-            } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "汉字版反译失败: ${e.message}")
-                null
-            }
-            if (converted == null) {
-                runOnUiThread { exportFail() }
-                return@Thread
-            }
-            val header = if (converted.uncertainCount > 0) {
-                getString(R.string.braille_reader_export_hanzi_header, converted.uncertainCount)
-            } else {
-                getString(R.string.braille_reader_export_hanzi_header_clean)
-            }
             try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write("$header\n${converted.text}\n".toByteArray(StandardCharsets.UTF_8))
-                } ?: throw IOException("openOutputStream returned null")
-                val message = getString(R.string.braille_reader_export_hanzi_done,
-                    uri.lastPathSegment ?: "", converted.uncertainCount)
-                runOnUiThread {
-                    mExporting = false
-                    announce(message)
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                if (isExportWorkCancelled()) {
+                    finishBypassCancelled(uri)
+                    return@Thread
                 }
+                val converted = BrailleBackTranslation.toHanzi(
+                    BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0)),
+                ) { cells ->
+                    if (isExportWorkCancelled()) throw ExportCancelledException()
+                    translator.backTranslate(cells)
+                }
+                if (isExportWorkCancelled()) {
+                    finishBypassCancelled(uri)
+                    return@Thread
+                }
+                val header = if (converted.uncertainCount > 0) {
+                    getString(R.string.braille_reader_export_hanzi_header, converted.uncertainCount)
+                } else {
+                    getString(R.string.braille_reader_export_hanzi_header_clean)
+                }
+                val bytes = "$header\n${converted.text}\n".toByteArray(StandardCharsets.UTF_8)
+                writeVerifiedBytes(uri, bytes)
+                val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: ""
+                val message = getString(R.string.braille_reader_export_hanzi_done,
+                    fileName, converted.uncertainCount)
+                finishBypassSuccess(uri, message)
+            } catch (_: ExportCancelledException) {
+                finishBypassCancelled(uri)
             } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "汉字版写盘失败: ${e.message}")
-                runOnUiThread { exportFail() }
+                Log.w(BrailleReaderActivity.LOG_TAG, "汉字版导出失败", e)
+                finishBypassFailure(uri)
             }
         }.start()
     }
@@ -882,15 +945,19 @@ private var tocExportJob: Job? = null
 /** 目录导出检测序号：后台结果回来与当前序号比对，防旧请求覆盖新状态。 */
 private var tocExportToken: Int = 0
 
+/** 目录检测结果缓存：选完保存位置后写盘复用，避免对同一本书二次 detect。 */
+private var tocDetectedChapters: List<ReaderChapters.Chapter>? = null
+private var tocChaptersSource: String? = null
+
 /** 目录导出入口：先确认翻译服务可用；章节检测放后台，主线程只收结果再弹文件选择器。 */
 internal fun BrailleReaderActivity.startTocExport() {
         if (mExporting || isFinishing) return
         if (mTranslatorManager.getTranslator() == null) {
-            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
-            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
-                Toast.LENGTH_LONG).show()
+            notifyUser(R.string.braille_reader_export_hanzi_no_translator, Toast.LENGTH_LONG)
             return
         }
+        // 章节检测也要标进度，检测期间和写盘期间一样可取消。
+        startBypassExportProgress()
         val sourceText = mSourceText
         val layout = mDocumentLayout
         tocExportJob?.cancel()
@@ -902,6 +969,13 @@ internal fun BrailleReaderActivity.startTocExport() {
             }
             withContext(Dispatchers.Main) {
                 if (!tocExportResultStillValid(token, sourceText)) return@withContext
+                if (mExportCancelled) {
+                    dismissExportProgress()
+                    mExporting = false
+                    mExportCancelled = false
+                    notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
+                    return@withContext
+                }
                 val chapters = outcome.getOrElse {
                     Log.w(BrailleReaderActivity.LOG_TAG, "toc export detect failed: ${it.message}")
                     emptyList()
@@ -911,22 +985,32 @@ internal fun BrailleReaderActivity.startTocExport() {
         }
     }
 
-/** 后台目录导出结果落地前的防过期校验：未被取代、页面存活、未在导出中、原文未换书。 */
+/** 后台目录导出结果落地前的防过期校验：未被取代、页面存活、原文未换书。 */
 private fun BrailleReaderActivity.tocExportResultStillValid(token: Int, sourceText: String): Boolean {
-    if (token != tocExportToken || isFinishing || isDestroyed || mExporting) return false
+    if (token != tocExportToken || isFinishing || isDestroyed) return false
     return mSourceText === sourceText
 }
 
 /** 检测结果回主线程后落地：空目录明确拒绝，否则置导出标志并弹文件选择器（口径同原流程）。 */
 private fun BrailleReaderActivity.proceedTocExport(chapters: List<ReaderChapters.Chapter>) {
         if (chapters.size < 2) {
-            announce(getString(R.string.braille_reader_export_toc_empty))
-            Toast.makeText(this, R.string.braille_reader_export_toc_empty,
-                Toast.LENGTH_LONG).show()
+            dismissExportProgress()
+            mExporting = false
+            mExportCancelled = false
+            notifyUser(R.string.braille_reader_export_toc_empty, Toast.LENGTH_LONG)
             return
         }
         mExporting = true
+        mExportCancelled = false
         pendingFormat = BrailleExportFormat.TOC_BRF
+        // 缓存本次检测结果：选完保存位置写盘时直接复用，不再 detect 第二遍。
+        tocChaptersSource = mSourceText
+        tocDetectedChapters = chapters
+        showExportProgress(
+            getString(R.string.braille_reader_export_progress_working),
+            progress = null,
+            cancelEnabled = true,
+        )
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
         tocExportLauncher.launch(
             "${BrailleExporter.sanitizeFileName(currentBookName())}目录$stamp.brf")
@@ -944,20 +1028,19 @@ internal fun BrailleReaderActivity.onTocExportUri(uri: Uri?) {
             return
         }
         if (uri == null) {
+            dismissExportProgress()
             mExporting = false
-            announce(getString(R.string.braille_reader_export_cancelled))
-            Toast.makeText(this, R.string.braille_reader_export_cancelled,
-                Toast.LENGTH_SHORT).show()
+            mExportCancelled = false
+            notifyUser(R.string.braille_reader_export_cancelled, Toast.LENGTH_SHORT)
             return
         }
         val translator = mTranslatorManager.getTranslator()
         if (translator == null) {
             mExporting = false
-            announce(getString(R.string.braille_reader_export_hanzi_no_translator))
-            Toast.makeText(this, R.string.braille_reader_export_hanzi_no_translator,
-                Toast.LENGTH_LONG).show()
+            notifyUser(R.string.braille_reader_export_hanzi_no_translator, Toast.LENGTH_LONG)
             return
         }
+        startBypassExportProgress()
         // 与正文导出同一份快照：版面、页数、折行、列表缩进都取此刻的值。
         val geometry = resolvedGeometry()
         val wrapMode = exportWrapMode()
@@ -967,38 +1050,45 @@ internal fun BrailleReaderActivity.onTocExportUri(uri: Uri?) {
         val sourceText = mSourceText
         val layout = mDocumentLayout
         Thread {
-            val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
-            val chapters = ReaderChapters.detect(sourceText, layout = layout)
-            val listCells = ListIndent.startCells(
-                sourceText, cellSources, cellSources?.size ?: 0, layout?.listStartOffsets)
-            val content = try {
+            try {
+                if (isExportWorkCancelled()) {
+                    finishBypassCancelled(uri)
+                    return@Thread
+                }
+                val stream = BrailleExporter.normalizeStream(streamSnapshot.sliceOf(0))
+                // 复用预检阶段的章节检测结果：原文身份一致就不再二次 detect。
+                val chapters = if (tocChaptersSource === sourceText) {
+                    tocDetectedChapters ?: ReaderChapters.detect(sourceText, layout = layout)
+                } else {
+                    ReaderChapters.detect(sourceText, layout = layout)
+                }
+                if (isExportWorkCancelled()) {
+                    finishBypassCancelled(uri)
+                    return@Thread
+                }
+                val listCells = ListIndent.startCells(
+                    sourceText, cellSources, cellSources?.size ?: 0, layout?.listStartOffsets)
                 val entries = BrailleToc.pageEntries(
                     stream, chapters, cellSources, geometry, wrapMode, pageNumbers, listCells)
-                BrailleToc.toBrf(entries, geometry.columns, geometry.linesPerPage) { title ->
+                val content = BrailleToc.toBrf(entries, geometry.columns, geometry.linesPerPage) { title ->
+                    if (isExportWorkCancelled()) throw ExportCancelledException()
                     translator.translate(title, 0)?.cells?.let(::brailleOf)
                 }
-            } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "目录生成失败: ${e.message}")
-                null
-            }
-            if (content == null) {
-                runOnUiThread { exportFail() }
-                return@Thread
-            }
-            try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(content.toByteArray(StandardCharsets.US_ASCII))
-                } ?: throw IOException("openOutputStream returned null")
-                val message = getString(
-                    R.string.braille_reader_export_toc_done, chapters.size)
-                runOnUiThread {
-                    mExporting = false
-                    announce(message)
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                if (isExportWorkCancelled()) {
+                    finishBypassCancelled(uri)
+                    return@Thread
                 }
+                val bytes = content.toByteArray(StandardCharsets.US_ASCII)
+                writeVerifiedBytes(uri, bytes)
+                val fileName = displayNameOf(uri) ?: uri.lastPathSegment ?: ""
+                val message = getString(R.string.braille_reader_export_toc_done, chapters.size) +
+                    "；" + getString(R.string.braille_reader_export_done, fileName)
+                finishBypassSuccess(uri, message)
+            } catch (_: ExportCancelledException) {
+                finishBypassCancelled(uri)
             } catch (e: Exception) {
-                Log.w(BrailleReaderActivity.LOG_TAG, "目录写盘失败: ${e.message}")
-                runOnUiThread { exportFail() }
+                Log.w(BrailleReaderActivity.LOG_TAG, "目录导出失败", e)
+                finishBypassFailure(uri)
             }
         }.start()
     }
@@ -1014,9 +1104,7 @@ internal fun BrailleReaderActivity.exportFail() {
         dismissExportProgress()
         mExporting = false
         mExportCancelled = false
-        announce(getString(R.string.braille_reader_export_fail))
-        Toast.makeText(this, R.string.braille_reader_export_fail,
-            Toast.LENGTH_LONG).show()
+        notifyUser(R.string.braille_reader_export_fail, Toast.LENGTH_LONG)
     }
 
 internal fun BrailleReaderActivity.currentBookName(): String {
