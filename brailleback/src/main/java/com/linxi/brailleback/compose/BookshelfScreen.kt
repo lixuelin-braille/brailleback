@@ -11,54 +11,43 @@
  * 选中时点条目是勾选/取消，不是打开书——批量期间误点一下就把用户踢进阅读器，
  * 后面勾的全丢；长按在选中模式下也只切换勾选。
  *
- * 2026-12-12 同日：长按条目曾改成「进多选并选上这一本」（用户要求），
- * 原来的单本菜单（打开/重命名/重识别/删除）挪到多选工具栏的「更多操作」。
- * 2026-12-26：改回像手机文件管理器那样，长按书目直接弹出该书的操作菜单；
- * 打开/重命名/删除排在上方三个快捷项，重新识别/取消列在下面。
- * 菜单固定在屏幕底部的整宽面板里，盲摸用户不用跟着每本书的位置找。
- * 批量导出仍从「批量导出」按钮进入多选。
+ * 2026-12-12 同日：长按条目改成「进多选并选上这一本」，
+ * 原来的单本菜单（打开/重命名/重识别/删除）挪到「更多操作」里。
+ * 2026-12-26：按用户要求保留 12-12 的批量多选逻辑，只把长按后的四个批量按钮
+ * 从列表顶部挪到屏幕底部的横向固定栏；按钮文字缩短为「全选 / 开始导出 / 更多操作 / 退出」，
+ * 已选数量仍显示在顶栏。单本菜单仍从「更多操作」进入居中对话框。
  */
 
 package com.linxi.brailleback.compose
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -66,15 +55,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -142,11 +126,10 @@ internal data class FilterOption(val kind: BookKind?, val label: String)
 
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
-    /** 单本菜单：打开 / 重命名 / 重新识别 / 删除。长按书目时在屏幕底部弹出操作面板；批量工具栏的更多操作仍用居中对话框。 */
+    /** 单本菜单：打开 / 重命名 / 重新识别 / 删除。入口是批量多选底栏的「更多操作」，居中对话框弹出。 */
     data class Menu(
         val entry: BookshelfEntry,
         val title: String,
-        val bottomSheet: Boolean = true,
     ) : BookshelfDialog
 
     data class DeleteConfirm(val uri: String, val title: String, val message: String) : BookshelfDialog
@@ -169,8 +152,8 @@ internal interface BookshelfActions {
     fun onImport()
     fun onOpen(entry: BookshelfEntry)
 
-    /** 长按条目：在屏幕底部弹出单本操作面板，方便直接摸屏幕下方找到。 */
-    fun onShowBookMenu(entry: BookshelfEntry)
+    /** 长按条目：进入批量多选并把这一本选上（12-12 原有逻辑）。 */
+    fun onEnterSelection(entry: BookshelfEntry)
     fun onDismissDialog()
     fun onMenuOpen(entry: BookshelfEntry)
     fun onMenuRename(entry: BookshelfEntry)
@@ -251,11 +234,19 @@ internal fun BookshelfScreen(
                 },
             )
         },
+        bottomBar = {
+            if (selecting) {
+                BatchBottomBar(labels.batch, actions)
+            }
+        },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            // 用 padding 把列表限制在顶栏和底栏之间：底栏出现时书条目不会画到栏下面，
+            // 摸到栏的空白处也不会误点到后面的书。
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(padding),
             state = listState,
-            contentPadding = padding,
         ) {
             shelfItems(
                 labels = labels,
@@ -269,33 +260,52 @@ internal fun BookshelfScreen(
         }
     }
 
-    if (dialog is BookshelfDialog.Menu && dialog.bottomSheet) {
-        BookMenuSheet(dialog, labels, actions)
-    }
     ShelfDialogs(labels, dialog, actions)
 }
 
-/** 固定在屏幕底边的整宽操作面板：内容和长按菜单一致，只把入口固定到摸得到的位置。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 批量操作底栏：和首页底部导航一样横排、四格等宽，固定在屏幕下方。
+ * 按钮文字用短标签，已选数量已经在顶栏显示。
+ */
 @Composable
-private fun BookMenuSheet(
-    dialog: BookshelfDialog.Menu,
-    labels: BookshelfLabels,
+private fun BatchBottomBar(
+    batch: BatchLabels,
     actions: BookshelfActions,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = actions::onDismissDialog,
-        sheetState = sheetState,
-        dragHandle = null,
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { paneTitle = dialog.title },
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            BookActionMenu(dialog.entry, labels, actions)
+            BatchBarButton(batch.selectAll, actions::onBatchSelectAll, Modifier.weight(1f))
+            BatchBarButton(batch.start, actions::onBatchStart, Modifier.weight(1f))
+            BatchBarButton(batch.more, actions::onBatchMore, Modifier.weight(1f))
+            BatchBarButton(batch.exit, actions::onBatchExit, Modifier.weight(1f))
         }
+    }
+}
+
+@Composable
+private fun RowScope.BatchBarButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 56.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            softWrap = false,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -327,50 +337,7 @@ private fun LazyListScope.shelfItems(
             )
         }
     }
-    if (selecting) {
-        item(key = "batch-all") {
-            OutlinedButton(
-                onClick = actions::onBatchSelectAll,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(labels.batch.selectAll)
-            }
-        }
-        item(key = "batch-start") {
-            Button(
-                onClick = actions::onBatchStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.start.format(selected.size))
-            }
-        }
-        // 「更多操作」常驻，不按选中数显隐：读屏用户靠位置记忆找按钮，
-        // 选第二本时按钮突然消失比点进去听到「只选一本」更难受。
-        item(key = "batch-more") {
-            OutlinedButton(
-                onClick = actions::onBatchMore,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.more)
-            }
-        }
-        item(key = "batch-exit") {
-            OutlinedButton(
-                onClick = actions::onBatchExit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.exit)
-            }
-        }
-    } else {
+    if (!selecting) {
         item(key = "import") {
             Button(
                 onClick = actions::onImport,
@@ -407,8 +374,8 @@ private fun LazyListScope.shelfItems(
                 if (selecting) actions.onBatchToggle(entry) else actions.onOpen(entry)
             },
             onLongClick = {
-                // 多选模式下长按仍切换勾选；平时长按在屏幕底部弹出单本操作面板。
-                if (selecting) actions.onBatchToggle(entry) else actions.onShowBookMenu(entry)
+                // 多选模式下长按仍切换勾选；平时长按进入批量多选并选中这一本。
+                if (selecting) actions.onBatchToggle(entry) else actions.onEnterSelection(entry)
             },
         )
     }
@@ -421,7 +388,7 @@ private fun ShelfDialogs(
     actions: BookshelfActions,
 ) {
     when (dialog) {
-        is BookshelfDialog.Menu -> if (!dialog.bottomSheet) AlertDialog(
+        is BookshelfDialog.Menu -> AlertDialog(
             onDismissRequest = actions::onDismissDialog,
             title = { Text(dialog.title) },
             text = {
@@ -563,101 +530,5 @@ private fun BookRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-/** 文件管理器式长按操作：上面三个带图标的快捷项，下面两行文字操作。 */
-@Composable
-private fun BookActionMenu(
-    entry: BookshelfEntry,
-    labels: BookshelfLabels,
-    actions: BookshelfActions,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            BookMenuQuickAction(Icons.Filled.PlayArrow, labels.open) {
-                actions.onMenuOpen(entry)
-            }
-            BookMenuQuickAction(Icons.Filled.Edit, labels.rename) {
-                actions.onMenuRename(entry)
-            }
-            BookMenuQuickAction(Icons.Filled.Delete, labels.delete, destructive = true) {
-                actions.onMenuDelete(entry)
-            }
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 8.dp))
-        BookMenuListAction(Icons.Filled.Refresh, labels.reocr) {
-            actions.onMenuReocr(entry)
-        }
-        BookMenuListAction(Icons.Filled.Close, labels.cancel) {
-            actions.onDismissDialog()
-        }
-    }
-}
-
-@Composable
-private fun RowScope.BookMenuQuickAction(
-    icon: ImageVector,
-    label: String,
-    destructive: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .padding(horizontal = 2.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun BookMenuListAction(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val color = MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = color,
-        )
     }
 }

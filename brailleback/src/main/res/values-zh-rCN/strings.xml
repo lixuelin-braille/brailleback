@@ -510,8 +510,8 @@
     <!-- 批量导出（书架） -->
     <string name="bookshelf_batch_enter">批量导出</string>
     <string name="bookshelf_batch_select_all">全选</string>
-    <string name="bookshelf_batch_start">开始导出（已选 %1$d 本）</string>
-    <string name="bookshelf_batch_exit">退出批量导出</string>
+    <string name="bookshelf_batch_start">开始导出</string>
+    <string name="bookshelf_batch_exit">退出</string>
     <string name="bookshelf_batch_title">已选 %1$d 本</string>
     <string name="bookshelf_batch_selected">已选</string>
     <string name="bookshelf_batch_unselected">未选</string>

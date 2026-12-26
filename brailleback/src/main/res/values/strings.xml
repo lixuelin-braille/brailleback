@@ -733,8 +733,8 @@
     <!-- 批量导出（书架） -->
     <string name="bookshelf_batch_enter">Batch export</string>
     <string name="bookshelf_batch_select_all">Select all</string>
-    <string name="bookshelf_batch_start">Export (%1$d selected)</string>
-    <string name="bookshelf_batch_exit">Exit batch export</string>
+    <string name="bookshelf_batch_start">Export</string>
+    <string name="bookshelf_batch_exit">Exit</string>
     <string name="bookshelf_batch_title">%1$d selected</string>
     <string name="bookshelf_batch_selected">selected</string>
     <string name="bookshelf_batch_unselected">not selected</string>
