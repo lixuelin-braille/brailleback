@@ -262,7 +262,6 @@
     <string name="bookshelf_progress_percent">%1$d%% read</string>
     <string name="bookshelf_progress_done">finished</string>
     <string name="bookshelf_progress_unread">not started</string>
-    <string name="bookshelf_progress_cells">%1$d/%2$d cells read</string>
     <string name="bookshelf_kind_music">score</string>
     <string name="bookshelf_kind_math">math document</string>
     <string name="bookshelf_kind_braille">braille book</string>
@@ -278,6 +277,8 @@
     <string name="bookshelf_filter_kind_math">math</string>
     <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s, last opened %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s, %2$s, last opened %3$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s, %2$s</string>
     <string name="braille_reader_font_size">Font</string>
     <string name="braille_reader_layout_preserve_title">Keep original book layout</string>
     <string name="braille_reader_layout_preserve_desc_on">On: keeps original line breaks, leading blanks and blank lines; no auto reflow</string>

@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -414,7 +415,7 @@ private fun ResultSection(state: TranslateUiState) {
         } else {
             Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = description }
+                .clearAndSetSemantics { contentDescription = description }
         }
         Text(
             text = text,

@@ -38,8 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.linxi.brailleback.R
 import com.linxi.brailleback.keymap.KeyProbeSpeech
@@ -276,6 +276,10 @@ internal fun KeypadTestScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
+            text = stringResource(R.string.keypad_test_purpose),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
             text = stringResource(R.string.keypad_test_instruction),
             style = MaterialTheme.typography.titleMedium,
         )
@@ -286,7 +290,7 @@ internal fun KeypadTestScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics(mergeDescendants = true) { contentDescription = statusDesc },
+                .clearAndSetSemantics { contentDescription = statusDesc },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(text = heldLine, style = MaterialTheme.typography.bodyLarge)

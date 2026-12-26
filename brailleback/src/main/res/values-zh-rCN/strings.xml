@@ -234,7 +234,6 @@
     <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
     <string name="bookshelf_progress_done">"已读完"</string>
     <string name="bookshelf_progress_unread">"未读"</string>
-    <string name="bookshelf_progress_cells">"已读 %1$d/%2$d 方"</string>
     <string name="bookshelf_kind_music">"乐谱"</string>
     <string name="bookshelf_kind_math">"数理化文档"</string>
     <string name="bookshelf_kind_braille">"盲文电子书"</string>
@@ -250,6 +249,8 @@
     <string name="bookshelf_filter_kind_math">"数理化"</string>
     <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s，%2$s，上次打开 %3$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s，%2$s</string>
     <string name="braille_reader_font_size">"字号"</string>
     <string name="braille_reader_layout_preserve_title">"原样保留原书排版"</string>
     <string name="braille_reader_layout_preserve_desc_on">"已开启：保留原书换行、行首空方与空行，不自动折行"</string>

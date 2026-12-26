@@ -170,8 +170,8 @@ class BookshelfControllerTest {
 
     // ------------------------------------------------ 百分比口径
     //
-    // 书架侧的换算已迁到 bookshelf/BookProgress（见 BookProgressTest：≥200 方念方数、
-    // 短书念百分比、0 偏移念「未读」）。这里只守阅读器还在用的 readPercent。
+    // 书架侧的换算已迁到 bookshelf/BookProgress（见 BookProgressTest：有效进度统一报百分比、
+    // 0 偏移念「未读」）。这里只守阅读器还在用的 readPercent。
 
     @Test
     fun percentFloorsAndCapsAt99WhileUnfinished() {

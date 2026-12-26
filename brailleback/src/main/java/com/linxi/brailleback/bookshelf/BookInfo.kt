@@ -20,6 +20,14 @@ package com.linxi.brailleback.bookshelf
 internal enum class BookKind { MUSIC, MATH, BRAILLE, DOCUMENT }
 
 /**
+ * 书架卡片是否显示类型标签。
+ *
+ * 普通文档是默认类型，标出来只会重复占读屏和点显器位置；乐谱、数理化、盲文电子书才标。
+ * 类型筛选里的选项不受影响，仍保留四类。
+ */
+internal fun BookKind.showsKindLabelOnShelfCard(): Boolean = this != BookKind.DOCUMENT
+
+/**
  * 书的来源：决定书架上要不要念「文件 / 内容」，以及以后怎么重新取读权限。
  * 识别只看 URI 前缀，查询串与片段不影响判定。
  */

@@ -58,6 +58,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -229,7 +230,12 @@ internal fun BookshelfScreen(
                             contentDescription = filter.label.ifEmpty { labels.title }
                         },
                     ) {
-                        Text(filter.label, maxLines = 1)
+                        Text(
+                            text = filter.label,
+                            // 读屏只念按钮上的 contentDescription，子文字不再重复念一遍。
+                            modifier = Modifier.clearAndSetSemantics {},
+                            maxLines = 1,
+                        )
                     }
                 },
             )
@@ -332,8 +338,7 @@ private fun LazyListScope.shelfItems(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 24.dp)
-                    .semantics { contentDescription = emptyText },
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
             )
         }
     }
@@ -346,7 +351,11 @@ private fun LazyListScope.shelfItems(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { contentDescription = labels.importHint },
             ) {
-                Text(labels.importBook)
+                Text(
+                    text = labels.importBook,
+                    // 同上：导入按钮已用 importHint 作为朗读文案，子文字不重复念。
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         }
         item(key = "batch-enter") {
@@ -520,12 +529,15 @@ private fun BookRow(
     ) {
         Text(
             text = entry.name,
+            // 视觉显示保留；读屏统一只念父节点的 entry.description，避免整条念两遍。
+            modifier = Modifier.clearAndSetSemantics {},
             style = MaterialTheme.typography.bodyLarge,
         )
         if (entry.meta.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = entry.meta,
+                modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -49,6 +49,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -319,6 +321,7 @@ internal fun DeviceSelfCheckScreen(
     onOpen: (DeviceCheckId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val keypadTestDescription = stringResource(R.string.keypad_test_purpose)
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         item(key = "refresh") {
             Button(
@@ -329,12 +332,21 @@ internal fun DeviceSelfCheckScreen(
             ) { Text(refreshLabel) }
         }
         item(key = "keypad_test") {
-            OutlinedButton(
-                onClick = onKeypadTest,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) { Text(keypadTestLabel) }
+            ) {
+                OutlinedButton(
+                    onClick = onKeypadTest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(keypadTestLabel) }
+                Text(
+                    text = keypadTestDescription,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp),
+                )
+            }
         }
         groups.forEach { group ->
             settingsSectionHeader(group.label)
@@ -357,7 +369,11 @@ internal fun DeviceSelfCheckScreen(
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Text(text = row.readText, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = row.readText,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
             }
         }

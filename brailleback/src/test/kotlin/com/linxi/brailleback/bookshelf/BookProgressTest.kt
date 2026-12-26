@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 盲文服务 (Braille Service)
  *
- * 书架进度形态单测：未读 / 读完 / 长书报方数 / 短书报百分比。
+ * 书架进度形态单测：未读 / 读完 / 统一报百分比（不再按方数报）。
  *
  * 口径与 ReaderProgressStore.readPercent 对齐：没总长或还在开头不念，
  * 到末尾才念读完，未读完百分比向下取整、封顶 99，偏移超总长不越界。
@@ -32,8 +32,9 @@ class BookProgressTest {
     }
 
     @Test
-    fun `长书报方数`() {
-        assertEquals(ProgressView.Cells(340, 1000), BookProgress.view(340, 1000))
+    fun `长书也报百分比并向下取整`() {
+        assertEquals(ProgressView.Percent(34), BookProgress.view(340, 1000))
+        assertEquals(ProgressView.Percent(99), BookProgress.view(116115, 116432))
     }
 
     @Test
@@ -53,12 +54,8 @@ class BookProgressTest {
     }
 
     @Test
-    fun `阈值边界总长 200 按长书报方数`() {
-        assertEquals(ProgressView.Cells(100, 200), BookProgress.view(100, 200))
-    }
-
-    @Test
-    fun `阈值下一方总长 199 按短书报百分比`() {
+    fun `总长 200 与 199 都统一报百分比`() {
+        assertEquals(ProgressView.Percent(50), BookProgress.view(100, 200))
         assertEquals(ProgressView.Percent(50), BookProgress.view(100, 199))
     }
 }

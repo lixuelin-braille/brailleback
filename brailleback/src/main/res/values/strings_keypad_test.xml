@@ -2,7 +2,8 @@
 <resources>
     <string name="keypad_test_title">Bluetooth keypad test</string>
     <string name="keypad_test_entry">Bluetooth keypad test</string>
-    <string name="keypad_test_intro">Bluetooth keypad test. Turn on Num Lock on the keypad, then hold 7, 4, 1, 9, 6 and 3 together and release all keys to hear the result. You can also test minus, 0 and Enter one at a time.</string>
+    <string name="keypad_test_purpose">Purpose: check whether an ordinary Bluetooth numeric keypad can recognise six dot keys at the same time and be used as a braille keyboard.</string>
+    <string name="keypad_test_intro">Purpose: check whether an ordinary Bluetooth numeric keypad can recognise six dot keys at the same time and be used as a six-key braille keyboard. Turn on Num Lock on the keypad, then hold 7, 4, 1, 9, 6 and 3 together and release all keys to hear the result. You can also test minus, 0 and Enter one at a time.</string>
     <string name="keypad_test_instruction">Hold six dot keys together: left column 7, 4, 1; right column 9, 6, 3</string>
     <string name="keypad_test_held">Recognised now: %1$s</string>
     <string name="keypad_test_none">none</string>

@@ -47,7 +47,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -123,11 +122,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     text = getString(R.string.pdf_ocr_page_status, currentPage, totalPages),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = getString(
-                                R.string.pdf_ocr_page_status, currentPage, totalPages)
-                        },
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             if (status.isNotEmpty()) {
@@ -135,18 +130,13 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     text = status,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = status
-                        },
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             errorText?.let {
                 Text(
                     text = it,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = it },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -206,9 +196,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
         }
         Text(
             text = shown,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = shown },
+            modifier = Modifier.fillMaxWidth(),
         )
         Button(
             onClick = { openInReader(shown, pageStarts = cachedPageStarts) },

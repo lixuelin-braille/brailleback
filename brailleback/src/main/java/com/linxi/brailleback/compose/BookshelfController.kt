@@ -50,6 +50,7 @@ import com.linxi.brailleback.bookshelf.BookProgress
 import com.linxi.brailleback.bookshelf.DocTitles
 import com.linxi.brailleback.bookshelf.ProgressView
 import com.linxi.brailleback.bookshelf.TitleSource
+import com.linxi.brailleback.bookshelf.showsKindLabelOnShelfCard
 import com.linxi.brailleback.bookshelf.titleSourceWins
 import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.readProgressOffsets
@@ -175,7 +176,7 @@ internal class BookshelfController(
      *
      * 卡片的每个字都只从这张表取——类型判定交给 `bookshelf/BookKinds`（记住的通道
      * 优先、扩展名粗分兜底），名称归一交给 `bookshelf/BookNames`，进度换算交给
-     * `bookshelf/BookProgress`（≥200 方念方数，短书念百分比，0 偏移念「未读」）。
+     * `bookshelf/BookProgress`（有效进度统一报百分比，未读/读完单独报，0 偏移念「未读」）。
      * 这里不再有第二套判断。
      */
     private fun bookInfoOf(book: ShelfBook): BookInfo {
@@ -201,14 +202,23 @@ internal class BookshelfController(
     private fun cardOf(book: ShelfBook): BookshelfEntry {
         val info = bookInfoOf(book)
         val name = info.displayName.ifEmpty { untitled(info.ext) }
-        val kindLabel = kindLabel(info.kind)
+        val kindLabel = if (info.kind.showsKindLabelOnShelfCard()) kindLabel(info.kind) else ""
         val progressLabel = progressLabel(info.progress)
         val timeLabel = if (info.openedAt > 0) relativeTime(info.openedAt) else ""
-        val description = if (timeLabel.isNotEmpty()) activity.getString(
-            R.string.bookshelf_item_desc_progress, name, kindLabel, progressLabel, timeLabel,
-        ) else activity.getString(
-            R.string.bookshelf_item_desc_no_time_progress, name, kindLabel, progressLabel,
-        )
+        val description = when {
+            kindLabel.isNotEmpty() && timeLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_progress, name, kindLabel, progressLabel, timeLabel,
+            )
+            kindLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_no_time_progress, name, kindLabel, progressLabel,
+            )
+            timeLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_progress_no_kind, name, progressLabel, timeLabel,
+            )
+            else -> activity.getString(
+                R.string.bookshelf_item_desc_no_time_progress_no_kind, name, progressLabel,
+            )
+        }
         val meta = listOf(kindLabel, progressLabel, timeLabel)
             .filter { it.isNotEmpty() }
             .joinToString(activity.getString(R.string.bookshelf_meta_separator))
@@ -229,7 +239,7 @@ internal class BookshelfController(
     private fun relativeTime(openedAt: Long): String = DateUtils.getRelativeTimeSpanString(
         openedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
-    /** 类型标签：四类，读屏念的与视觉副行的是同一份文案。 */
+    /** 类型标签：四类，读屏念的与视觉副行的是同一份文案。筛选里普通文档仍显示。 */
     private fun kindLabel(kind: BookKind): String = when (kind) {
         BookKind.MUSIC -> activity.getString(R.string.bookshelf_kind_music)
         BookKind.MATH -> activity.getString(R.string.bookshelf_kind_math)
@@ -237,14 +247,12 @@ internal class BookshelfController(
         BookKind.DOCUMENT -> activity.getString(R.string.bookshelf_kind_document)
     }
 
-    /** 进度文案：未读 / 已读 12% / 已读 340/1200 方 / 已读完。 */
+    /** 进度文案：未读 / 已读 12% / 已读完（统一报百分比，不报方数）。 */
     private fun progressLabel(view: ProgressView): String = when (view) {
         ProgressView.Unread -> activity.getString(R.string.bookshelf_progress_unread)
         ProgressView.Finished -> activity.getString(R.string.bookshelf_progress_done)
         is ProgressView.Percent ->
             activity.getString(R.string.bookshelf_progress_percent, view.percent)
-        is ProgressView.Cells ->
-            activity.getString(R.string.bookshelf_progress_cells, view.read, view.total)
     }
 
     /** 一次性收集好的文案，让 Screen 不依赖 Context。 */

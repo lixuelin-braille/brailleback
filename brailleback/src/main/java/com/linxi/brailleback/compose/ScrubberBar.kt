@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -166,8 +165,8 @@ internal fun ScrubberBar(
             .semantics {
                 contentDescription = description
                 // 滑块语义（用户要求保留「滑块」这个词，像桌面那排翻页提示）：
-                // 读屏念 [description] + 「滑块」，一格一格走。
-                stateDescription = description
+                // 读屏念 [description] + 「滑块」，一格一格走。不再把同一句写进
+                // stateDescription，否则描述会被重复念一遍。
                 if (count >= 2) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         index.toFloat(),
