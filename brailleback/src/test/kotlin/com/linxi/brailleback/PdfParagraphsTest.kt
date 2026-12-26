@@ -42,6 +42,38 @@ class PdfParagraphsTest {
     }
 
     @Test
+    fun `short continuation ending with closing quote stays in the same paragraph`() {
+        // 真实页 240：段末“们，到时候你去我家。”后面跟着右引号，但仍是上一行的续句。
+        val text = """
+            时间的列车开到了这一年的深冬，1985年的元旦刚刚过去，就一连阴沉了
+            两天，北风渐起，推着乌云在天空盘桓，黄叶被北风蹂躏着，飘向更高的天空。这
+            一天是周五，到了傍晚的时候，夏念祥与端木钰晴在校园中梧桐树对峙着的道
+            路上散步。端木钰晴穿了件高领的黑色皮毛长风衣，一头乌发从领上呈瀑布状
+            笔直落下，更衬得她俏脸如玉。两人见面后，迎着被风卷起直拍面的黄叶默默走
+            了一段路，端木钰晴好像经过很大的努力，沉默了一会儿，说：“明天是周六，你
+            有空么？”夏念祥本来准备去市里参加一个秘书培训班，但他忙说：“没有事情。
+            你有事么？”端木钰晴低下头，红云满脸：“我爸想……想见见你。”夏念祥心中一
+            动，忙说：“好啊！只要伯父有时间，我随时听候！”端木钰晴裹裹风衣以迎接将至
+            的一阵冷风，说：“明天上午九点，我们在校门口见面，我爸的司机开车来接我
+            们，到时候你去我家。”
+            夏念祥激动得一夜未眠，第二天早上就把他平常出席会议的压轴衣服——
+        """.trimIndent()
+        val lines = PdfParagraphs.rebuild(text).split('\n').filter { it.isNotBlank() }
+        assertEquals(2, lines.size)
+        assert(lines[0].endsWith("我们在校门口见面，我爸的司机开车来接我们，到时候你去我家。”"))
+        assert(lines[1].startsWith("夏念祥激动得一夜未眠"))
+    }
+
+    @Test
+    fun `short heading without closing punctuation still starts its own paragraph`() {
+        val text = "这一整行排得满满的，一直排到版心的右边才换行，说明后面还有很多内容要接着写\n" +
+            "小标题\n这一段的正文同样排得满满当当一直到版心的右边才换行，还没说完"
+        val lines = PdfParagraphs.rebuild(text).split('\n').filter { it.isNotBlank() }
+        assertEquals(3, lines.size)
+        assertEquals("小标题", lines[1])
+    }
+
+    @Test
     fun `blank line separates paragraphs`() {
         val out = PdfParagraphs.rebuild("上一段的正文\n\n下一段的正文")
         assertEquals("上一段的正文\n\n下一段的正文", out)

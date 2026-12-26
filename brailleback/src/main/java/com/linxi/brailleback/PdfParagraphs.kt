@@ -19,7 +19,10 @@ object PdfParagraphs {
     private const val FULL_LINE_RATIO = 0.95
 
     /** 句末标点。冒号、分号也算：PDF 里它们多半是「下面是清单」的引子。 */
-    private const val SENTENCE_END = "。！？；：…）」』》!?;:"
+    private const val SENTENCE_END = "。！？；：…!?;:"
+
+    /** 句末标点后面的右引号、右括号：判断收尾时先跳过，再看前面的标点。 */
+    private const val CLOSING_MARKS = "”’」』》〉）】)]}"
 
     /** 列表/条目开头：这类行必须自己起一段。 */
     private val LIST_PREFIXES = listOf(
@@ -86,7 +89,7 @@ object PdfParagraphs {
         if (body > 0 && previousWidth < body * SHORT_LINE_RATIO) return true
 
         val previousEnd = previous.last()
-        if (previousEnd in SENTENCE_END) {
+        if (endsSentence(previous)) {
             val full = body > 0 && previousWidth >= body * FULL_LINE_RATIO
             // 排满就不收口，除非下一行明显缩进（段首缩进）——那确实是另起一段。
             if (!full) return true
@@ -95,7 +98,14 @@ object PdfParagraphs {
 
         if (previousEnd.isDigit()) return true
         // 短得像个标题、又不以标点收尾：自己成段。
-        return body > 0 && visualWidth(next) < body * 0.5 && next.last() !in SENTENCE_END
+        return body > 0 && visualWidth(next) < body * 0.5 && !endsSentence(next)
+    }
+
+    /** 判断一行是不是已经说完一句；结尾的右引号、右括号不挡住前面的句末标点。 */
+    private fun endsSentence(line: String): Boolean {
+        var index = line.lastIndex
+        while (index >= 0 && line[index] in CLOSING_MARKS) index--
+        return index >= 0 && line[index] in SENTENCE_END
     }
 
     /**
