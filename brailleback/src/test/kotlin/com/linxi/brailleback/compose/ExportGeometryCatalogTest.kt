@@ -115,6 +115,43 @@ class ExportGeometryCatalogTest {
     }
 
     @Test
+    fun metec42LimitTakesEffectOnlyWhenCallerPasses42() {
+        val limit = PageGeometry.METEC_40PLUS2_3KEY_MAX_COLUMNS
+        assertEquals(42, limit)
+        assertEquals(42, ExportGeometryCatalog.followCells(42, limit))
+        assertEquals(42, ExportGeometryCatalog.followCells(80, limit))
+        // 不传上限时仍是原来的 40，保证其他设备和默认导出不受影响。
+        assertEquals(40, ExportGeometryCatalog.followCells(42))
+        assertEquals(
+            PageGeometry(42, 25),
+            ExportGeometryCatalog.resolve(
+                stored = PageGeometry(30, 25),
+                followEnabled = true,
+                reportedCells = 42,
+                maxColumns = limit,
+            ),
+        )
+        assertEquals(
+            PageGeometry(40, 25),
+            ExportGeometryCatalog.resolve(PageGeometry(30, 25), true, 42),
+        )
+    }
+
+    @Test
+    fun metec42ChoicesShowFollowAndPresetOnlyWithExtendedLimit() {
+        val limit = PageGeometry.METEC_40PLUS2_3KEY_MAX_COLUMNS
+        val choices = ExportGeometryCatalog.choices(
+            reportedCells = 42,
+            fixedColumns = columns + 42,
+            fixedLines = lines,
+            linesForFollow = 25,
+            maxColumns = limit,
+        )
+        assertEquals(GeometryChoice.FollowDisplay(42, 25), choices.first())
+        assertTrue(choices.contains(GeometryChoice.Fixed(42, 25)))
+    }
+
+    @Test
     fun presetsAndDefaultNeverExceedStandardMaximum() {
         assertTrue(PageGeometry.PRESET_COLUMNS.all { it <= PageGeometry.MAX_COLUMNS })
         assertTrue(PageGeometry.Default.columns <= PageGeometry.MAX_COLUMNS)

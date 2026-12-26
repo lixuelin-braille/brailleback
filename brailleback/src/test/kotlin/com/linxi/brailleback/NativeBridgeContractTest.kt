@@ -63,6 +63,7 @@ class NativeBridgeContractTest {
         "getKeyMapNative",
         "getTextCellsNative",
         "getStatusCellsNative",
+        "isMetec40Plus2ThreeKeyNative",
         "getTextColumnsNative",
         "getTextRowsNative",
         "setLogLevelNative",

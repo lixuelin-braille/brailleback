@@ -415,6 +415,24 @@ class BrailleInputEvent(val command: Int, val argument: Int, val eventTime: Long
         const val CMD_VISITED_LINK_NEXT = 198
         const val CMD_VISITED_LINK_NEXT_IN_BROWSE = 199
         const val CMD_VISITED_LINK_PREVIOUS = 200
+
+        // Metec 40+2 三键方案新增命令（JNI 侧见 BrlttyWrapper.c namesToCommands）。
+        /** 上一段（K1+K2）。 */
+        const val CMD_NAV_PARAGRAPH_PREVIOUS = 210
+        /** 下一段（K2+K3）。 */
+        const val CMD_NAV_PARAGRAPH_NEXT = 211
+        /** 回到本行开头（左状态格）。 */
+        const val CMD_NAV_LINE_START = 212
+        /** 跳到本行末尾（右状态格）。 */
+        const val CMD_NAV_LINE_END = 213
+        /** 用盲文显示当前时间（K2+第 39 格定位键）。 */
+        const val CMD_SHOW_TIME = 214
+        /** 打开本盲文软件（K2+第 40 格定位键）。 */
+        const val CMD_OPEN_BRAILLE_APP = 215
+        /** 暂停 / 恢复盲文输出刷新（K2 单按）。 */
+        const val CMD_TOGGLE_OUTPUT_PAUSE = 216
+        /** 开关自己阅读器里的 7、8 点光标闪烁（K1+第 1 个主定位键）。 */
+        const val CMD_TOGGLE_CURSOR_DOTS = 217
     }
 
     override fun describeContents(): Int = 0

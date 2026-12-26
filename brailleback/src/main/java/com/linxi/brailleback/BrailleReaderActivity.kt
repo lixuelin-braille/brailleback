@@ -357,6 +357,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
      */
     internal var mReportedCells: Int? = null
 
+    /**
+     * 仅当前连接的是 Metec 40+2 三键机型（42 格、bd1_3s）时为 true。
+     * 打开期间才放宽显示/导出到 42；其它设备和断开状态都保持原来的 40 上限。
+     */
+    internal var mSupports42Cells: Boolean = false
+
     /** 版面预设：4 档方数 × 3 档行数，顺序与版面菜单项一致。 */
     internal val geometryPresets: List<PageGeometry> =
         PageGeometry.PRESET_COLUMNS.flatMap { columns ->
@@ -595,6 +601,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         mDisplay?.shutdown()
         mDisplay = null
         mConnected = false
+        mSupports42Cells = false
     }
 
     override fun onDestroy() {
@@ -617,6 +624,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             "cells=${mDisplay?.displayProperties?.numTextCells ?: -1}")
         LogUtils.event(LOG_TAG, "reader-state state=%d cells=%d",
             state, mDisplay?.displayProperties?.numTextCells ?: -1)
+        val properties = mDisplay?.displayProperties
+        val supports42 = mConnected && properties?.isMetec40Plus2ThreeKey == true
+        mSupports42Cells = supports42
         if (mConnected) {
             lastPushedUnit = -1
             // 重连后屏上是什么不知道，下一次必须实打实推一遍。
@@ -626,7 +636,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             // 完全采用系统/驱动上报的方数（numTextCells），不做推测。
             // 仅对明显异常的值兜底：0 表示尚未就绪，过大则是驱动误报，
             // 若照单全收会让「一屏」变成整本书、步进失控。
-            val cells = mDisplay?.displayProperties?.numTextCells ?: 0
+            val cells = properties?.numTextCells ?: 0
             val resolved = DisplayCellPolicy.resolve(cells, DEFAULT_CELLS)
             mDisplayCells = resolved.cells
             when (resolved.reason) {

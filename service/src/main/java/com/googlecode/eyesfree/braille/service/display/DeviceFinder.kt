@@ -225,6 +225,15 @@ class DeviceFinder(context: Context) {
                             .add("LeftButton", R.string.key_skntk_PanLeft)
                             .add("RightButton", R.string.key_skntk_PanRight)
                 }
+                if ("mt" == driverCode) {
+                    // Metec 40+2 三键机型：K1/K2/K3 与状态键 sk0/sk1 的命名
+                    // 跟 NVDA MetecBD 对齐；只作用于 mt 驱动，不影响别的机型。
+                    builder.add("Up", R.string.key_mt_K1)
+                            .add("Select", R.string.key_mt_K2)
+                            .add("Down", R.string.key_mt_K3)
+                            .add("StatusKey.1", R.string.key_mt_sk0)
+                            .add("StatusKey.2", R.string.key_mt_sk1)
+                }
                 return DeviceInfo(null, driverCode, null, true, builder.build(), brailleDevice)
             }
         }

@@ -50,4 +50,11 @@
 
     <string name="key_Forward">前进键</string>
     <string name="key_Backward">后退键</string>
+
+    <!-- Metec 40+2 三键机型别名，状态键命名与 NVDA MetecBD 的 sk0/sk1 一致。 -->
+    <string name="key_mt_K1">K1</string>
+    <string name="key_mt_K2">K2</string>
+    <string name="key_mt_K3">K3</string>
+    <string name="key_mt_sk0">状态键0（sk0）</string>
+    <string name="key_mt_sk1">状态键1（sk1）</string>
 </resources>

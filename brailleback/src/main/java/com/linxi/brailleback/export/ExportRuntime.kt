@@ -67,7 +67,11 @@ internal object ExportRuntime {
      * 「按连接的点显器 16 方」还是「点显器没连接，按 40 方」。
      */
     fun columnsOf(key: String, liveCells: Int?): Pair<Int, Boolean> {
-        val live = liveCells?.takeIf { it in MIN_SETTINGS_COLUMNS..PageGeometry.MAX_COLUMNS }
+        // Metec 40+2 三键连上时驱动上报 42 格：跟随点显这一档按设备实宽走 42；
+        // 其余 40 方以上仍按规范上限回落 / 钳制。
+        val live = liveCells?.takeIf {
+            it in MIN_SETTINGS_COLUMNS..PageGeometry.METEC_40PLUS2_3KEY_MAX_COLUMNS
+        }
         if (key == "follow") {
             return if (live != null) {
                 live to false

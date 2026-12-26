@@ -409,6 +409,13 @@ brltty_getStatusCells(void) {
   return brailleDisplay.statusRows * brailleDisplay.statusColumns;
 }
 
+int
+brltty_isMetec40Plus2ThreeKey(void) {
+  if (braille == NULL) return 0;
+  if (strcmp(braille->definition.code, "mt") != 0) return 0;
+  return (brailleDisplay.textColumns == 42) && (brailleDisplay.statusColumns == 0);
+}
+
 static void
 freeDriverParameters() {
   free(driverParameters);

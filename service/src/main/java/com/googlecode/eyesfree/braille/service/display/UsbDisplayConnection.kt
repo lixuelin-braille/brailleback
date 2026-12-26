@@ -73,8 +73,11 @@ class UsbDisplayConnection : DriverThread.OnInitListener {
         val ACTION_USB_PERMISSION_PROXY =
             "com.linxi.brailleback.action.USB_PERMISSION_PROXY"
 
-        /** brltty has no Java-side input callback on USB, so poll the driver. */
-        private const val INPUT_POLL_MILLIS = 50L
+        /**
+         * brltty has no Java-side input callback on USB, so poll the driver.
+         * 5ms 与电脑端一致：每 5ms 叫醒驱动线程读一次状态，快速连按不丢键。
+         */
+        private const val INPUT_POLL_MILLIS = 5L
         /** Fallback in case the permission broadcast is not delivered. */
         private const val PERMISSION_POLL_MILLIS = 500L
         private const val PERMISSION_POLL_MAX = 60

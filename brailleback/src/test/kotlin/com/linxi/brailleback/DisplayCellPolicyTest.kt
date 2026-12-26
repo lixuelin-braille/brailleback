@@ -37,6 +37,12 @@ class DisplayCellPolicyTest {
     }
 
     @Test
+    fun metec40Plus2ThreeKeyReported42ReadsAt42() {
+        // 驱动给 Metec 40+2 三键上报 42 格后，阅读策略按单行设备实宽直接采用。
+        assertEquals(DisplayCellPolicy.Resolved(42, Reason.DEVICE), resolve(42))
+    }
+
+    @Test
     fun notReportedFallsBack() {
         assertEquals(DisplayCellPolicy.Resolved(fallback, Reason.NOT_REPORTED), resolve(0))
         assertEquals(DisplayCellPolicy.Resolved(fallback, Reason.NOT_REPORTED), resolve(-8))

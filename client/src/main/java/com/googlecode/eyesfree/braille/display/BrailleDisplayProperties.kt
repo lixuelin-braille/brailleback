@@ -28,13 +28,15 @@ class BrailleDisplayProperties(
     val numTextCells: Int,
     val numStatusCells: Int,
     val keyBindings: Array<BrailleKeyBinding>,
-    val friendlyKeyNames: Map<String, String>
+    val friendlyKeyNames: Map<String, String>,
+    /** 仅 Metec 40+2 三键机型（42 格、bd1_3s）为 true，用于放行 42 格正文与导出。 */
+    val isMetec40Plus2ThreeKey: Boolean = false
 ) : Parcelable {
 
     override fun toString(): String = String.format(
         "BrailleDisplayProperties [numTextCells: %d, numStatusCells: %d, " +
-            "keyBindings: %d]",
-        numTextCells, numStatusCells, keyBindings.size
+            "keyBindings: %d, isMetec40Plus2ThreeKey: %b]",
+        numTextCells, numStatusCells, keyBindings.size, isMetec40Plus2ThreeKey
     )
 
     override fun describeContents(): Int = 0
@@ -48,6 +50,7 @@ class BrailleDisplayProperties(
             out.writeString(key)
             out.writeString(value)
         }
+        out.writeInt(if (isMetec40Plus2ThreeKey) 1 else 0)
     }
 
     private constructor(`in`: Parcel) : this(
@@ -55,7 +58,8 @@ class BrailleDisplayProperties(
         numStatusCells = `in`.readInt(),
         // 老版本写入时可能没有按键绑定，读回为空时用空数组而不是崩在构造里。
         keyBindings = `in`.createTypedArray(BrailleKeyBinding.CREATOR) ?: emptyArray(),
-        friendlyKeyNames = readFriendlyKeyNames(`in`)
+        friendlyKeyNames = readFriendlyKeyNames(`in`),
+        isMetec40Plus2ThreeKey = `in`.readInt() != 0
     )
 
     companion object {

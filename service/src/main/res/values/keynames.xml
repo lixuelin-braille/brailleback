@@ -290,5 +290,13 @@
     <string name="key_dpad_right">DPadRight</string>
     <string name="key_dpad_center">DPadCenter</string>
     <string name="key_rocker_up">RockerUp</string>
-    <string name="key_rocker_down">RockerDown</string></resources>
+    <string name="key_rocker_down">RockerDown</string>
+
+    <!-- Metec BD I (3-key / 42-cell) friendly names, matching NVDA MetecBD. -->
+    <string translatable="false" name="key_mt_K1">K1</string>
+    <string translatable="false" name="key_mt_K2">K2</string>
+    <string translatable="false" name="key_mt_K3">K3</string>
+    <string translatable="false" name="key_mt_sk0">sk0</string>
+    <string translatable="false" name="key_mt_sk1">sk1</string>
+</resources>
 
