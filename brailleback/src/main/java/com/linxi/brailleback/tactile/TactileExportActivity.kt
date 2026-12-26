@@ -8,9 +8,8 @@
  * 播报成可读文本。
  *
  * 入口现状（2026-11-28）：只由主屏「工具」Tab 进入，Manifest 里已不挂 LAUNCHER，
- * 不再单独占一个桌面图标。实验开关 TactileExperiment 目前无任何调用方（仅作历史标记，
- * 从未接进入口），工具箱不对它做门控；实验性只体现在摘要文案「（实验功能）」上。
- * 本页自身不做任何阻断。
+ * 不再单独占一个桌面图标。入口无条件列出，不做开关门控；实验性只体现在摘要文案
+ * 「（实验功能）」上，本页自身不做任何阻断。
  *
  * 无障碍是硬要求：每个可点控件都有文字标签 / 角色 / 状态描述；结果不只画在画面上，
  * 同时进 live region、announceForAccessibility 与 Toast 三条路径，保证读屏能朗读。
@@ -22,9 +21,11 @@ import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.widget.Toast
+import com.googlecode.eyesfree.utils.SettingsStore
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -127,6 +128,8 @@ private data class TactileLabels(
     val actionDownload: String,
     val actionOther: String,
     val actionShare: String,
+    val actionOpenFile: String,
+    val actionOpenFolder: String,
     val exporting: String,
     val successDownload: String,
     val successOther: String,
@@ -147,6 +150,7 @@ class TactileExportActivity : AppCompatActivity() {
     private var sourceFile: File? = null
     private var sourceName by mutableStateOf<String?>(null)
 
+    // 导出参数记住上次选择：onCreate 回填上次值，改完即写回偏好（见 persist* 与 PREF_*）。
     private var mode by mutableStateOf(TactileMode.THRESHOLD)
     private var threshold by mutableStateOf(TactileSettings.DEFAULT_THRESHOLD)
     private var landscape by mutableStateOf(false)
@@ -164,6 +168,12 @@ class TactileExportActivity : AppCompatActivity() {
     private var lastExportUri: Uri? = null
     private var lastExportName: String? = null
 
+    private companion object {
+        const val PREF_MODE = "tactile_export_mode"
+        const val PREF_THRESHOLD = "tactile_export_threshold"
+        const val PREF_LANDSCAPE = "tactile_export_landscape"
+    }
+
     /** 选图：系统文档选择器，只认图片。取消时回调为 null，静默处理。 */
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -176,6 +186,10 @@ class TactileExportActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 回填上次导出参数；字段构造期拿不到 applicationContext，统一在 onCreate 读偏好。
+        mode = loadMode()
+        threshold = loadThreshold()
+        landscape = loadLandscape()
         // 标题栏交给 Compose 的 TopAppBar，避免两个标题栏叠加、读屏重复朗读。
         supportActionBar?.hide()
 
@@ -194,21 +208,25 @@ class TactileExportActivity : AppCompatActivity() {
                     canShare = lastExportUri != null,
                     onFirstShown = { announce(labels.firstHint) },
                     onPickImage = { pickImageLauncher.launch("image/*") },
-                    onModeChange = { mode = it },
+                    onModeChange = { mode = it; persistMode(it) },
                     onThresholdDecrease = {
                         threshold = (threshold - 1).coerceIn(
                             TactileSettings.MIN_THRESHOLD, TactileSettings.MAX_THRESHOLD
                         )
+                        persistThreshold(threshold)
                     },
                     onThresholdIncrease = {
                         threshold = (threshold + 1).coerceIn(
                             TactileSettings.MIN_THRESHOLD, TactileSettings.MAX_THRESHOLD
                         )
+                        persistThreshold(threshold)
                     },
-                    onPageChange = { landscape = it },
+                    onPageChange = { landscape = it; persistLandscape(it) },
                     onSaveDownloads = ::onSaveDownloadsClicked,
                     onSaveOther = ::onSaveOtherClicked,
                     onShare = ::onShareClicked,
+                    onOpenFile = ::onOpenExportedFile,
+                    onOpenFolder = ::onOpenExportedFolder,
                     onBack = { finish() },
                 )
             }
@@ -216,8 +234,37 @@ class TactileExportActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // 临时图片只在本次会话使用；缓存目录由系统按空间回收，这里不主动删，避免重复选图时丢样本。
+        // 本次复制到缓存的源图临时文件退出即删；已导出的 BMP 落在下载目录 / SAF 目录，不在此列。
+        sourceFile?.delete()
+        sourceFile = null
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ 参数记忆
+
+    private fun prefs() = SettingsStore.get(applicationContext)
+
+    private fun loadMode(): TactileMode {
+        val name = prefs().getString(PREF_MODE, null) ?: return TactileMode.THRESHOLD
+        return runCatching { TactileMode.valueOf(name) }.getOrDefault(TactileMode.THRESHOLD)
+    }
+
+    private fun loadThreshold(): Int =
+        prefs().getInt(PREF_THRESHOLD, TactileSettings.DEFAULT_THRESHOLD)
+            .coerceIn(TactileSettings.MIN_THRESHOLD, TactileSettings.MAX_THRESHOLD)
+
+    private fun loadLandscape(): Boolean = prefs().getBoolean(PREF_LANDSCAPE, false)
+
+    private fun persistMode(mode: TactileMode) {
+        prefs().edit().putString(PREF_MODE, mode.name).apply()
+    }
+
+    private fun persistThreshold(threshold: Int) {
+        prefs().edit().putInt(PREF_THRESHOLD, threshold).apply()
+    }
+
+    private fun persistLandscape(landscape: Boolean) {
+        prefs().edit().putBoolean(PREF_LANDSCAPE, landscape).apply()
     }
 
     // ------------------------------------------------------------------ 选图
@@ -347,13 +394,15 @@ class TactileExportActivity : AppCompatActivity() {
                 val bytes = TactilePipeline.imageToBmp(
                     src, pendingSettings ?: TactileSettings(), pendingProfile ?: TactileProfile.A4
                 )
-                contentResolver.openOutputStream(uri)?.use { out -> out.write(bytes) }
-                    ?: throw IllegalStateException("openOutputStream returned null")
-                // SAF 选「另存」时目标目录也可能已有同名文件，文档 Uri 同样可回读真实名；
+                // 原子写：先写 .part 临时文档并校验，再替换正式文件；失败不动旧件。
+                val fallbackName = pendingFileName
+                    ?: TactileExportNames.build(sourceName, TactileExportNames.timestamp(System.currentTimeMillis()))
+                val finalUri = TactileSafWriter.writeAtomic(
+                    contentResolver, uri, fallbackName, "image/bmp", bytes
+                )
                 // 个别 provider 不支持查询 DISPLAY_NAME 时回 null，退让本地拼的名字。
-                val localName = pendingFileName ?: uri.lastPathSegment.orEmpty()
-                val realName = TactileExportNames.resolveDisplay(localName, queryDisplayName(uri))
-                ExportOutcome.Success(uri, realName, bytes.size.toLong())
+                val realName = TactileExportNames.resolveDisplay(fallbackName, queryDisplayName(finalUri))
+                ExportOutcome.Success(finalUri, realName, bytes.size.toLong())
             } catch (e: Exception) {
                 ExportOutcome.Failure(classify(e), e.message)
             }
@@ -378,6 +427,49 @@ class TactileExportActivity : AppCompatActivity() {
         } catch (e: Exception) {
             showStatus(getString(R.string.tactile_export_share_no_app))
         }
+    }
+
+    /** 打开最近一次导出的 BMP：交给系统能处理 image/bmp 的应用。 */
+    private fun onOpenExportedFile() {
+        val uri = lastExportUri ?: return
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "image/bmp")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            showStatus(getString(R.string.tactile_export_open_failed, lastExportName.orEmpty()))
+        }
+    }
+
+    /** 打开所在目录：交给系统文件管理器定位父目录；拿不到父目录时退让为打开文件。 */
+    private fun onOpenExportedFolder() {
+        val uri = lastExportUri ?: return
+        val folder = folderUriOf(uri)
+        if (folder == null) {
+            onOpenExportedFile()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(folder, DocumentsContract.Document.MIME_TYPE_DIR)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            showStatus(getString(R.string.tactile_export_open_failed, lastExportName.orEmpty()))
+        }
+    }
+
+    /** 由文档 uri 推父目录文档 uri；provider 不认 / 非 documents uri 时返回 null。 */
+    private fun folderUriOf(uri: Uri): Uri? = try {
+        val docId = DocumentsContract.getDocumentId(uri)
+        val parentId = docId.substringBeforeLast('/', "")
+        if (parentId.isEmpty() || uri.authority == null) null
+        else DocumentsContract.buildDocumentUri(uri.authority, parentId)
+    } catch (e: Exception) {
+        null
     }
 
     /** 横版只是把 A4 的宽高互换；毫米真源仍在 [TactileProfile.A4]，活动里不另写一份魔法数。 */
@@ -500,6 +592,8 @@ class TactileExportActivity : AppCompatActivity() {
         actionDownload = getString(R.string.tactile_export_action_download),
         actionOther = getString(R.string.tactile_export_action_other),
         actionShare = getString(R.string.tactile_export_action_share),
+        actionOpenFile = getString(R.string.tactile_export_action_open_file),
+        actionOpenFolder = getString(R.string.tactile_export_action_open_folder),
         exporting = getString(R.string.tactile_export_exporting),
         successDownload = getString(R.string.tactile_export_success_download),
         successOther = getString(R.string.tactile_export_success_other),
@@ -520,6 +614,7 @@ class TactileExportActivity : AppCompatActivity() {
 // ======================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList", "LongMethod") // 纯展示 Composable：状态与回调一次性平铺，避免中间包装类
 @Composable
 private fun TactileExportScreen(
     labels: TactileLabels,
@@ -539,6 +634,8 @@ private fun TactileExportScreen(
     onSaveDownloads: () -> Unit,
     onSaveOther: () -> Unit,
     onShare: () -> Unit,
+    onOpenFile: () -> Unit,
+    onOpenFolder: () -> Unit,
     onBack: () -> Unit,
 ) {
     // 首屏只播报一次功能说明；LaunchedEffect(Unit) 在重组 / 状态变化时不会重跑，避免读屏被反复骚扰。
@@ -692,6 +789,20 @@ private fun TactileExportScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(labels.actionShare)
+            }
+            TextButton(
+                onClick = onOpenFile,
+                enabled = !converting && canShare,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(labels.actionOpenFile)
+            }
+            TextButton(
+                onClick = onOpenFolder,
+                enabled = !converting && canShare,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(labels.actionOpenFolder)
             }
         }
     }

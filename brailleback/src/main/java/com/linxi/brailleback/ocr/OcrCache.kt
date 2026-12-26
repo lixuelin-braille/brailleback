@@ -4,7 +4,7 @@
  * 识别缓存的清理：同一张图 / 同一本扫描件认过就把文字留在持久目录里，
  * 重开不再等；但认错了（拍歪了、字太小、引擎换档）就要有办法让它重认一次。
  *
- * 缓存键统一是 uri 的 hashCode 十六进制，目录/淘汰规则见 OcrCacheStore。
+ * 缓存键统一是 uri 的 SHA-256 前缀十六进制，目录/淘汰规则见 OcrCacheStore。
  */
 
 package com.linxi.brailleback.ocr

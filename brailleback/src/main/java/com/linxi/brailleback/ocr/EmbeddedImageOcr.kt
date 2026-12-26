@@ -44,27 +44,43 @@ internal object EmbeddedImageOcr {
      * 取出文档里的图片逐张识别，拼成带页码行的文本；没有图或全认不出返回 null。
      *
      * [onProgress] 在识别线程上调用，调用方自己切主线程播报。
+     * [isCancelled] 取消标记：返回 true 时停在当前张，不再往后认；线程被中断也同样收尾。
+     * 编号用原始图片下标：跳过空白/解码失败的图不重排序号，保留原序号便于和原文核对。
      */
-    fun run(context: Context, bytes: ByteArray, onProgress: (String) -> Unit): String? {
+    fun run(
+        context: Context,
+        bytes: ByteArray,
+        onProgress: (String) -> Unit,
+        isCancelled: () -> Boolean = { false },
+    ): String? {
         val images = collectImages(bytes)
         if (images.isEmpty()) return null
         val engine = OcrEngine(context.applicationContext)
         return try {
-            val pages = ArrayList<String>()
-            images.forEachIndexed { index, image ->
+            val entries = ArrayList<Pair<Int, String>>()
+            for ((index, image) in images.withIndex()) {
+                if (isCancelled() || Thread.currentThread().isInterrupted) break
                 onProgress("识别中 第 ${index + 1} / ${images.size} 张")
-                val bitmap = runCatching { decode(image) }.getOrNull() ?: return@forEachIndexed
-                val text = try {
-                    OcrReaderText.of(engine.run(bitmap))
-                } finally {
-                    bitmap.recycle()
+                val bitmap = runCatching { decode(image) }.getOrNull()
+                if (bitmap != null) {
+                    val text = try {
+                        OcrReaderText.of(engine.run(bitmap))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    entries += index to formatEntry(index, text)
                 }
-                if (text.isNotBlank()) pages += "第 ${pages.size + 1} 张\n$text"
             }
-            pages.joinToString("\n\n").ifBlank { null }
+            entries.joinToString("\n\n").ifBlank { null }
         } finally {
             engine.close()
         }
+    }
+
+    /** 单张条目排版：无文字的张保留原序号并注明，不编造内容。 */
+    internal fun formatEntry(index: Int, text: String): String {
+        val label = "第 ${index + 1} 张"
+        return if (text.isBlank()) "$label（未识别到文字）" else "$label\n$text"
     }
 
     /** zip 里的图片字节，按条目顺序；超过 [MAX_IMAGES] 就不再收。 */

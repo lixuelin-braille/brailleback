@@ -41,6 +41,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +62,7 @@ import com.linxi.brailleback.compose.ShelfTextStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,6 +71,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
     private sealed interface UiState {
         data object Idle : UiState
         data object Working : UiState
+        data object Cancelled : UiState
         data class Done(val result: OcrResult, val text: String, val lowConfidence: Int) : UiState
         data class Failed(val message: String) : UiState
     }
@@ -86,6 +89,9 @@ internal class OcrCaptureActivity : AppCompatActivity() {
     }
 
     private var cameraUri: Uri? = null
+
+    /** 本次待识别的相机临时照片；取消 / 退出时删除，转交阅读器后的 txt 不在此列。 */
+    private var pendingCameraFile: File? = null
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +121,13 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                         enabled = !working,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(getString(R.string.ocr_action_gallery)) }
+
+                    if (working) {
+                        OutlinedButton(
+                            onClick = { cancelRecognition() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(getString(R.string.ocr_cancel)) }
+                    }
 
                     val status = statusText(state)
                     if (status.isNotEmpty()) {
@@ -168,6 +181,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         job?.cancel()
+        cleanupPendingCamera()
         engine?.close()
         engine = null
         super.onDestroy()
@@ -201,6 +215,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
         val file = File(dir, "camera-${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         cameraUri = uri
+        pendingCameraFile = file
         try {
             takePicture.launch(uri)
         } catch (e: android.content.ActivityNotFoundException) {
@@ -225,8 +240,12 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                     ocr
                 }
             }
+            // 取消后回调不再覆盖界面状态：旧协程收尾时直接退出。
+            if (!isActive) return@launch
             result.fold(
                 onSuccess = { ocr ->
+                    // 识别出结果后相机 jpg 中间件即删；转交阅读器的 txt 不在此列。
+                    cleanupPendingCamera()
                     state = if (ocr.isEmpty) {
                         UiState.Failed(getString(R.string.ocr_empty))
                     } else {
@@ -239,6 +258,24 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                 },
             )
         }
+    }
+
+    /** 取消识别：停掉协程、清掉待识别的相机临时照片，播报已取消。 */
+    private fun cancelRecognition() {
+        job?.cancel()
+        cleanupPendingCamera()
+        state = UiState.Cancelled
+        announceCancelled()
+    }
+
+    /** 删掉本次待识别的相机 jpg；已转交阅读器的 txt 由阅读器读取，不在此处清理。 */
+    private fun cleanupPendingCamera() {
+        pendingCameraFile?.let { runCatching { it.delete() } }
+        pendingCameraFile = null
+    }
+
+    private fun announceCancelled() {
+        window.decorView.announceForAccessibility(getString(R.string.ocr_cancelled))
     }
 
     private fun engine(): OcrEngine {
@@ -305,6 +342,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
     private fun statusText(s: UiState): String = when (s) {
         UiState.Idle -> getString(R.string.ocr_hint)
         UiState.Working -> getString(R.string.ocr_working)
+        UiState.Cancelled -> getString(R.string.ocr_cancelled)
         is UiState.Done -> getString(R.string.ocr_stats, s.result.lines.size, s.result.elapsedMs / 1000.0)
         is UiState.Failed -> s.message
     }

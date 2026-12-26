@@ -24,6 +24,9 @@ internal fun TactileStripActivity.onImagePicked(uri: Uri) {
     rebuild()
 }
 
+/** 版本号判定：协程持有的 [version] 与当前 [current] 不一致即为过期结果，丢弃不上屏。纯逻辑可单测。 */
+internal fun isStaleVersion(version: Int, current: Int): Boolean = version != current
+
 /** 查询文件名与大小摘要；provider 不支持查询时回落到 URI 末段，不阻断选图。 */
 internal fun TactileStripActivity.describeUri(uri: Uri): String {
     var name: String? = null
@@ -58,9 +61,12 @@ internal fun TactileStripActivity.formatSize(bytes: Long): String {
 internal fun TactileStripActivity.rebuild() {
     val activity = this
     val uri = sourceUri ?: return
+    // 取消上一条解码协程：快速重选图 / 连改参数时两条 IO 并发，旧结果不能覆盖新书。
+    rebuildJob?.cancel()
+    val version = ++rebuildVersion
     converting = true
     showStatus(getString(R.string.tactile_strip_converting))
-    lifecycleScope.launch(Dispatchers.IO) {
+    rebuildJob = lifecycleScope.launch(Dispatchers.IO) {
         if (BuildConfig.DEBUG) {
             Log.d(
                 DEBUG_TAG,
@@ -93,6 +99,8 @@ internal fun TactileStripActivity.rebuild() {
             null
         }
         withContext(Dispatchers.Main) {
+            // 过期结果：本次重建之后又触发了新的重建，旧协程结果直接丢弃，不上屏。
+            if (isStaleVersion(version, rebuildVersion)) return@withContext
             converting = false
             when (outcome) {
                 is StripBook -> {

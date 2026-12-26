@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04-05：阅读器内嵌图 OCR 进度弹窗标题（取消/已取消复用既有 ocr_cancel、ocr_cancelled） -->
+<resources>
+    <string name="reader_ocr_progress_title">Recognizing image text</string>
+</resources>

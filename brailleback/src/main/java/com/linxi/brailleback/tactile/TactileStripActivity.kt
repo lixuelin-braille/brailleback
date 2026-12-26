@@ -42,6 +42,7 @@ import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BuildConfig
 import java.io.File
+import kotlinx.coroutines.Job
 
 /** DEBUG 阶段日志统一 TAG；release 下所有打点分支不可达，不产生日志。 */
 internal const val DEBUG_TAG = "TactileStrip"
@@ -79,6 +80,12 @@ class TactileStripActivity : AppCompatActivity(),
 
     internal var converting by mutableStateOf(false)
     internal var status by mutableStateOf<String?>(null)
+
+    /** 上一条后台解码协程：重选图 / 改参数重建前先取消，避免旧结果覆盖新图。 */
+    internal var rebuildJob: Job? = null
+
+    /** 重建版本号：与协程持有的版本不一致即为过期结果，丢弃不上屏。 */
+    internal var rebuildVersion: Int = 0
     internal var book: StripBook? by mutableStateOf(null)
     internal var pager by mutableStateOf<TactileStripPager?>(null)
     internal var displayConnected by mutableStateOf(false)
@@ -220,6 +227,8 @@ class TactileStripActivity : AppCompatActivity(),
 
     override fun onDestroy() {
         releaseDisplay()
+        rebuildJob?.cancel()
+        rebuildJob = null
         // 点显客户端解绑；观察客户端只听状态，一并释放。
         display?.setOnInputEventListener(null)
         display?.close()

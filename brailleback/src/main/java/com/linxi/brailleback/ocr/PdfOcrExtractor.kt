@@ -64,9 +64,13 @@ internal class PdfOcrExtractor(
      *
      * [engine] 由调用方持有并复用——每次新建 ONNX 会话要 150 ms 以上，
      * 逐页新建会让整本书慢一倍。
+     *
+     * [force] 为 true 时先删旧缓存再重认（单页重认入口用）；空白/失败结果不落缓存，
+     * 避免空缓存把该页永久跳过。
      */
-    fun pageText(pageIndex: Int, engine: OcrEngine): String {
+    fun pageText(pageIndex: Int, engine: OcrEngine, force: Boolean = false): String {
         val cache = cacheFile(pageIndex)
+        if (force && cache.isFile) runCatching { cache.delete() }
         if (cache.isFile) {
             runCatching { return cache.readText() }
         }
@@ -82,7 +86,9 @@ internal class PdfOcrExtractor(
         Log.i("PdfOcr", "page ${pageIndex + 1}: render ${SystemClock.elapsedRealtime() - started} ms " +
             "(含 ocr ${result.elapsedMs} ms) lines=${result.lines.size}")
         val text = OcrReaderText.of(result)
-        OcrCacheStore.writeText(context, cache, text)
+        if (OcrCacheStore.shouldCacheText(text)) {
+            OcrCacheStore.writeText(context, cache, text)
+        }
         return text
     }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  254 审查 04 分区（OCR 与触觉图形）修复新增文案。单独成文件，避免往共享 strings.xml 插行。
+-->
+<resources>
+    <string name="ocr_cancel">Cancel</string>
+    <string name="ocr_cancelled">Recognition cancelled</string>
+    <string name="pdf_ocr_recognize_again">Re-recognize this page</string>
+    <string name="tactile_export_action_open_file">Open file</string>
+    <string name="tactile_export_action_open_folder">Open folder</string>
+    <string name="tactile_export_open_failed">Could not open %1$s: no supporting app or no permission</string>
+</resources>

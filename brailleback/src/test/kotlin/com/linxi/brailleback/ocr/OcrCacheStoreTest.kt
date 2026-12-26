@@ -87,8 +87,31 @@ class OcrCacheStoreTest {
     }
 
     @Test
-    fun cacheKeyIsStableHexHashCode() {
+    fun cacheKeyIsStableSha256Prefix() {
         val uri = "content://com.example/doc.pdf"
-        assertEquals(Integer.toHexString(uri.hashCode()), OcrCacheStore.key(uri))
+        val first = OcrCacheStore.key(uri)
+        val second = OcrCacheStore.key(uri)
+        assertEquals(first, second)
+        assertEquals(16, first.length)
+        assertTrue(first.all { it in '0'..'9' || it in 'a'..'f' })
+        // 不同 uri 不应落到同一缓存键。
+        val other = OcrCacheStore.key("content://com.example/other.pdf")
+        assertFalse(first == other)
+    }
+
+    @Test
+    fun legacyKeyStillMatchesHashCodeHex() {
+        val uri = "content://com.example/doc.pdf"
+        assertEquals(
+            Integer.toHexString(uri.hashCode()),
+            OcrCacheStore.legacyKey(uri),
+        )
+    }
+
+    @Test
+    fun blankTextIsNotCacheable() {
+        assertFalse(OcrCacheStore.shouldCacheText(""))
+        assertFalse(OcrCacheStore.shouldCacheText("   \n\t "))
+        assertTrue(OcrCacheStore.shouldCacheText("识别到的正文"))
     }
 }

@@ -206,6 +206,10 @@ internal class PdfOcrActivity : AppCompatActivity() {
             onClick = { saveToShelf() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(getString(R.string.ocr_save_shelf)) }
+        OutlinedButton(
+            onClick = { recognizePage(force = true) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(getString(R.string.pdf_ocr_recognize_again)) }
         TextButton(
             onClick = { copyText(shown) },
             modifier = Modifier.fillMaxWidth(),
@@ -266,7 +270,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
         errorText = null
     }
 
-    private fun recognizePage() {
+    private fun recognizePage(force: Boolean = false) {
         val ex = extractor ?: return
         working = true
         pageText = null
@@ -275,7 +279,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
         status = getString(R.string.pdf_ocr_working_page, currentPage)
         job = lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { ex.pageText(index, engine()) }
+                runCatching { ex.pageText(index, engine(), force) }
             }
             working = false
             status = ""
@@ -398,9 +402,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
         feedNext: Int = -1,
         pageStarts: IntArray = IntArray(0),
     ) {
+        var tempFile: File? = null
         try {
-            val dir = File(cacheDir, "ocr").apply { mkdirs() }
-            val file = File(dir, "pdf-ocr-${System.currentTimeMillis()}.txt")
+            val dir = PdfOcrTempStore.dir(cacheDir)
+            val file = PdfOcrTempStore.prepare(dir)
+            tempFile = file
             file.writeText(text, Charsets.UTF_8)
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(this, BrailleReaderActivity::class.java).apply {
@@ -417,9 +423,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } catch (e: java.io.IOException) {
+            runCatching { tempFile?.delete() }
             Log.w(TAG, "转交阅读器失败：${e.message}")
             Toast.makeText(this, R.string.ocr_open_reader_failed, Toast.LENGTH_LONG).show()
         } catch (e: IllegalArgumentException) {
+            runCatching { tempFile?.delete() }
             Log.w(TAG, "转交阅读器失败：${e.message}")
             Toast.makeText(this, R.string.ocr_open_reader_failed, Toast.LENGTH_LONG).show()
         }

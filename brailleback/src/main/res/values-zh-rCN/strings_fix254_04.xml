@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  254 审查 04 分区（OCR 与触觉图形）修复新增文案（简体中文）。
+-->
+<resources>
+    <string name="ocr_cancel">取消</string>
+    <string name="ocr_cancelled">识别已取消</string>
+    <string name="pdf_ocr_recognize_again">重认本页</string>
+    <string name="tactile_export_action_open_file">打开文件</string>
+    <string name="tactile_export_action_open_folder">打开所在目录</string>
+    <string name="tactile_export_open_failed">无法打开 %1$s：没有可用应用或无权限</string>
+</resources>
