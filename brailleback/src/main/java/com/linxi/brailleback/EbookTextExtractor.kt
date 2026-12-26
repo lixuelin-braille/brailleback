@@ -16,8 +16,11 @@ import com.linxi.brailleback.math.MathBraille
 import com.linxi.brailleback.math.OmmlToMathml
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.URLDecoder
 import java.util.zip.ZipInputStream
+import javax.xml.parsers.ParserConfigurationException
+import org.xml.sax.SAXException
 
 object EbookTextExtractor {
 
@@ -45,6 +48,32 @@ object EbookTextExtractor {
     internal const val MATH_MARK_OPEN = '\uE000'
     internal const val MATH_MARK_CLOSE = '\uE001'
 
+    /** Word 公式转盲文失败时的原因细分（05-04）：便于报告里说清是解析、编码还是公式本身为空。 */
+    enum class FormulaFallbackReason {
+        /** OMML 不是合法 XML、根节点为空，或转换阶段抛异常。 */
+        OMML_CONVERT_FAILED,
+        /** OMML 转出了 MathML，但 MathBraille 编码阶段不支持其中的标签/字符。 */
+        MATHML_ENCODE_FAILED,
+        /** 转换与编码都没报错，但公式里没有任何可出方的文字（空公式/只含无文字结构）。 */
+        EMPTY_FORMULA,
+    }
+
+    /**
+     * 一条公式退回记录。[detail] 是底层异常消息，供日志排查；
+     * [placeholder] 为 true 表示连 `<m:t>` 可见文字都没有，正文里落的是「〔公式〕」占位。
+     */
+    data class FormulaFallback(
+        val reason: FormulaFallbackReason,
+        val detail: String? = null,
+        val placeholder: Boolean = false,
+    )
+
+    /** 单个 OMML 公式转换结果：成功给盲文点位；失败退回可见文字/占位并带原因。 */
+    internal data class FormulaConversion(
+        val text: String,
+        val fallback: FormulaFallback? = null,
+    )
+
     sealed interface Result {
         /**
          * 提取成功，[text] 是明眼文字，交给翻译链路；[structured] 保留同一份结构块。
@@ -54,6 +83,8 @@ object EbookTextExtractor {
         data class Success(
             val text: String,
             val structured: StructuredDocument? = null,
+            /** Word 公式退回记录（仅 DOCX 可能非空）；旧调用方不传时为空表。 */
+            val formulaFallbacks: List<FormulaFallback> = emptyList(),
             val metadataTitle: String? = null,
         ) : Result
 
@@ -144,14 +175,15 @@ object EbookTextExtractor {
         val document = StructuredDocument(DocumentFormat.EPUB, blocks)
         val text = document.render().text
         val title = extractTitle(opfBytes)
-        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document, title)
+        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document, metadataTitle = title)
     }
 
     /**
-     * 读 zip 到内存。超过上限返回 null。
+     * 流式遍历 zip：只缓存文本条目（container/OPF/NCX/章节 HTML/XHTML/Nav），
+     * 图片/字体/音视频等媒体条目直接跳过、不读进内存。
      *
-     * 电子书一次只读一本，128 MB 上限对纯文字 EPUB 足够宽松，
-     * 同时挡住恶意压缩包把手机内存打爆。
+     * 之前把全部条目（含媒体）解压进 Map，带媒体的 EPUB 打开时堆暴涨；这里只保留
+     * 正文解析需要的文本。总字节上限与单条上限保留，继续防压缩炸弹。
      */
     private fun unzip(bytes: ByteArray): Map<String, ByteArray>? {
         val result = LinkedHashMap<String, ByteArray>()
@@ -160,10 +192,15 @@ object EbookTextExtractor {
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    val data = readEntry(zip, MAX_TOTAL_BYTES - totalBytes)
-                        ?: return null
-                    totalBytes += data.size
-                    result[entry.name] = data
+                    val name = entry.name
+                    if (isMediaEntry(name)) {
+                        // 媒体条目跳过：不解压、不缓存。
+                    } else if (isTextEntry(name)) {
+                        val data = readEntry(zip, MAX_TOTAL_BYTES - totalBytes)
+                            ?: return null
+                        totalBytes += data.size
+                        result[name] = data
+                    }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
@@ -171,6 +208,25 @@ object EbookTextExtractor {
         }
         return result
     }
+
+    /** 正文解析需要的文本条目：容器清单、OPF、NCX、章节 HTML/XHTML/Nav。 */
+    private fun isTextEntry(name: String): Boolean {
+        val n = name.lowercase()
+        if (n == "meta-inf/container.xml") return true
+        return n.endsWith(".opf") || n.endsWith(".ncx") || n.endsWith(".xhtml") ||
+            n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".xht") ||
+            n.endsWith(".shtml") || n.endsWith(".shtm") || n.endsWith(".nav")
+    }
+
+    /** 媒体后缀：图片 / 字体 / 音视频，正文链路用不到。 */
+    private val MEDIA_EXT = setOf(
+        "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "icns",
+        "mp3", "mp4", "ogg", "wav", "webm", "aac", "flac", "midi", "mid",
+        "woff", "woff2", "ttf", "otf", "eot",
+    )
+
+    private fun isMediaEntry(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase() in MEDIA_EXT
 
     /** 读一个 zip 条目；单条或剩余总量超限都返回 null。 */
     private fun readEntry(zip: ZipInputStream, remainingBytes: Long): ByteArray? {
@@ -209,13 +265,32 @@ object EbookTextExtractor {
             is EntryRead.Data -> {
                 val stylesXml = (readNamedEntry(bytes, "word/styles.xml") as? EntryRead.Data)
                     ?.bytes?.let { BrailleFileDecoder.decode(it) }
+                val numberingXml = (readNamedEntry(bytes, "word/numbering.xml") as? EntryRead.Data)
+                    ?.bytes?.let { BrailleFileDecoder.decode(it) }
+                val fallbacks = ArrayList<FormulaFallback>()
                 val document = WordDocumentParser.parse(
-                    BrailleFileDecoder.decode(entry.bytes), stylesXml, ::formulaToBraille)
+                    BrailleFileDecoder.decode(entry.bytes), stylesXml,
+                    formulaToBraille = { omml ->
+                        val converted = formulaToBrailleDetailed(omml)
+                        converted.fallback?.let { fallbacks.add(it) }
+                        converted.text
+                    },
+                    numberingXml = numberingXml,
+                )
                 val text = document.render().text
                 val title = readNamedEntry(bytes, WORD_CORE_PATH)
                     .let { it as? EntryRead.Data }
                     ?.let { extractTitle(it.bytes) }
-                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document, title)
+                if (text.isBlank()) {
+                    Result.Failure.NoText
+                } else {
+                    Result.Success(
+                        text = text,
+                        structured = document,
+                        formulaFallbacks = fallbacks,
+                        metadataTitle = title,
+                    )
+                }
             }
         }
     }
@@ -251,20 +326,81 @@ object EbookTextExtractor {
         return EntryRead.Missing
     }
 
-    /** OMML → MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。 */
-    internal fun formulaToBraille(omml: String): String = try {
-        MathBraille.encode(OmmlToMathml.convert(omml)).unicode
-    } catch (_: Exception) {
-        visibleMathText(omml)
+    /**
+     * OMML → MathML → 盲文；转不了就退回公式里的可见文字，不静默丢内容。
+     * 兼容旧回调签名，详细结果走 [formulaToBrailleDetailed]。
+     */
+    internal fun formulaToBraille(omml: String): String = formulaToBrailleDetailed(omml).text
+
+    /**
+     * 带原因细分的公式转换：解析失败 / MathML 编码失败 / 公式本身无内容 分开记，
+     * 避免所有失败最后只剩同一个「〔公式〕」占位，排障时分不清卡在哪一步。
+     */
+    internal fun formulaToBrailleDetailed(omml: String): FormulaConversion {
+        val visible = visibleMathTextOrNull(omml)
+        var convertError: String? = null
+        val mathml = try {
+            OmmlToMathml.convert(omml)
+        } catch (e: SAXException) {
+            convertError = e.message; null
+        } catch (e: IOException) {
+            convertError = e.message; null
+        } catch (e: ParserConfigurationException) {
+            convertError = e.message; null
+        } catch (e: IllegalArgumentException) {
+            convertError = e.message; null
+        }
+        if (mathml == null) {
+            return fallback(visible, FormulaFallbackReason.OMML_CONVERT_FAILED, convertError)
+        }
+        if (isBlankMathml(mathml)) {
+            return fallback(visible, FormulaFallbackReason.EMPTY_FORMULA, null)
+        }
+        var encodeError: String? = null
+        val unicode = try {
+            MathBraille.encode(mathml).unicode
+        } catch (e: IllegalArgumentException) {
+            encodeError = e.message; null
+        } catch (e: ParserConfigurationException) {
+            encodeError = e.message; null
+        } catch (e: SAXException) {
+            encodeError = e.message; null
+        } catch (e: IOException) {
+            encodeError = e.message; null
+        }
+        if (unicode == null) {
+            return fallback(visible, FormulaFallbackReason.MATHML_ENCODE_FAILED, encodeError)
+        }
+        if (unicode.isBlank()) {
+            return fallback(visible, FormulaFallbackReason.EMPTY_FORMULA, null)
+        }
+        return FormulaConversion(unicode)
     }
 
-    private fun visibleMathText(omml: String): String {
+    private fun fallback(
+        visible: String?,
+        reason: FormulaFallbackReason,
+        detail: String?,
+    ): FormulaConversion {
+        val placeholder = visible == null
+        return FormulaConversion(
+            text = visible ?: FORMULA_PLACEHOLDER,
+            fallback = FormulaFallback(reason, detail, placeholder),
+        )
+    }
+
+    private fun isBlankMathml(mathml: String): Boolean =
+        mathml.replace(Regex("""\s+"""), "").let { it == "<math></math>" || it == "<math/>" }
+
+    private fun visibleMathTextOrNull(omml: String): String? {
         val pieces = MATH_TEXT.findAll(omml)
             .map { decodeEntities(it.groupValues[1]) }
             .joinToString("")
             .trim()
-        return pieces.ifEmpty { "〔公式〕" }
+        return pieces.ifEmpty { null }
     }
+
+    internal const val FORMULA_PLACEHOLDER = "〔公式〕"
 
     private val MATH_TEXT = Regex(
         """<m:t(?:\s[^>]*)?>(.*?)</m:t>""",
@@ -395,7 +531,10 @@ object EbookTextExtractor {
 
     private val ANY_TAG = Regex("<[^>]+>")
 
-    /** 具名实体覆盖中文电子书最常见的几种；其余交给数字实体处理。 */
+    /**
+     * 实体解码：先数字实体，再具名实体。具名表覆盖中文电子书 / 中文排版
+     * 最常见的标点与数学符号；表外的具名实体原样保留，交给后续链路。
+     */
     internal fun decodeEntities(source: String): String {
         var text = source
         text = NUMERIC_ENTITY.replace(text) { match ->
@@ -413,8 +552,11 @@ object EbookTextExtractor {
                 match.value
             }
         }
+        text = NAMED_ENTITY.replace(text) { match ->
+            NAMED_ENTITIES[match.groupValues[1]] ?: match.value
+        }
         text = text.replace("&nbsp;", "\u00A0")
-        text = text.replace("&lt;", "<")
+            .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
@@ -423,6 +565,22 @@ object EbookTextExtractor {
     }
 
     private val NUMERIC_ENTITY = Regex("&#(x?)([0-9a-fA-F]+);")
+    private val NAMED_ENTITY = Regex("&([a-zA-Z][a-zA-Z0-9]+);")
+
+    /** 常用中文排版 / 数学符号具名实体；HTML 实体名大小写敏感，按原名查表。 */
+    private val NAMED_ENTITIES = mapOf(
+        "nbsp" to "\u00A0", "lt" to "<", "gt" to ">", "quot" to "\"",
+        "apos" to "'", "amp" to "&",
+        "mdash" to "—", "ndash" to "–",
+        "ldquo" to "“", "rdquo" to "”", "lsquo" to "‘", "rsquo" to "’",
+        "hellip" to "…", "times" to "×", "divide" to "÷", "sect" to "§",
+        "bull" to "•", "middot" to "·", "deg" to "°", "plusmn" to "±",
+        "laquo" to "«", "raquo" to "»", "copy" to "©", "reg" to "®",
+        "trade" to "™", "cent" to "¢", "pound" to "£", "yen" to "¥",
+        "euro" to "€", "micro" to "µ", "para" to "¶", "curren" to "¤",
+        "brvbar" to "¦", "dagger" to "†", "Dagger" to "‡",
+    )
+
     private const val MIN_CODE_POINT = 1
     private const val MAX_CODE_POINT = 0x10FFFF
 }

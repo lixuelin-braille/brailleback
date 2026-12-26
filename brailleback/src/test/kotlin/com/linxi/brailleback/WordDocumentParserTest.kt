@@ -72,7 +72,7 @@ class WordDocumentParserTest {
 
     @Test
     fun parsesHeadingStyleOutlineLevelsListsQuoteAndCode() {
-        val doc = WordDocumentParser.parse(document(richBody), styles) { "公式" }
+        val doc = WordDocumentParser.parse(document(richBody), styles, formulaToBraille = { "公式" })
         val headings = doc.blocks.filterIsInstance<HeadingBlock>()
         assertEquals(listOf("第一章 总论", "第一节 范围"), headings.map { it.text })
         assertEquals(listOf(1, 2), headings.map { it.level })
@@ -90,7 +90,7 @@ class WordDocumentParserTest {
 
     @Test
     fun parsesTableRowsAndLinearizesMergedCells() {
-        val doc = WordDocumentParser.parse(document(richBody), styles) { "公式" }
+        val doc = WordDocumentParser.parse(document(richBody), styles, formulaToBraille = { "公式" })
         val table = doc.blocks.filterIsInstance<TableBlock>().single()
         assertEquals(2, table.rows.size)
         assertEquals(listOf("姓名", "年龄"), table.rows[0].map { it.text })
@@ -114,7 +114,7 @@ class WordDocumentParserTest {
               </m:oMathPara>
               <w:r><w:t>公式后</w:t></w:r></w:p>
         """.trimIndent()
-        val doc = WordDocumentParser.parse(document(body), styles) { "公式点位" }
+        val doc = WordDocumentParser.parse(document(body), styles, formulaToBraille = { "公式点位" })
         assertEquals("无样式标题", doc.blocks.filterIsInstance<HeadingBlock>().single().text)
         assertEquals(1, doc.blocks.filterIsInstance<HeadingBlock>().single().level)
         val text = doc.render().text
@@ -138,7 +138,7 @@ class WordDocumentParserTest {
               </w:tr>
             </w:tbl>
         """.trimIndent()
-        val doc = WordDocumentParser.parse(document(body), styles) { "公式" }
+        val doc = WordDocumentParser.parse(document(body), styles, formulaToBraille = { "公式" })
         val table = doc.blocks.filterIsInstance<TableBlock>().single()
         assertFalse(table.complex)
         assertEquals("表前\n姓名  年龄\n张三  18", doc.render().text)

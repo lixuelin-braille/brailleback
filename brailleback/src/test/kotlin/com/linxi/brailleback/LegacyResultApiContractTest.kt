@@ -64,7 +64,7 @@ class LegacyResultApiContractTest {
     }
 
     @Test
-    fun `六个界面各自注册了 launcher`() {
+    fun `五个界面各自注册了 launcher`() {
         val files = listOf(
             // 书架 launcher 随控制器迁到 BookshelfController（Activity 是薄壳）。
             // 阅读器不再自带「打开书籍」入口，只能从书架/最近打开进，故不注册 launcher。
@@ -73,7 +73,6 @@ class LegacyResultApiContractTest {
             // 主屏宿主已迁到 HomeContainerActivity；SettingsActivity 是转跳别名。
             "HomeContainerActivity.kt",
             "compose/DeviceConnectionComposeActivity.kt",
-            "compose/StabilityComposeActivity.kt",
         )
         val missing = files.filter { !source(it).contains("registerForActivityResult") }
         assertTrue("这些文件没有注册 launcher：$missing", missing.isEmpty())

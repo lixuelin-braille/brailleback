@@ -30,7 +30,7 @@ internal object MathSymbolHelp {
         '\u222A' to "并集", '\u2229' to "交集", '\u2205' to "空集",
         '\u221E' to "无穷", '\u2211' to "求和号", '\u220F' to "连乘号", '\u222B' to "积分号",
         '\u2220' to "角", '\u2225' to "平行", '\u22A5' to "垂直",
-        '\u2312' to "弧号", '\u2313' to "弧号（短）",
+        '\u2312' to "弧号",
         '\u2192' to "右箭头", '\u21D2' to "推出", '\u21D4' to "等价",
         '\u00B0' to "度", '\u2032' to "分（撇）", '\u2033' to "秒（双撇）",
         '%' to "百分号", '\u2030' to "千分号", '!' to "阶乘", '\u221A' to "根号",
@@ -60,8 +60,9 @@ internal object MathSymbolHelp {
             group("根号与分式") { structures("sqrt") + structures("fraction") },
             group("上下标") { structures("script") },
             group("化学式与电荷") { structures("chem") },
-            group("几何与形状") { symbolsIn("shape") + structures("accent") },
-            group("弧号") { symbolsOf('\u2312', '\u2313') },
+            // 弧号 ⌒ 单列「弧号」组，几何与形状组里剔除它，避免同一符号出现两次。
+            group("几何与形状") { symbolsIn("shape", setOf('\u2312')) + structures("accent") },
+            group("弧号") { symbolsOf('\u2312') },
             group("括号与标点") { symbolsIn("delim") + symbolsIn("punct") },
         ),
     )
@@ -69,14 +70,14 @@ internal object MathSymbolHelp {
     private fun group(label: String, rows: () -> List<SymbolHelpRow>) =
         SymbolHelpGroup(label = label, rows = rows())
 
-    private fun symbolsIn(role: String): List<SymbolHelpRow> =
+    private fun symbolsIn(role: String, exclude: Set<Char> = emptySet()): List<SymbolHelpRow> =
         MathTables.symbols.entries
-            .filter { it.value.role == role }
-            .map { SymbolHelpRow(nameOf(it.key, it.value.role), it.value.cells) }
+            .filter { it.value.role == role && it.key !in exclude }
+            .map { SymbolHelpRow(nameOf(it.key, it.value.role), it.value.cells, it.key) }
 
     private fun symbolsOf(vararg chars: Char): List<SymbolHelpRow> =
         chars.toList().mapNotNull { ch ->
-            MathTables.symbols[ch]?.let { SymbolHelpRow(nameOf(ch, it.role), it.cells) }
+            MathTables.symbols[ch]?.let { SymbolHelpRow(nameOf(ch, it.role), it.cells, ch) }
         }
 
     private fun greek(): List<SymbolHelpRow> =

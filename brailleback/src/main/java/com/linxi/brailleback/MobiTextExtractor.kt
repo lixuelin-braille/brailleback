@@ -20,6 +20,8 @@
 
 package com.linxi.brailleback
 
+import java.nio.charset.Charset
+
 object MobiTextExtractor {
 
     /** PalmDB 头部：名字 32 + 属性 2 + 版本 2 + 时间 8 + 备份 4 + 修改号 4 + 应用信息 4 + 排序信息 4 + 类型 4 + 创建者 4 = 68，再跟 10 字节保留。 */
@@ -45,6 +47,22 @@ object MobiTextExtractor {
      * 用这个哨兵值让 [decode] 走「先严格 UTF-8，不行再 GBK」。
      */
     private const val ENCODING_UNKNOWN = -1
+
+    /**
+     * MOBI 编码码表（MOBI 头 0x14 的编码号）。
+     *
+     * 65001 UTF-8；936 GBK；950 Big5；932 Shift_JIS；949 EUC-KR；
+     * 其余（含 1252/未知编号）一律按 windows-1252 兜底。
+     * 编号在 JVM 字符集表里找不到时也回退 1252，不让解码抛异常。
+     */
+    internal fun encodingCharset(encoding: Int): Charset = when (encoding) {
+        65001 -> Charsets.UTF_8
+        936 -> runCatching { Charset.forName("GBK") }.getOrDefault(Charset.forName("windows-1252"))
+        950 -> runCatching { Charset.forName("Big5") }.getOrDefault(Charset.forName("windows-1252"))
+        932 -> runCatching { Charset.forName("Shift_JIS") }.getOrDefault(Charset.forName("windows-1252"))
+        949 -> runCatching { Charset.forName("EUC-KR") }.getOrDefault(Charset.forName("windows-1252"))
+        else -> Charset.forName("windows-1252")
+    }
 
     sealed interface Result {
         /** [truncated] 为真表示文件后半截缺失，[text] 只是能找到的那部分。 */
@@ -318,7 +336,7 @@ object MobiTextExtractor {
      * - 0xC0～0xFF：一个空格 + (b ^ 0x80)
      */
     internal fun decompressPalmDoc(data: ByteArray): ByteArray {
-        val out = java.io.ByteArrayOutputStream(data.size * 4)
+        val out = GrowableBuffer(data.size * 4)
         var index = 0
         fun put(byte: Int) {
             out.write(byte)
@@ -343,15 +361,13 @@ object MobiTextExtractor {
                     // 距离占了首字节的低 6 位（不是 5 位），范围 0..2047。
                     val distance = ((b and 0x3F) shl 5) or (second shr 3)
                     val length = (second and 0x07) + 3
-                    val history = out.toByteArray()
-                    if (distance <= 0 || distance > history.size) break
+                    if (distance <= 0 || distance > out.size) break
                     // 起点按「当前输出末尾往回 distance」算一次，之后顺序往后抄；
-                    // 每抄一个都要重新取一次输出，因为长度可能超过 distance（自引用复制）。
-                    var from = history.size - distance
+                    // 长度可能超过 distance（自引用复制），随写随读。
+                    var from = out.size - distance
                     repeat(length) {
-                        val all = out.toByteArray()
-                        if (from >= all.size) return@repeat
-                        put(all[from].toInt() and 0xFF)
+                        if (from >= out.size) return@repeat
+                        put(out.byteAt(from).toInt() and 0xFF)
                         from++
                     }
                 }
@@ -360,13 +376,40 @@ object MobiTextExtractor {
         return out.toByteArray()
     }
 
+    /**
+     * 可增长字节缓冲：回溯复制按下标直接读历史，不再每次 `toByteArray()`
+     * 整份拷贝，避免长书 PalmDoc 解压退化成 O(n²)。
+     */
+    private class GrowableBuffer(initialCapacity: Int) {
+        private var data = ByteArray(initialCapacity.coerceAtLeast(16))
+        var size = 0
+            private set
+
+        fun write(byte: Int) {
+            ensure(size + 1)
+            data[size++] = byte.toByte()
+        }
+
+        fun byteAt(index: Int): Byte = data[index]
+
+        fun toByteArray(): ByteArray = data.copyOf(size)
+
+        private fun ensure(capacity: Int) {
+            if (capacity <= data.size) return
+            var grown = data.size * 2
+            if (grown < capacity) grown = capacity
+            val next = ByteArray(grown)
+            data.copyInto(next)
+            data = next
+        }
+    }
+
     private fun decode(raw: ByteArray, encoding: Int): String {
         val clean = raw.filterNot { it == 0.toByte() }
         val text = if (encoding == ENCODING_UNKNOWN) {
             decodeUnknown(clean.toByteArray())
         } else {
-            val charset = if (encoding == 65001) Charsets.UTF_8 else charset("windows-1252")
-            String(clean.toByteArray(), charset)
+            String(clean.toByteArray(), encodingCharset(encoding))
         }.replace("\r\n", "\n")
             .replace('\r', '\n')
         // 真实 MOBI 的正文记录里装的是 HTML（<html><body><p ...>…</p>），

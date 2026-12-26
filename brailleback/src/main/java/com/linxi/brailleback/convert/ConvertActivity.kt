@@ -60,11 +60,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.R
+import com.linxi.brailleback.TextLimits
 import com.linxi.brailleback.tactile.TactileStripDisplay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 页面状态。 */
 internal data class ConvertUiState(
@@ -97,6 +102,7 @@ class ConvertActivity : AppCompatActivity(), Display.OnConnectionStateChangeList
     private var target by mutableStateOf(BrailleFormat.UNICODE)
     private var status by mutableStateOf<String?>(null)
     private var displayConnected by mutableStateOf(false)
+    private var working by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,36 +145,48 @@ class ConvertActivity : AppCompatActivity(), Display.OnConnectionStateChangeList
 
     // ------------------------------------------------------------------ 转换
 
-    /** 纯本地字符串处理，几千方的文本在主线程做也不过了几毫秒。 */
+    /** 转换放后台协程：长文本不在主线程跑；输入超长先明确拦下并提示。 */
     private fun convert() {
+        if (working) return
         val raw = inputField.text
         if (raw.isBlank()) {
             showStatus(getString(R.string.convert_need_input))
             return
         }
-        val detected = BrailleFormatConvert.detect(raw)
-        val outcome = BrailleFormatConvert.convert(raw, target)
-
-        result = outcome.text
-        resultDescription = getString(R.string.convert_result_braille_label, outcome.cells)
-
-        val head = if (detected == null) {
-            getString(R.string.convert_unknown)
-        } else {
-            getString(R.string.convert_detected, getString(targetLabelRes(detected)))
+        if (!TextLimits.withinLimit(raw)) {
+            showStatus(getString(
+                R.string.fix254_text_too_long, TextLimits.MAX_TOOL_INPUT_CHARS))
+            return
         }
-        val body = buildString {
-            append(getString(R.string.convert_done, outcome.cells))
-            if (outcome.eightDot > 0) append(getString(R.string.convert_eight_dot, outcome.eightDot))
-            if (outcome.plainChars > 0) {
-                append(getString(R.string.convert_plain_chars, outcome.plainChars))
-            }
-            if (outcome.trimmedBlanks > 0) {
-                append(getString(R.string.convert_trimmed, outcome.trimmedBlanks))
+        working = true
+        showStatus(getString(R.string.fix254_working))
+        lifecycleScope.launch(Dispatchers.Default) {
+            val detected = BrailleFormatConvert.detect(raw)
+            val outcome = BrailleFormatConvert.convert(raw, target)
+            withContext(Dispatchers.Main) {
+                working = false
+                result = outcome.text
+                resultDescription = getString(R.string.convert_result_braille_label, outcome.cells)
+
+                val head = if (detected == null) {
+                    getString(R.string.convert_unknown)
+                } else {
+                    getString(R.string.convert_detected, getString(targetLabelRes(detected)))
+                }
+                val body = buildString {
+                    append(getString(R.string.convert_done, outcome.cells))
+                    if (outcome.eightDot > 0) append(getString(R.string.convert_eight_dot, outcome.eightDot))
+                    if (outcome.plainChars > 0) {
+                        append(getString(R.string.convert_plain_chars, outcome.plainChars))
+                    }
+                    if (outcome.trimmedBlanks > 0) {
+                        append(getString(R.string.convert_trimmed, outcome.trimmedBlanks))
+                    }
+                }
+                // 两行：先「识别成什么」，再「转成了什么」；读屏一次听完，不用用户再翻。
+                showStatus("$head\n$body")
             }
         }
-        // 两行：先「识别成什么」，再「转成了什么」；读屏一次听完，不用用户再翻。
-        showStatus("$head\n$body")
     }
     // ------------------------------------------------------------------ 出口
 

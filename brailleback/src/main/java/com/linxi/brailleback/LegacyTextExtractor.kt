@@ -20,6 +20,7 @@ package com.linxi.brailleback
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
 import java.io.ByteArrayInputStream
+import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
 
 object LegacyTextExtractor {
@@ -156,13 +157,22 @@ object LegacyTextExtractor {
 
     internal fun rtfToText(rtf: String): String {
         val builder = StringBuilder(rtf.length / 2)
+        val pendingBytes = java.io.ByteArrayOutputStream()
         var index = 0
         var depth = 0
         var skipDepth = -1
         var unicodeSkip = 1
         var pendingSkip = 0
+        var codepage = 1252
 
         fun emitting(): Boolean = skipDepth < 0
+
+        /** 连续 \'hh 字节攒够后按文档代码页重组解码；非 CJK 保持 CP1252 逐字节。 */
+        fun flushPending() {
+            if (pendingBytes.size() == 0) return
+            builder.append(decodeBytes(pendingBytes.toByteArray(), codepage))
+            pendingBytes.reset()
+        }
 
         while (index < rtf.length) {
             val ch = rtf[index]
@@ -181,11 +191,15 @@ object LegacyTextExtractor {
                     if (index >= rtf.length) break
                     val next = rtf[index]
                     if (next == '\'') {
-                        // \'hh：一个字节
+                        // \'hh：一个字节；连续的字节先攒起来，遇到别的正文再按代码页重组。
                         val hex = rtf.substring(index + 1, minOf(index + 3, rtf.length))
                         index += 3
                         if (emitting()) {
-                            if (pendingSkip > 0) pendingSkip-- else builder.append(decodeByte(hex))
+                            if (pendingSkip > 0) {
+                                pendingSkip--
+                            } else {
+                                pendingBytes.write(hex.toIntOrNull(16) ?: 0)
+                            }
                         }
                     } else if (next.isLetter()) {
                         val wordStart = index
@@ -200,6 +214,7 @@ object LegacyTextExtractor {
                         }
                         if (index < rtf.length && rtf[index] == ' ') index++
                         if (!emitting()) continue
+                        flushPending()
                         when (word) {
                             "par" -> builder.append('\n')
                             "line" -> builder.append('\n')
@@ -207,6 +222,7 @@ object LegacyTextExtractor {
                             "cell" -> builder.append('\t')
                             "row" -> builder.append('\n')
                             "uc" -> unicodeSkip = param ?: 1
+                            "ansicpg" -> codepage = param ?: 1252
                             "u" -> {
                                 val code = param ?: 0
                                 builder.append((if (code < 0) code + 65536 else code).toChar())
@@ -220,6 +236,7 @@ object LegacyTextExtractor {
                         // 控制符号：\\ \{ \} \* 等
                         index++
                         if (!emitting()) continue
+                        flushPending()
                         when (next) {
                             '\\', '{', '}' -> builder.append(next)
                             '*' -> skipDepth = depth
@@ -234,6 +251,7 @@ object LegacyTextExtractor {
                 else -> {
                     index++
                     if (!emitting()) continue
+                    flushPending()
                     if (pendingSkip > 0) {
                         pendingSkip--
                     } else {
@@ -242,13 +260,35 @@ object LegacyTextExtractor {
                 }
             }
         }
+        flushPending()
         return normalize(builder)
+    }
+
+    /**
+     * 按文档代码页重组 \'hh 字节：936 GBK / 950 Big5 / 932 Shift_JIS / 949 EUC-KR；
+     * 其余（含 1252）保持 CP1252 逐字节解码。多字节解码失败再退回 CP1252。
+     */
+    private fun decodeBytes(bytes: ByteArray, codepage: Int): String {
+        val charset = when (codepage) {
+            936 -> runCatching { Charset.forName("GBK") }.getOrNull()
+            950 -> runCatching { Charset.forName("Big5") }.getOrNull()
+            932 -> runCatching { Charset.forName("Shift_JIS") }.getOrNull()
+            949 -> runCatching { Charset.forName("EUC-KR") }.getOrNull()
+            else -> null
+        }
+        if (charset != null) {
+            runCatching { return String(bytes, charset) }
+        }
+        return bytes.map { decodeByte(it.toInt() and 0xFF) }.joinToString("")
     }
 
     private fun decodeByte(hex: String): Char {
         val value = hex.toIntOrNull(16) ?: return ' '
-        return CP1252_HIGH[value] ?: value.toChar()
+        return decodeByte(value)
     }
+
+    private fun decodeByte(value: Int): Char =
+        CP1252_HIGH[value] ?: value.toChar()
 
     // ------------------------------------------------------------------
     // 收尾

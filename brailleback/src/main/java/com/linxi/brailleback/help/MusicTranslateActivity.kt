@@ -13,6 +13,7 @@
 
 package com.linxi.brailleback.help
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,8 +44,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.compose.BookshelfController
 
 class MusicTranslateActivity : AppCompatActivity() {
 
@@ -54,7 +56,7 @@ class MusicTranslateActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            openInReader(uri.toString())
+            saveAndOpen(uri)
         } else {
             announce(getString(R.string.music_import_hint))
         }
@@ -118,12 +120,15 @@ class MusicTranslateActivity : AppCompatActivity() {
         }
     }
 
-    /** 整份乐谱交给阅读器：把 uri 递过去就关掉自己，不在这里排版。 */
-    private fun openInReader(uri: String) {
-        startActivity(
-            android.content.Intent(this, BrailleReaderActivity::class.java)
-                .putExtra(BrailleReaderActivity.EXTRA_MUSIC_DOC, uri),
-        )
+    /** 整份乐谱交给阅读器：先入架（类型记为乐谱），再统一跳书籍阅读页，不在这里排版。 */
+    private fun saveAndOpen(uri: Uri) {
+        val saved = BookshelfController.saveToolImport(this, uri, BookKind.MUSIC)
+        if (saved) {
+            val name = BookshelfController.resolveDisplayName(this, uri)
+                ?: BookshelfController.fallbackName(uri.toString())
+            announce(getString(R.string.bookshelf_import_single_done, name))
+        }
+        startActivity(BookshelfController.readerIntent(this, uri, BookKind.MUSIC))
         finish()
     }
 

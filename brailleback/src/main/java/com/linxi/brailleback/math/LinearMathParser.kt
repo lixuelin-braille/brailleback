@@ -235,6 +235,9 @@ internal object LinearMathParser {
     private class Parser(private val tokens: List<Tok>, private val doc: Document) {
         private var pos = 0
 
+        /** 括号/因子嵌套深度（05-12：防 StackOverflow，超阈值抛可读错误）。 */
+        private var depth = 0
+
         private fun peek(): Tok? = tokens.getOrNull(pos)
         private fun next(): Tok = tokens[pos++]
 
@@ -405,7 +408,11 @@ internal object LinearMathParser {
             }
         }
 
-        private fun parseFactor(): Element = when (val t = peek()) {
+        private fun parseFactor(): Element {
+            depth++
+            require(depth <= MAX_DEPTH) { "公式嵌套过深（超过 $MAX_DEPTH 层），已中止" }
+            return try {
+                when (val t = peek()) {
             is Tok.LParen -> {
                 next()
                 val inner = parseRow()
@@ -479,6 +486,10 @@ internal object LinearMathParser {
             }
             // 说人话：读屏用户听到「Op(text=-)」无从判断怎么改。
             else -> throw IllegalArgumentException(unexpectedFactor(t))
+                }
+            } finally {
+                depth--
+            }
         }
 
         /**
@@ -676,6 +687,10 @@ internal object LinearMathParser {
             }
             if (!match) throw IllegalArgumentException("括号不匹配，期望 '$char'，实际 $tok")
             next()
+        }
+
+        private companion object {
+            const val MAX_DEPTH = 200
         }
     }
 }

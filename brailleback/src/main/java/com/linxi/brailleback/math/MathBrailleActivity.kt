@@ -18,7 +18,6 @@
 
 package com.linxi.brailleback.math
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -51,8 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.linxi.brailleback.BuildConfig
-import com.linxi.brailleback.BrailleReaderActivity
 import com.linxi.brailleback.R
+import com.linxi.brailleback.bookshelf.BookKind
+import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.help.SymbolHelpActivity
 import com.linxi.brailleback.help.openSymbolHelp
 import java.io.ByteArrayOutputStream
@@ -142,6 +142,14 @@ class MathBrailleActivity : AppCompatActivity() {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(getString(R.string.math_help_button)) }
+
+                    // 05-11：本页按「只展示正文」口径设计，不提供单条公式输入框；
+                    // 这里把边界写明，避免读屏用户误以为漏了入口。
+                    Text(
+                        text = getString(R.string.math_page_note),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
                     // 正文：先盲文点位，后状态；两者都进 live region，读屏会直接念。
                     result?.let { braille ->
@@ -256,17 +264,21 @@ class MathBrailleActivity : AppCompatActivity() {
      * 屏幕显示原文（一道题一行），点显器只吃盲文，翻页 / 目录 / 进度 / 书签
      * 全部复用阅读器那一套（见 ReaderMathBook.openMathDocument）。
      *
-     * 本页只当入口：选完文件把 uri 递过去就关掉自己，不再留一份排版壳。
+     * 本页只当入口：选完文件先入架（类型记为数理化），再统一跳到书籍阅读页，
+     * 不在这里留一份排版壳。
      */
-    private fun openInReader(uri: Uri) {
-        startActivity(
-            Intent(this, BrailleReaderActivity::class.java)
-                .putExtra(BrailleReaderActivity.EXTRA_MATH_DOC, uri.toString()),
-        )
+    private fun saveAndOpen(uri: Uri) {
+        val saved = BookshelfController.saveToolImport(this, uri, BookKind.MATH)
+        if (saved) {
+            val name = BookshelfController.resolveDisplayName(this, uri)
+                ?: BookshelfController.fallbackName(uri.toString())
+            showStatus(getString(R.string.bookshelf_import_single_done, name))
+        }
+        startActivity(BookshelfController.readerIntent(this, uri, BookKind.MATH))
         finish()
     }
 
-    private fun readDocumentUri(uri: Uri) = openInReader(uri)
+    private fun readDocumentUri(uri: Uri) = saveAndOpen(uri)
 
     /** DEBUG 钩子：按绝对路径打开题目文档（仅 BuildConfig.DEBUG 分支可达）。 */
     private fun readDocumentFile(path: String) {
@@ -275,7 +287,7 @@ class MathBrailleActivity : AppCompatActivity() {
             showStatus("文件不存在：$path")
             return
         }
-        openInReader(Uri.fromFile(file))
+        saveAndOpen(Uri.fromFile(file))
     }
 
     // ------------------------------------------------------------------ 状态

@@ -55,8 +55,10 @@ object WordDocumentParser {
         xml: String,
         stylesXml: String? = null,
         formulaToBraille: (String) -> String,
+        numberingXml: String? = null,
     ): StructuredDocument {
         val styles = parseStyles(stylesXml)
+        val numbering = parseNumbering(numberingXml)
         val mathFragments = ArrayList<String>()
         val source = xml.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         val prepared = MATH_ELEMENT.replace(source) { match ->
@@ -65,7 +67,7 @@ object WordDocumentParser {
             "<w:r><w:t>$EbookTextExtractor.MATH_MARK_OPEN$index$EbookTextExtractor.MATH_MARK_CLOSE</w:t></w:r>"
         }
         val blocks = ArrayList<DocumentBlock>()
-        val handler = WordHandler(styles, blocks)
+        val handler = WordHandler(styles, blocks, numbering)
         val factory = SAXParserFactory.newInstance()
         factory.isNamespaceAware = true
         val parser = factory.newSAXParser()
@@ -94,6 +96,59 @@ object WordDocumentParser {
         return styles
     }
 
+    private val ATTR_NUM_ID = Regex("""w:numId\s*=\s*"([^"]*)"|w:numId\s*=\s*'([^']*)'""", RegexOption.IGNORE_CASE)
+    private val ATTR_ABSTRACT_ID = Regex("""w:abstractNumId\s*=\s*"([^"]*)"|w:abstractNumId\s*=\s*'([^']*)'""", RegexOption.IGNORE_CASE)
+    private val ATTR_ILVL = Regex("""w:ilvl\s*=\s*"([^"]*)"|w:ilvl\s*=\s*'([^']*)'""", RegexOption.IGNORE_CASE)
+    private val ATTR_START = Regex("""w:start\b[^>]*w:val\s*=\s*"(-?\d+)"|w:start\b[^>]*w:val\s*=\s*'(-?\d+)'""", RegexOption.IGNORE_CASE)
+    private val ATTR_NUMFMT = Regex("""w:numFmt\b[^>]*w:val\s*=\s*"([^"]*)"|w:numFmt\b[^>]*w:val\s*=\s*'([^']*)'""", RegexOption.IGNORE_CASE)
+
+    /** 单个编号层级的起始值与是否数字序号（decimal 类）。 */
+    private class NumberingInfo(val start: Int, val decimal: Boolean)
+
+    private class NumberingModel(
+        private val numToAbstract: Map<String, String>,
+        private val levels: Map<String, Map<Int, NumberingInfo>>,
+    ) {
+        fun levelInfo(numId: Int, ilvl: Int): NumberingInfo? {
+            val abstract = numToAbstract[numId.toString()] ?: return null
+            val map = levels[abstract] ?: return null
+            return map[ilvl] ?: map[0]
+        }
+    }
+
+    /**
+     * 解析 word/numbering.xml：numId → abstractNumId → 各 ilvl 的 start/numFmt。
+     * 只取还原序号所需的最小信息；numbering.xml 缺失或结构不完整时返回空模型，
+     * 列表项退化为按出现顺序递增的序号（见 [WordHandler]）。
+     */
+    private fun parseNumbering(xml: String?): NumberingModel {
+        if (xml.isNullOrBlank()) return NumberingModel(emptyMap(), emptyMap())
+        val dotAll = setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        val numToAbstract = HashMap<String, String>()
+        Regex("<w:num\\b[^>]*>.*?</w:num>", dotAll).findAll(xml).forEach { num ->
+            val numId = attribute(ATTR_NUM_ID, num.value) ?: return@forEach
+            // w:num 里通常写成子元素 <w:abstractNumId w:val="0"/>，个别文档也写成属性。
+            val abstractId = attribute(ATTR_ABSTRACT_ID, num.value)
+                ?: Regex("""w:abstractNumId\b[^>]*w:val\s*=\s*"([^"]+)"|w:abstractNumId\b[^>]*w:val\s*=\s*'([^']+)'""", RegexOption.IGNORE_CASE)
+                    .find(num.value)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+                ?: return@forEach
+            numToAbstract[numId] = abstractId
+        }
+        val levels = HashMap<String, Map<Int, NumberingInfo>>()
+        Regex("<w:abstractNum\\b[^>]*>.*?</w:abstractNum>", dotAll).findAll(xml).forEach { abs ->
+            val absId = attribute(ATTR_ABSTRACT_ID, abs.value) ?: return@forEach
+            val lvlMap = HashMap<Int, NumberingInfo>()
+            Regex("<w:lvl\\b[^>]*>.*?</w:lvl>", dotAll).findAll(abs.value).forEach { lvl ->
+                val ilvl = attribute(ATTR_ILVL, lvl.value)?.toIntOrNull() ?: return@forEach
+                val start = attribute(ATTR_START, lvl.value)?.toIntOrNull() ?: 1
+                val fmt = attribute(ATTR_NUMFMT, lvl.value) ?: ""
+                lvlMap[ilvl] = NumberingInfo(start, fmt == "decimal" || fmt == "decimalEnclosedCircle")
+            }
+            levels[absId] = lvlMap
+        }
+        return NumberingModel(numToAbstract, levels)
+    }
+
     private fun headingLevelOf(key: String, outline: Int?): Int? {
         val match = Regex("(?:heading|标题)\\s*([1-6])").find(key)
         if (match != null) return match.groupValues[1].toIntOrNull()
@@ -113,13 +168,16 @@ object WordDocumentParser {
         formulaToBraille: (String) -> String,
     ): List<DocumentBlock> {
         if (fragments.isEmpty()) return blocks
+        // 每条公式只转换一次：原先 fix 在每个块里遍历全部公式，不管该块是否含标记，
+        // 有 B 个块、F 条公式就会重复转换 B×F 次，退回原因也被重复计数。
+        val converted = fragments.map(formulaToBraille)
         fun fix(text: String): String {
             var out = text
             for (index in fragments.indices) {
-                out = out.replace(
-                    "$EbookTextExtractor.MATH_MARK_OPEN$index$EbookTextExtractor.MATH_MARK_CLOSE",
-                    " ${formulaToBraille(fragments[index])} ",
-                )
+                val marker = "$EbookTextExtractor.MATH_MARK_OPEN$index$EbookTextExtractor.MATH_MARK_CLOSE"
+                if (out.contains(marker)) {
+                    out = out.replace(marker, " ${converted[index]} ")
+                }
             }
             return out
         }
@@ -180,11 +238,15 @@ object WordDocumentParser {
     private class WordHandler(
         private val styles: Map<String, StyleInfo>,
         private val blocks: MutableList<DocumentBlock>,
+        private val numbering: NumberingModel,
     ) : DefaultHandler() {
         private val paragraphs = ArrayList<ParaState>()
         private val tables = ArrayList<TableState>()
         private var inText = false
         private var inNumPr = false
+
+        /** 每个「numId:ilvl」编号序列的已用到的序号；缺 numbering.xml 时也按此递增。 */
+        private val counters = HashMap<String, Int>()
 
         override fun startElement(uri: String?, localName: String?, qName: String?, attrs: Attributes) {
             val local = name(localName, qName)
@@ -336,9 +398,11 @@ object WordDocumentParser {
                 val heading = para.headingLevel
                 val block = when {
                     heading != null -> HeadingBlock(heading.coerceIn(1, 6), text.replace('\n', ' '))
-                    para.numId != null || para.listStyle ->
+                    para.numId != null || para.listStyle -> {
+                        val (ordered, marker) = resolveListMarker(para)
                         ListItemBlock(text.replace('\n', ' '), (para.ilvl + 1).coerceIn(1, 6),
-                            para.ordered)
+                            ordered, marker)
+                    }
                     para.code -> CodeBlock(text)
                     para.quote -> QuoteBlock(text)
                     else -> ParagraphBlock(text)
@@ -347,6 +411,26 @@ object WordDocumentParser {
             }
             if (para.pageBreak) blocks += BreakBlock(BreakKind.PAGE)
             if (para.sectionAfter) blocks += BreakBlock(BreakKind.SECTION)
+        }
+
+        /**
+         * 还原列表序号：numbering.xml 有对应层级就从 start 起算、按 numFmt 判数字/
+         * 项目符号；缺 numbering 时按出现顺序递增。返回 (是否有序, 渲染用 marker)。
+         */
+        private fun resolveListMarker(para: ParaState): Pair<Boolean, String?> {
+            val numId = para.numId
+            val info = numId?.let { numbering.levelInfo(it, para.ilvl) }
+            val decimal = when {
+                info != null -> info.decimal
+                // 有 numId 却查不到 numbering.xml：按注释约定退化为递增数字序号。
+                numId != null -> true
+                else -> para.ordered
+            }
+            val key = "${numId ?: 0}:${para.ilvl}"
+            val start = info?.start ?: 1
+            val next = (counters[key] ?: start - 1) + 1
+            counters[key] = next
+            return if (decimal) true to "$next." else false to "•"
         }
 
         private fun finishCell() {

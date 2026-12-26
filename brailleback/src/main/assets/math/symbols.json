@@ -4,6 +4,7 @@
   "cell": "six_dot",
   "reference": "Chinese Braille (《中国盲文》)",
   "_note": "Math symbol table. Each key is a MathML entity name (no & ;), normalized to a Unicode char via html.entities.html5. Each spec references named cells (c_*) from cells.json via \"cells\": [...]. \"indicator\": \"<name>\" routes the symbol through the category marker named in structures.indicator — symbol ⠫ (quantifiers ∀∃∇ + shapes, same cell a function name gets), operation ⠰ (set/logic ∪∩∧∨∖), negation ⠈ (≠≯≮ … where \"cells\" is a ref to the negated base). The BACKEND emits the marker, so \"cells\" hold only the bare distinguishing cells and the marker is never baked in.",
+  "_snapshot_note": "This file is the Brailix reference snapshot. Entries confirmed later (e.g. hellip U+2026, topcirc U+2312 ⌒) are appended here to stay in step with MathTables.kt; hand-added extras live in the generator's extra_symbols list.",
   "symbols": {
     "plus":     {"cells": ["c_235"],            "role": "op",   "space_before": true},
     "minus":    {"cells": ["c_36"],             "role": "op",   "space_before": true},
@@ -81,6 +82,7 @@
     "U+2916":   {"cells": ["c_246", "c_25", "c_135"], "role": "rel", "space_before": true},
 
     "U+22EF":   {"cells": ["c_5", "c_5", "c_5"],  "role": "op"},
+    "hellip":   {"cells": ["c_5", "c_5", "c_5"],  "role": "op"},
     "U+22EE":   {"cells": ["c_46"],               "role": "op"},
     "U+22F1":   {"cells": ["c_15", "c_3"],        "role": "op"},
     "U+22F0":   {"cells": ["c_15", "c_3"],        "role": "op"},
@@ -121,6 +123,7 @@
     "U+25C7":   {"cells": ["c_145"],    "role": "shape", "indicator": "symbol"},
     "rect":     {"cells": ["c_123456"], "role": "shape", "indicator": "symbol"},
     "angrt":    {"cells": ["c_236"],    "role": "shape", "indicator": "symbol"},
+    "topcirc":   {"cells": ["c_136"],    "role": "shape", "indicator": "symbol"},
 
     "comma":    {"cells": ["c_5"],              "role": "punct", "space_after": true},
     "period":   {"cells": ["c_2"],              "role": "punct"},

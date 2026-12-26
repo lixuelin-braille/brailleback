@@ -418,7 +418,13 @@ object HtmlDocumentParser {
                         out.append(BR_MARK)
                         return
                     }
-                    if (node.tag == "img") return
+                    if (node.tag == "img") {
+                        // alt 文本作为图注并入正文；alt 为空不生成噪声。
+                        val alt = node.attrs["alt"].orEmpty().trim()
+                        // 无论有无 alt 都留一个空格占位，避免前后文粘在一起。
+                        out.append(if (alt.isEmpty()) " " else alt)
+                        return
+                    }
                     val blockInside = node.tag in BLOCK_TAGS && node.tag != "br"
                     if (blockInside) out.append(' ')
                     for (child in node.children) appendInline(child, out, skipLists)

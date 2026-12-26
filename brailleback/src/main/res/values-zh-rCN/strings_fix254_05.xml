@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  254 审查 05 分区（数理化公式、乐谱与符号帮助）修复新增文案。单独成文件，避免往共享 strings.xml 插行。
+-->
+<resources>
+    <string name="math_page_note">本页只展示导入文档或外部送来的公式结果，不提供单条公式输入框；符号点位可在「符号帮助」中查看。</string>
+    <string name="math_book_failed_sample">%1$d 处公式未译出，样本：%2$s</string>
+    <string name="music_book_extension">%1$d 个延音记号按延续音头处理</string>
+    <string name="music_book_octave_clamped">%1$d 个音符八度超出范围，已夹紧</string>
+    <string name="music_book_skipped_notes">%1$d 个音符因缺音高跳过：%2$s</string>
+</resources>

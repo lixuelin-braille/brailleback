@@ -59,6 +59,9 @@ internal class MathEncoder(
     /** 是否处于矩阵/行列式单元内：单元内运算符前空方改发 matrix.op_prefix ⠐。 */
     private var inMatrixCell = false
 
+    /** 当前 MathML 嵌套深度（05-12：防 StackOverflow，超阈值抛可读错误）。 */
+    private var depth = 0
+
     fun encode(root: Element): MathBrailleResult {
         visit(root)
         // 排版单元不进点位数组：换行只在 unicode 里体现，cells 仍是纯点位串。
@@ -79,24 +82,30 @@ internal class MathEncoder(
     // ------------------------------------------------------------------ 遍历
 
     private fun visit(elem: Element) {
-        val tag = tagName(elem)
-        if (tag !in SUPPORTED_TAGS) {
-            throw IllegalArgumentException("不支持的 MathML 标签：<$tag>")
-        }
-        when (tag) {
-            "math", "mrow" -> emitMrow(elem)
-            "mi" -> emitMi(elem)
-            "mn" -> emitMn(elem)
-            "mo" -> emitMo(elem)
-            "mtext" -> emitMtext(elem)
-            "mfrac" -> emitMfrac(elem)
-            "msqrt" -> emitMsqrt(elem)
-            "msub", "msup", "msubsup" -> emitScript(elem)
-            "mroot" -> emitMroot(elem)
-            "mfenced" -> emitMfenced(elem)
-            "mtable" -> emitMatrix(elem, "(", ")")
-            "mtr", "mtd" -> children(elem)
-            "mover", "munder", "munderover" -> emitAccent(elem)
+        depth++
+        require(depth <= MAX_DEPTH) { "公式嵌套过深（超过 $MAX_DEPTH 层），已中止" }
+        try {
+            val tag = tagName(elem)
+            if (tag !in SUPPORTED_TAGS) {
+                throw IllegalArgumentException("不支持的 MathML 标签：<$tag>")
+            }
+            when (tag) {
+                "math", "mrow" -> emitMrow(elem)
+                "mi" -> emitMi(elem)
+                "mn" -> emitMn(elem)
+                "mo" -> emitMo(elem)
+                "mtext" -> emitMtext(elem)
+                "mfrac" -> emitMfrac(elem)
+                "msqrt" -> emitMsqrt(elem)
+                "msub", "msup", "msubsup" -> emitScript(elem)
+                "mroot" -> emitMroot(elem)
+                "mfenced" -> emitMfenced(elem)
+                "mtable" -> emitMatrix(elem, "(", ")")
+                "mtr", "mtd" -> children(elem)
+                "mover", "munder", "munderover" -> emitAccent(elem)
+            }
+        } finally {
+            depth--
         }
     }
 
@@ -706,6 +715,7 @@ internal class MathEncoder(
     }
 
     private companion object {
+        const val MAX_DEPTH = 200
         val NUMBER_BREAKING_ROLES = setOf("op", "rel", "shape", "big_op", "delim", "punct")
         val SINGLE_STRUCTURE_TAGS = setOf(
             "mn", "mi", "msqrt", "mroot", "mfrac",

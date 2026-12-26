@@ -25,6 +25,10 @@ internal data class MathBook(
     val cellPositions: IntArray,
     /** 原文非空但一个方都没出成的行数（整行没译出来，给用户报一句）。 */
     val emptyLines: Int,
+    /** 行内公式候选段未译出的个数（05-04，定位用）。 */
+    val failedCount: Int = 0,
+    /** 首个未译候选段的开头样本（05-04，定位用；可空）。 */
+    val failedSample: String? = null,
 )
 
 internal object MathBookSource {
@@ -42,7 +46,8 @@ internal object MathBookSource {
     fun build(text: String, provider: ChineseBrailleProvider?, dotsPerCell: Int = 6): MathBook {
         val source = text.replace("\r\n", "\n").replace('\r', '\n')
         if (source.isEmpty()) return MathBook("", "", IntArray(0), 0)
-        val braille = MathDocumentBraille.encode(source, provider, dotsPerCell)
+        val report = MathDocumentBraille.encodeWithReport(source, provider, dotsPerCell)
+        val braille = report.text
         val sourceLines = source.split('\n')
         val brailleLines = braille.split('\n')
         val positions = ArrayList<Int>(braille.length)
@@ -68,6 +73,8 @@ internal object MathBookSource {
             brailleText = braille,
             cellPositions = positions.toIntArray(),
             emptyLines = emptyLines,
+            failedCount = report.failedCount,
+            failedSample = report.failedSample,
         )
     }
 }

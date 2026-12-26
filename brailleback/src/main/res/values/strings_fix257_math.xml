@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 05-04：Word 公式退回原因细分（OMML 解析 / MathML 编码 / 空公式） -->
+<resources>
+    <string name="math_book_formula_fallback">%1$d Word formulas fell back to text (%2$s)</string>
+    <string name="math_formula_reason_parse">formula structure could not be parsed</string>
+    <string name="math_formula_reason_encode">formula content not yet supported</string>
+    <string name="math_formula_reason_empty">formula has no convertible content</string>
+</resources>

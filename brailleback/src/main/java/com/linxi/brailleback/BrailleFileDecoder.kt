@@ -148,32 +148,36 @@ object BrailleFileDecoder {
      * GBK 字节会被静默替换为 U+FFFD，整篇乱码，故必须回退。
      */
     fun decode(bytes: ByteArray): String {
-        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte()
-            && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
-            return String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+        val raw: String = when {
+            bytes.size >= 3 && bytes[0] == 0xEF.toByte()
+                && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+                String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte()
+                && bytes[1] == 0xFE.toByte() ->
+                String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte()
+                && bytes[1] == 0xFF.toByte() ->
+                String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16BE)
+            else -> {
+                // 严格 UTF-8：非法序列直接报错，避免把 GBK 误判成 UTF-8
+                try {
+                    val decoder = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    decoder.decode(ByteBuffer.wrap(bytes)).toString()
+                } catch (e: CharacterCodingException) {
+                    // 落到 GBK
+                    try {
+                        String(bytes, charset("GBK"))
+                    } catch (e: Exception) {
+                        String(bytes, StandardCharsets.UTF_8)
+                    }
+                }
+            }
         }
-        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte()
-            && bytes[1] == 0xFE.toByte()) {
-            return String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16LE)
-        }
-        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte()
-            && bytes[1] == 0xFF.toByte()) {
-            return String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16BE)
-        }
-        // 严格 UTF-8：非法序列直接报错，避免把 GBK 误判成 UTF-8
-        try {
-            val decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-            return decoder.decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (e: CharacterCodingException) {
-            // 落到 GBK
-        }
-        return try {
-            String(bytes, charset("GBK"))
-        } catch (e: Exception) {
-            String(bytes, StandardCharsets.UTF_8)
-        }
+        // 文本出口统一换行：\r\n 与裸 \r 都归一成 \n，避免源偏移错位一格。
+        // 二进制 / 盲文结构化解码（BdoCArchiveParser、阳光 PUA 等）不走本函数。
+        return raw.replace("\r\n", "\n").replace('\r', '\n')
     }
 
     // ------------------------------------------------------------------

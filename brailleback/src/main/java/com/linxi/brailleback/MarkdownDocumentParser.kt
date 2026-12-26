@@ -18,6 +18,26 @@ object MarkdownDocumentParser {
     private val TABLE_DELIMITER = Regex("^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$")
     private val PIPE_SPLIT = Regex("(?<!\\\\)\\|")
 
+    // 行内语法剥离：链接留文字、图片留 alt、代码/强调/删除线留内容。块级结构不动。
+    private val IMAGE_LINK = Regex("!\\[([^\\]]*)\\]\\([^)]*\\)")
+    private val LINK = Regex("\\[([^\\]]*)\\]\\([^)]*\\)")
+    private val CODE_SPAN = Regex("`([^`]+)`")
+    private val BOLD = Regex("\\*\\*([^*]+)\\*\\*|__([^_]+)__")
+    private val DELETE = Regex("~~([^~]+)~~")
+    private val ITALIC = Regex("\\*([^*\\s][^*]*)\\*|_([^_\\s][^_]*)_")
+
+    /** 剥离行内 Markdown 标记，保留可见文字；代码块内容不经过这里。 */
+    internal fun stripInline(source: String): String {
+        var t = source
+        t = IMAGE_LINK.replace(t) { it.groupValues[1] }
+        t = LINK.replace(t) { it.groupValues[1] }
+        t = CODE_SPAN.replace(t) { it.groupValues[1] }
+        t = BOLD.replace(t) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+        t = DELETE.replace(t) { it.groupValues[1] }
+        t = ITALIC.replace(t) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+        return t.trim()
+    }
+
     fun parse(source: String): StructuredDocument {
         val lines = source.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val blocks = ArrayList<DocumentBlock>()
@@ -52,14 +72,14 @@ object MarkdownDocumentParser {
                 next
             }
             atx != null -> {
-                blocks += HeadingBlock(atx.groupValues[1].length, atx.groupValues[2].trim())
+                blocks += HeadingBlock(atx.groupValues[1].length, stripInline(atx.groupValues[2]))
                 listIndents.clear()
                 start + 1
             }
             start + 1 < lines.size && !line.startsWith("    ") &&
                 !isSpecialStart(line) && SETEXT_UNDERLINE.matches(lines[start + 1]) -> {
                 val level = if (lines[start + 1].trim().startsWith("=")) 1 else 2
-                blocks += HeadingBlock(level, line.trim())
+                blocks += HeadingBlock(level, stripInline(line))
                 listIndents.clear()
                 start + 2
             }
@@ -160,7 +180,7 @@ object MarkdownDocumentParser {
         var raw = line.trim()
         if (raw.startsWith("|")) raw = raw.substring(1)
         if (raw.endsWith("|") && !raw.endsWith("\\|")) raw = raw.dropLast(1)
-        return PIPE_SPLIT.split(raw).map { it.trim().replace("\\|", "|") }
+        return PIPE_SPLIT.split(raw).map { stripInline(it.trim().replace("\\|", "|")) }
     }
 
     private fun readQuote(lines: List<String>, start: Int): Pair<QuoteBlock, Int> {
@@ -168,7 +188,7 @@ object MarkdownDocumentParser {
         var i = start
         while (i < lines.size) {
             val match = QUOTE_LINE.find(lines[i]) ?: break
-            body += match.groupValues[1].trim()
+            body += stripInline(match.groupValues[1])
             i++
         }
         return QuoteBlock(body.joinToString("\n").trim()) to i
@@ -190,7 +210,7 @@ object MarkdownDocumentParser {
         val depth = listIndents.size.coerceIn(1, MAX_DEPTH)
         val marker = match.groupValues[2]
         val ordered = marker.first().isDigit()
-        val body = StringBuilder(match.groupValues[3].trim())
+        val body = StringBuilder(stripInline(match.groupValues[3]))
         var i = start + 1
         var more = true
         while (i < lines.size && more) {
@@ -198,7 +218,7 @@ object MarkdownDocumentParser {
             if (next.isBlank() || isSpecialStart(next) || indentWidth(next) <= indent) {
                 more = false
             } else {
-                body.append(' ').append(next.trim())
+                body.append(' ').append(stripInline(next.trim()))
                 i++
             }
         }
@@ -240,7 +260,7 @@ object MarkdownDocumentParser {
                 i++
             }
         }
-        return ParagraphBlock(body.joinToString("\n").trim()) to i
+        return ParagraphBlock(stripInline(body.joinToString("\n").trim())) to i
     }
 
     private fun indentWidth(prefix: String): Int =

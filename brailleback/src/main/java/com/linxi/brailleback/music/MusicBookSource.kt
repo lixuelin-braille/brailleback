@@ -33,6 +33,12 @@ internal data class MusicBook(
     /** 原文非空但一个方都没出成的行数（整行没译出来，给用户报一句）。 */
     val emptyLines: Int,
     val kind: MusicKind,
+    /** 超标准时值口径、按延续音头重复的延音记号个数（简谱）。 */
+    val extensionDashes: Int = 0,
+    /** 八度后缀越界（夹紧到 0..8）的记号个数（简谱）。 */
+    val octaveOverflow: Int = 0,
+    /** 跳过的缺音高音符（带小节号说明，MusicXML）。 */
+    val skippedNotes: List<String> = emptyList(),
 ) {
     val lines: Int get() = if (sourceText.isEmpty()) 0 else sourceText.count { it == '\n' } + 1
     val cells: Int get() = cellPositions.size
@@ -75,6 +81,8 @@ internal object MusicBookSource {
             cellPositions = result.cellPositions,
             emptyLines = result.emptyLines,
             kind = MusicKind.JIANPU,
+            extensionDashes = result.extensionDashes,
+            octaveOverflow = result.octaveOverflow,
         )
     }
 
@@ -120,7 +128,14 @@ internal object MusicBookSource {
                 positions.add(start)
             }
         }
-        return MusicBook(sourceText, braille.toString(), positions.toIntArray(), 0, MusicKind.MUSICXML)
+        return MusicBook(
+            sourceText,
+            braille.toString(),
+            positions.toIntArray(),
+            0,
+            MusicKind.MUSICXML,
+            skippedNotes = encoded.skippedNotes,
+        )
     }
 
     /** 轻量摘要：每个 `<measure>` 一行，音名取 `<step><octave>`，休止记「休止」。 */

@@ -62,6 +62,7 @@ import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.R
+import com.linxi.brailleback.TextLimits
 import com.linxi.brailleback.tactile.TactileStripCaptionBridge
 import com.linxi.brailleback.tactile.TactileStripDisplay
 import kotlinx.coroutines.CancellationException
@@ -162,6 +163,11 @@ class TranslateActivity : AppCompatActivity(), Display.OnConnectionStateChangeLi
     /** 汉字 → 盲文。空输入、正在翻译都直接返回，不打断用户连点。 */
     private fun translateToBraille() {
         if (working) return
+        if (!TextLimits.withinLimit(inputField.text)) {
+            showStatus(getString(
+                R.string.fix254_text_too_long, TextLimits.MAX_TOOL_INPUT_CHARS))
+            return
+        }
         val text = BrailleTextTranslate.prepareHanziInput(inputField.text)
         if (text.isEmpty()) {
             showStatus(getString(R.string.translate_need_input))
@@ -187,6 +193,11 @@ class TranslateActivity : AppCompatActivity(), Display.OnConnectionStateChangeLi
     /** 盲文 → 汉字。ASCII 盲文（BRF）先按 NABCC 表转成 Unicode 再反译。 */
     private fun translateToHanzi() {
         if (working) return
+        if (!TextLimits.withinLimit(inputField.text)) {
+            showStatus(getString(
+                R.string.fix254_text_too_long, TextLimits.MAX_TOOL_INPUT_CHARS))
+            return
+        }
         val text = BrailleTextTranslate.prepareBrailleInput(inputField.text)
         if (text.isEmpty()) {
             showStatus(getString(R.string.translate_need_input))

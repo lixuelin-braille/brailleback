@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 05-04：Word 公式退回原因细分（OMML 解析 / MathML 编码 / 空公式） -->
+<resources>
+    <string name="math_book_formula_fallback">%1$d 处 Word 公式退回文字（%2$s）</string>
+    <string name="math_formula_reason_parse">公式结构无法解析</string>
+    <string name="math_formula_reason_encode">公式内容暂不支持</string>
+    <string name="math_formula_reason_empty">公式没有可转换内容</string>
+</resources>

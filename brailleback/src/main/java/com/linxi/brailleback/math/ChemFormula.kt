@@ -159,6 +159,9 @@ internal class ChemParser(private val src: String) {
 
     private var pos = 0
 
+    /** 括号嵌套深度（05-12：防 StackOverflow，超阈值抛可读错误）。 */
+    private var depth = 0
+
     /** 出现过的化学特征，用来把「像化学式」和「就是化学式」区分开。 */
     val triggers: MutableSet<String> = mutableSetOf()
 
@@ -272,24 +275,33 @@ internal class ChemParser(private val src: String) {
      * 括号组。先看一种特例：括号里只有小写状态字母（`(l)`、`(aq)`）——那是物理状态
      * 标注，不是化学基团，按状态标注出方。
      */
+    private fun tooDeep(): Nothing =
+        throw NotChemFormulaException("化学式括号嵌套过深（超过 $MAX_DEPTH 层），已中止")
+
     private fun parseGroup(open: Char): ChemPiece {
-        val close = if (open == '(') ')' else ']'
-        val closeIndex = src.indexOf(close, pos + 1)
-        if (closeIndex < 0) throw NotChemFormulaException("括号没有闭合")
-        val body = src.substring(pos + 1, closeIndex)
-        if (body in STATES) {
-            pos = closeIndex + 1
-            triggers.add("state")
-            return ChemPiece.StateLabel(body)
+        depth++
+        if (depth > MAX_DEPTH) tooDeep()
+        return try {
+            val close = if (open == '(') ')' else ']'
+            val closeIndex = src.indexOf(close, pos + 1)
+            if (closeIndex < 0) throw NotChemFormulaException("括号没有闭合")
+            val body = src.substring(pos + 1, closeIndex)
+            if (body in STATES) {
+                pos = closeIndex + 1
+                triggers.add("state")
+                return ChemPiece.StateLabel(body)
+            }
+            pos++ // 吃掉左括号
+            val inner = parsePieces(stopAtClose = close)
+            if (pos >= src.length || src[pos] != close) throw NotChemFormulaException("括号没有闭合")
+            pos++
+            val digits = readDigits()
+            if (digits.isNotEmpty()) triggers.add("subscript")
+            val (charge, count) = parseCharge(digits)
+            ChemPiece.Group(open, close, inner, count, charge)
+        } finally {
+            depth--
         }
-        pos++ // 吃掉左括号
-        val inner = parsePieces(stopAtClose = close)
-        if (pos >= src.length || src[pos] != close) throw NotChemFormulaException("括号没有闭合")
-        pos++
-        val digits = readDigits()
-        if (digits.isNotEmpty()) triggers.add("subscript")
-        val (charge, count) = parseCharge(digits)
-        return ChemPiece.Group(open, close, inner, count, charge)
     }
 
     /** `.5` 这类结晶水点：后面直接跟下一个物种的系数。 */
@@ -377,6 +389,8 @@ internal class ChemParser(private val src: String) {
     }
 
     private companion object {
+        const val MAX_DEPTH = 200
+
         /** 物理状态缩写；大小写固定，En 里只有这四种。 */
         val STATES = setOf("s", "l", "g", "aq")
 

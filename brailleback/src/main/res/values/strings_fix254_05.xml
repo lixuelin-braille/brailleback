@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  254 审查 05 分区（数理化公式、乐谱与符号帮助）修复新增文案。单独成文件，避免往共享 strings.xml 插行。
+-->
+<resources>
+    <string name="math_page_note">This page only shows the imported document or the formula result sent from outside; there is no single-formula input box. Look up symbol cells in Symbol Help.</string>
+    <string name="math_book_failed_sample">%1$d formula segment(s) not translated; sample: %2$s</string>
+    <string name="music_book_extension">%1$d prolongation mark(s) handled as held repeats</string>
+    <string name="music_book_octave_clamped">%1$d note octave(s) were out of range and clamped</string>
+    <string name="music_book_skipped_notes">%1$d note(s) skipped for missing pitch: %2$s</string>
+</resources>

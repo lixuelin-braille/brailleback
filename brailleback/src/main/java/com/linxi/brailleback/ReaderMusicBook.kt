@@ -21,7 +21,6 @@ import com.linxi.brailleback.music.MusicBook
 import com.linxi.brailleback.music.MusicBookSource
 import com.linxi.brailleback.music.MusicFileImport
 import java.io.File
-import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,7 +40,12 @@ internal fun BrailleReaderActivity.openMusicDocument(uri: Uri) {
     lifecycleScope.launch {
         val built = withContext(Dispatchers.Default) {
             runCatching {
-                val text = String(readMusicBytes(uri), StandardCharsets.UTF_8)
+                val decoded = MusicFileImport.decode(readMusicBytes(uri))
+                val text = when (decoded) {
+                    is MusicFileImport.DecodeResult.Ok -> decoded.text
+                    is MusicFileImport.DecodeResult.DecodeFailed ->
+                        throw IllegalStateException(decoded.reason)
+                }
                 val kind = MusicFileImport.classify(displayNameOf(uri), text)
                     ?: throw IllegalStateException(getString(R.string.music_book_not_music))
                 MusicBookSource.build(text, kind, dotsPerCell = 6, cellsPerLine = musicLineCells())
@@ -114,12 +118,16 @@ internal fun BrailleReaderActivity.showMusicBook(book: MusicBook, uri: Uri, titl
     // 必须在 setBrailleStream 之后：书是那一步才记进书架的，先记类型会因为
     // 「架子上没有这本书」直接丢掉。
     rememberMusicBook(uri, book.sourceText)
-    if (book.emptyLines > 0) {
-        Toast.makeText(
-            this,
-            getString(R.string.music_book_lines_untranslated, book.emptyLines),
-            Toast.LENGTH_LONG,
-        ).show()
+    val notes = buildList {
+        if (book.emptyLines > 0) add(getString(R.string.music_book_lines_untranslated, book.emptyLines))
+        if (book.extensionDashes > 0) add(getString(R.string.music_book_extension, book.extensionDashes))
+        if (book.octaveOverflow > 0) add(getString(R.string.music_book_octave_clamped, book.octaveOverflow))
+        if (book.skippedNotes.isNotEmpty()) {
+            add(getString(R.string.music_book_skipped_notes, book.skippedNotes.size, book.skippedNotes.first()))
+        }
+    }
+    if (notes.isNotEmpty()) {
+        Toast.makeText(this, notes.joinToString("；"), Toast.LENGTH_LONG).show()
     }
     Log.d(
         BrailleReaderActivity.LOG_TAG,
@@ -149,7 +157,8 @@ private val WORK_TITLE = Regex("<work-title>\\s*(.*?)\\s*</work-title>", RegexOp
 internal fun workTitleOf(source: String): String? =
     WORK_TITLE.find(source)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
-/** 点位只认 UTF-8：MusicXML 是 XML，简谱是纯文本，编码错的谱没法补救，直接按字节解。 */private fun BrailleReaderActivity.readMusicBytes(uri: Uri): ByteArray =
+/** 读字节；编码由 MusicFileImport.decode 按 UTF-8 优先、GB18030 兜底判定。 */
+private fun BrailleReaderActivity.readMusicBytes(uri: Uri): ByteArray =
     if (uri.scheme == "file") {
         File(uri.path ?: error("文件路径为空")).readBytes()
     } else {

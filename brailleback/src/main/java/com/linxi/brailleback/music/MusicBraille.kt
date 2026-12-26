@@ -24,6 +24,8 @@ data class MusicBrailleResult(
     val cells: IntArray,
     /** 6 或 8；8 点设备复用同一套 6 点点位，第 7/8 点保持 0。 */
     val dotsPerCell: Int,
+    /** 跳过的缺音高音符（带小节号说明）；正常乐谱为空。 */
+    val skippedNotes: List<String> = emptyList(),
 )
 
 /** 编码入口。 */

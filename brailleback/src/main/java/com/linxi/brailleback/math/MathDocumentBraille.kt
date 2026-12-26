@@ -27,11 +27,14 @@ object MathDocumentBraille {
     private const val BRAILLE_START = 0x2800
     private const val BRAILLE_END = 0x28FF
 
-    /** 行内公式候选段长度上限：比这更长的「公式」多半是整行文字，不试。 */
-    private const val MAX_INLINE_LEN = 60
+    /** 行内公式候选段长度上限：超长段按运算符再切分子段试，不再一刀切回汉字线。 */
+    private const val MAX_INLINE_LEN = 120
+
+    /** 切分子段用的强运算符（不切括号内层级，行内公式口径够用）。 */
+    private val SPLIT_OPERATORS = setOf('=', '+', '−', '-', '/', '|', ';', ',', '·', '×', '÷', '≤', '≥', '≠', '≈', '→')
 
     /** 明确的数学标记，命中其一才考虑走公式通道。宁可少转，不可乱转。 */
-    private const val STRONG_MARKS = "=<>^_−×÷·±°℃%√∛≤≥≠≈∞→←⇌↑↓∠⊥∥△≌∽∪∩∈∑∫"
+    private const val STRONG_MARKS = "=<>+^_−×÷·±°℃%√∛≤≥≠≈∞→←⇌↑↓∠⊥∥△≌∽∪∩∈∑∫"
 
     /** 公式候选段允许出现的其余字符（不含空格，空格由 [formulaEnd] 单独判断）。 */
     /**
@@ -54,45 +57,79 @@ object MathDocumentBraille {
     /** 化学式形态：单 token、无运算符；另要求两个以上大写字母（排除 `P12`、`A4`）。 */
     private val CHEM_SHAPE = Regex("""[A-Za-z][A-Za-z0-9()]*""")
 
+    /** 未译样本截取长度：只留开头一点定位用，不把整段塞进播报。 */
+    private const val SAMPLE_LEN = 12
+
+    /** 文档转换报告：盲文流、未译出的候选段计数与首个失败样本。 */
+    data class Report(
+        val text: String,
+        val failedCount: Int,
+        val failedSample: String?,
+    )
+
     /**
-     * 整篇文档转盲文。
+     * 整篇文档转盲文（只取盲文流，与既有调用方口径一致）。
      *
      * @param text 抽取后的纯文本（可含已是 U+2800–U+28FF 的盲文点位）
      * @param provider 汉字翻译提供者；null 或翻译结果为空时该段原样保留
      * @param dotsPerCell 6 或 8，交给 [MathBraille]
      */
-    fun encode(text: String, provider: ChineseBrailleProvider?, dotsPerCell: Int = 6): String {
-        if (text.isEmpty()) return text
+    fun encode(text: String, provider: ChineseBrailleProvider?, dotsPerCell: Int = 6): String =
+        encodeWithReport(text, provider, dotsPerCell).text
+
+    /**
+     * 整篇文档转盲文并记录未译样本（05-04：失败可定位）。
+     * 既有 [encode] 签名不变，新增报告字段默认空，调用方兼容。
+     */
+    fun encodeWithReport(
+        text: String,
+        provider: ChineseBrailleProvider?,
+        dotsPerCell: Int = 6,
+    ): Report {
+        if (text.isEmpty()) return Report("", 0, null)
         val out = StringBuilder(text.length)
         val run = StringBuilder()
+        var failedCount = 0
+        var failedSample: String? = null
         for (ch in text) {
             when {
                 ch == '\n' -> {
-                    emitMixed(run, out, provider, dotsPerCell)
+                    val r = emitMixed(run, out, provider, dotsPerCell)
+                    failedCount += r.first
+                    failedSample = failedSample ?: r.second
                     out.append('\n')
                 }
                 ch.code in BRAILLE_START..BRAILLE_END -> {
-                    emitMixed(run, out, provider, dotsPerCell)
+                    val r = emitMixed(run, out, provider, dotsPerCell)
+                    failedCount += r.first
+                    failedSample = failedSample ?: r.second
                     out.append(ch)
                 }
                 else -> run.append(ch)
             }
         }
-        emitMixed(run, out, provider, dotsPerCell)
-        return out.toString()
+        val r = emitMixed(run, out, provider, dotsPerCell)
+        failedCount += r.first
+        failedSample = failedSample ?: r.second
+        return Report(out.toString(), failedCount, failedSample)
     }
 
-    /** 一段连续普通文字：切成文字段与公式候选段，分别出方。 */
+    /**
+     * 一段连续普通文字：切成文字段与公式候选段，分别出方。
+     * @return 本段未译候选段数、首个失败样本（可空）。
+     */
     private fun emitMixed(
         run: StringBuilder,
         out: StringBuilder,
         provider: ChineseBrailleProvider?,
         dots: Int,
-    ) {
-        if (run.isEmpty()) return
+    ): Pair<Int, String?> {
+        if (run.isEmpty()) return 0 to null
         val chunk = run.toString()
         run.setLength(0)
         val text = StringBuilder()
+        var failed = 0
+        var sample: String? = null
         var i = 0
         while (i < chunk.length) {
             if (!isFormulaChar(chunk[i])) {
@@ -106,6 +143,8 @@ object MathDocumentBraille {
             val braille = inlineBraille(seg, dots, provider)
             if (braille == null) {
                 text.append(seg)
+                failed++
+                sample = sample ?: sampleOf(seg)
             } else {
                 flushText(text, out, provider)
                 // 公式与前后文字之间留一个空方宽的空隙，但原文已经带空格时不重复加。
@@ -115,6 +154,7 @@ object MathDocumentBraille {
             }
         }
         flushText(text, out, provider)
+        return failed to sample
     }
 
     /** 把攒下的文字段翻成盲文；翻不出来就原样接着写。 */
@@ -163,7 +203,6 @@ object MathDocumentBraille {
 
     /**
      * 汉字下标段的结束位置；不算公式就返回 [start]。
-     *
      * 两种算：汉字后面紧跟公式字符（`F浮=`、`ρ液g`）；或汉字正好跑到段尾、紧贴在前面的
      * 字母/数字上且不超过两个字（`…gV排` 收尾）——教材里公式常这么断句。
      */
@@ -181,22 +220,63 @@ object MathDocumentBraille {
 
     private fun isCjk(ch: Char): Boolean = ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF'
 
-    /** 候选段 → 点位；不像公式、太短太长、转不了，一律返回 null 交回文字线。 */
+    /** 候选段 → 点位；不像公式、太短、转不了，一律返回 null 交回文字线。 */
     private fun inlineBraille(seg: String, dots: Int, provider: ChineseBrailleProvider?): String? {
         val trimmed = seg.trimEnd('.', ',', ':', ';', '|', '-', '(', '/')
         if (trimmed.length !in 2..MAX_INLINE_LEN) return null
         if (!looksLikeFormula(trimmed)) return null
-        return try {
-            // 汉字下标（`F浮`）要靠中文翻译服务出方，与文字线用同一个提供者。
-            MathBraille.encode(trimmed, dots, provider).unicode
-        } catch (
-            // 受理范围外的写法千奇百怪，转不了不是错误，退文字线即可；message 在
-            // 这里没有可用出路（页面上不该为一个行内符号弹错），故只留返回值可辨。
-            @Suppress("SwallowedException") e: IllegalArgumentException,
-        ) {
-            null
-        }
+        encodeWhole(trimmed, dots, provider)?.let { return it }
+        // 超长复合公式：整段转不了时按强运算符切子段，各段都能成才拼起来；
+        // 有一段不成则整段退回文字线，不丢成分。
+        return splitAndEncode(trimmed, dots, provider)
     }
+
+    /** 整段直编；失败返回 null（不抛到界面层）。 */
+    private fun encodeWhole(seg: String, dots: Int, provider: ChineseBrailleProvider?): String? = try {
+        // 汉字下标（`F浮`）要靠中文翻译服务出方，与文字线用同一个提供者。
+        MathBraille.encode(seg, dots, provider).unicode
+    } catch (
+        @Suppress("SwallowedException") e: IllegalArgumentException,
+    ) {
+        null
+    }
+
+    /** 按强运算符切分子段；全部子段编码成功才拼接，否则 null。 */
+    private fun splitAndEncode(seg: String, dots: Int, provider: ChineseBrailleProvider?): String? {
+        val pieces = splitOnOperators(seg)
+        if (pieces.size <= 1) return null
+        val encoded = pieces.map { piece ->
+            val trimmed = piece.trim()
+            if (trimmed.isEmpty() || !looksLikeFormula(trimmed)) return null
+            encodeWhole(trimmed, dots, provider) ?: return null
+        }
+        return encoded.joinToString(" ")
+    }
+
+    /** 顶层按强运算符切开；括号内的运算符不切（行内公式口径，不做完整层级栈）。 */
+    private fun splitOnOperators(seg: String): List<String> {
+        val parts = mutableListOf<String>()
+        val current = StringBuilder()
+        var depth = 0
+        for (ch in seg) {
+            when (ch) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth = maxOf(0, depth - 1)
+                in SPLIT_OPERATORS -> if (depth == 0) {
+                    parts.add(current.toString())
+                    current.setLength(0)
+                    continue
+                }
+            }
+            current.append(ch)
+        }
+        parts.add(current.toString())
+        return parts
+    }
+
+    /** 失败样本：截开头少量字符，去掉首尾空白，便于定位是哪一段没译出来。 */
+    private fun sampleOf(seg: String): String? =
+        seg.trim().take(SAMPLE_LEN).ifEmpty { null }
 
     /** 保守判定：有明确数学标记、希腊字母、上下标、分数形态，或化学式形态。 */
     private fun looksLikeFormula(seg: String): Boolean {

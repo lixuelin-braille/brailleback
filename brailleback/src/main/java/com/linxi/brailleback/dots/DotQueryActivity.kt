@@ -56,8 +56,10 @@ import com.googlecode.eyesfree.braille.display.Display
 import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.linxi.brailleback.BrailleFileDecoder
 import com.linxi.brailleback.R
+import com.linxi.brailleback.TextLimits
 import com.linxi.brailleback.tactile.TactileStripCaptionBridge
 import com.linxi.brailleback.tactile.TactileStripDisplay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,6 +157,11 @@ class DotQueryActivity : AppCompatActivity(), Display.OnConnectionStateChangeLis
         val raw = inputField.text.trim()
         if (raw.isEmpty()) {
             showStatus(getString(R.string.dots_need_input))
+            return
+        }
+        if (!TextLimits.withinLimit(raw)) {
+            showStatus(getString(
+                R.string.fix254_text_too_long, TextLimits.MAX_TOOL_INPUT_CHARS))
             return
         }
         val parsed = DotQuery.parse(raw)
@@ -278,6 +285,9 @@ class DotQueryActivity : AppCompatActivity(), Display.OnConnectionStateChangeLis
             var failure: Exception? = null
             try {
                 returned = block(bridgeOrCreate())
+            } catch (e: CancellationException) {
+                // 协程取消必须原样往上抛，不能被当成失败吞掉。
+                throw e
             } catch (e: IllegalStateException) {
                 failure = e
             } catch (e: RuntimeException) {

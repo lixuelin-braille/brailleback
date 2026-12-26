@@ -63,6 +63,8 @@ internal object SymbolHelpFormat {
 internal data class SymbolHelpRow(
     val name: String,
     val cells: List<IntArray>,
+    /** 来源字符（仅唯一性自检用，界面不展示；结构标记行为 null）。 */
+    val sourceChar: Char? = null,
 ) {
     val dots: String get() = SymbolHelpFormat.dotsOf(cells)
     val read: String get() = SymbolHelpFormat.pointsText(cells)

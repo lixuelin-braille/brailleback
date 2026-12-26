@@ -56,6 +56,8 @@ private data class NoteInfo(
     val tieStart: Boolean,
     /** `<notations><slur type="start"/>`：弧线从此音开始。 */
     val slurStart: Boolean,
+    /** 非休止但缺 `<pitch>/<step>/<octave>`：跳过并计数，不抛异常拖垮整曲。 */
+    val skipped: Boolean = false,
 )
 
 /**
@@ -86,6 +88,9 @@ internal class MusicEncoder(
     /** 上一小节已收尾（小节线已发），折行时不需要补小节未完号。 */
     private var measureClosed = false
 
+    /** 跳过的缺音高音符（带小节号），出结果时随书上报。 */
+    val skippedNotes = mutableListOf<String>()
+
     fun encode(root: Element): MusicBrailleResult {
         when (localNameOf(root)) {
             "score-partwise" -> {
@@ -97,15 +102,15 @@ internal class MusicEncoder(
                     if (index != 0) emitSeparator()
                     part.childElements("measure").forEachIndexed { measureIndex, measure ->
                         if (measureIndex != 0) emitSeparator()
-                        emitMeasure(measure)
+                        emitMeasure(measure, "小节 ${measureIndex + 1}")
                     }
                 }
             }
             // score-timewise：小节在外、声部在内，按文档顺序串成一条流，状态不按声部分割。
             else -> {
                 resetPartState()
-                root.childElements("measure").forEach { measure ->
-                    measure.childElements("part").forEach { emitMeasure(it) }
+                root.childElements("measure").forEachIndexed { measureIndex, measure ->
+                    measure.childElements("part").forEach { emitMeasure(it, "小节 ${measureIndex + 1}") }
                 }
             }
         }
@@ -118,7 +123,12 @@ internal class MusicEncoder(
                 if (mask == MUSIC_LINE_BREAK) append('\n') else append((0x2800 + mask).toChar())
             }
         }
-        return MusicBrailleResult(unicode = unicode, cells = cells, dotsPerCell = dotsPerCell)
+        return MusicBrailleResult(
+            unicode = unicode,
+            cells = cells,
+            dotsPerCell = dotsPerCell,
+            skippedNotes = skippedNotes.toList(),
+        )
     }
 
     /**
@@ -141,7 +151,7 @@ internal class MusicEncoder(
 
     // ---------------------------------------------------------------- 小节
 
-    private fun emitMeasure(measure: Element) {
+    private fun emitMeasure(measure: Element, measureLabel: String) {
         measureAccidentals.clear()
         currentTuplet = null
         var chordRun = mutableListOf<NoteInfo>()
@@ -150,6 +160,10 @@ internal class MusicEncoder(
             when (localNameOf(child)) {
                 "note" -> {
                     val info = parseNote(child)
+                    if (info.skipped) {
+                        skippedNotes.add(measureLabel + "：缺 <pitch>/<step>/<octave>，音符跳过")
+                        continue
+                    }
                     if (info.isChordMember && chordRun.isNotEmpty()) {
                         chordRun.add(info)
                     } else {
@@ -275,13 +289,17 @@ internal class MusicEncoder(
         val pitchElement = elem.child("pitch")
         val stepText = pitchElement?.childText("step")
         val octaveText = pitchElement?.childText("octave")
-        val pitch = if (rest) {
-            null
+        val pitch: Pitch?
+        var skipped = false
+        if (rest) {
+            pitch = null
+        } else if (stepText == null || octaveText == null) {
+            // 非休止但缺音高：不抛异常拖垮整曲，记为跳过，上层按小节号上报。
+            pitch = null
+            skipped = true
         } else {
-            requireNotNull(stepText) { "音符缺少 <pitch><step>" }
-            requireNotNull(octaveText) { "音符缺少 <pitch><octave>" }
             val step = stepText.first()
-            Pitch(
+            pitch = Pitch(
                 step = step.uppercaseChar(),
                 degree = MusicTables.degreeOf(step),
                 octave = octaveText.toIntOrNull() ?: 4,
@@ -303,6 +321,7 @@ internal class MusicEncoder(
                     ?.any { it.getAttribute("type") == "start" } == true,
             slurStart = elem.child("notations")?.childElements("slur")
                 ?.any { it.getAttribute("type") == "start" } == true,
+            skipped = skipped,
         )
     }
 
@@ -450,7 +469,16 @@ internal class MusicEncoder(
             return
         }
         emitCells(listOf(MusicTables.tupletBase))
-        MusicTables.loweredNumerals[tuplet]?.let { emitCells(listOf(it)) }
+        val numeral = MusicTables.loweredNumerals[tuplet]
+        if (numeral != null) {
+            emitCells(listOf(numeral))
+        } else {
+            // 表外连音数（2..9 之外）：回退普通降位数字逐位出，连音数不静默丢失；
+            // 某位数字也缺表项时跳过该位（digitLower 覆盖 0..9，正常不会落到这）。
+            tuplet.toString().forEach { digit ->
+                MusicTables.digitLower[digit]?.let { emitCells(listOf(it)) }
+            }
+        }
         emitCells(listOf(MusicTables.tupletEnd))
     }
 
@@ -515,7 +543,13 @@ internal class MusicEncoder(
         }
         info.tuplet?.let { tuplet ->
             if (tuplet != currentTuplet) {
-                need += if (tuplet == 3) 1 else 2 + (if (MusicTables.loweredNumerals[tuplet] != null) 1 else 0)
+                if (tuplet == 3) {
+                    need += 1
+                } else {
+                    val numeralCells = MusicTables.loweredNumerals[tuplet]?.let { 1 }
+                        ?: tuplet.toString().count { MusicTables.digitLower[it] != null }
+                    need += 2 + numeralCells
+                }
             }
         }
         if (info.isRest) return need

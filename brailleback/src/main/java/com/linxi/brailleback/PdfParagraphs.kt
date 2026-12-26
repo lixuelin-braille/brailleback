@@ -96,7 +96,13 @@ object PdfParagraphs {
             return rawNext.length > next.length && rawNext.startsWith("  ")
         }
 
-        if (previousEnd.isDigit()) return true
+        if (previousEnd.isDigit()) {
+            // 数字收尾不无条件断段：上下两行都排满、下行没有明显变短，视为段内
+            // 数字换行继续拼接；下行明显变短（页码 / 标题 / 缩进新段）才断段。
+            val previousFull = body > 0 && previousWidth >= body * FULL_LINE_RATIO
+            val nextMuchShorter = visualWidth(next) < previousWidth * SHORT_LINE_RATIO
+            return nextMuchShorter || !previousFull
+        }
         // 短得像个标题、又不以标点收尾：自己成段。
         return body > 0 && visualWidth(next) < body * 0.5 && !endsSentence(next)
     }

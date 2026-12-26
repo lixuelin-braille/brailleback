@@ -37,16 +37,17 @@ internal fun BrailleReaderActivity.openMathDocument(uri: Uri) {
     lifecycleScope.launch {
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
-                val source = extractForMath(uri, title)
+                val extracted = extractForMath(uri, title)
                 val provider = AndroidChineseBrailleProvider(applicationContext)
-                try {
-                    MathBookSource.build(source, provider, dotsPerCell = 6)
+                val book = try {
+                    MathBookSource.build(extracted.text, provider, dotsPerCell = 6)
                 } finally {
                     provider.close()
                 }
+                book to extracted.formulaFallbacks
             }
         }
-        outcome.onSuccess { book ->
+        outcome.onSuccess { (book, formulaFallbacks) ->
             if (book.brailleText.isBlank()) {
                 Toast.makeText(
                     this@openMathDocument,
@@ -72,13 +73,25 @@ internal fun BrailleReaderActivity.openMathDocument(uri: Uri) {
             // 只能靠这里记下的类型，否则同一本书在架上一会儿是 Word 一会儿是数学。
             // 必须放在 setBrailleStream 之后：书是那一步才记进书架的。
             BookshelfController.recordKind(this@openMathDocument, uri.toString(), BookKind.MATH)
-            if (book.emptyLines > 0) {
-                // 整行没出方（多半是表内没有的符号）：说清楚，别让用户以为书缺了一页。
-                Toast.makeText(
-                    this@openMathDocument,
-                    getString(R.string.math_book_lines_untranslated, book.emptyLines),
-                    Toast.LENGTH_LONG,
-                ).show()
+            val notes = buildList {
+                if (book.emptyLines > 0) {
+                    add(getString(R.string.math_book_lines_untranslated, book.emptyLines))
+                }
+                if (book.failedCount > 0) {
+                    add(
+                        getString(
+                            R.string.math_book_failed_sample,
+                            book.failedCount,
+                            book.failedSample ?: "",
+                        ),
+                    )
+                }
+                if (formulaFallbacks.isNotEmpty()) {
+                    add(formulaFallbackNote(formulaFallbacks))
+                }
+            }
+            if (notes.isNotEmpty()) {
+                Toast.makeText(this@openMathDocument, notes.joinToString("；"), Toast.LENGTH_LONG).show()
             }
             Log.d(
                 BrailleReaderActivity.LOG_TAG,
@@ -92,26 +105,52 @@ internal fun BrailleReaderActivity.openMathDocument(uri: Uri) {
     }
 }
 
+/** 抽取结果 + Word 公式退回明细（原因在 [EbookTextExtractor.FormulaFallbackReason] 里细分）。 */
+private data class MathExtraction(
+    val text: String,
+    val formulaFallbacks: List<EbookTextExtractor.FormulaFallback>,
+)
+
 /** 与数学页同一套抽取口径：Word / EPUB / HTML / MD 走阅读器抽取器，其余按纯文本解码。 */
-private fun BrailleReaderActivity.extractForMath(uri: Uri, name: String): String {
+private fun BrailleReaderActivity.extractForMath(uri: Uri, name: String): MathExtraction {
     val bytes = if (uri.scheme == "file") {
         File(uri.path ?: fail("文件路径为空")).readBytes()
     } else {
         readAllBytes(uri)
     }
     if (!EbookTextExtractor.supports(name)) {
-        return when (val decoded = MathFileImport.decode(bytes)) {
+        val text = when (val decoded = MathFileImport.decode(bytes)) {
             is ImportOutcome.Ok -> decoded.text
             ImportOutcome.Empty -> ""
             ImportOutcome.TooLarge -> fail(getString(R.string.math_bs_document_too_large))
             is ImportOutcome.Failed -> fail(decoded.reason)
         }
+        return MathExtraction(text, emptyList())
     }
     return when (val extracted = EbookTextExtractor.extract(bytes, name)) {
-        is EbookTextExtractor.Result.Success -> extracted.text
+        is EbookTextExtractor.Result.Success -> MathExtraction(extracted.text, extracted.formulaFallbacks)
         is EbookTextExtractor.Result.Failure ->
             fail(getString(R.string.math_bs_document_failed, failureText(extracted)))
     }
+}
+
+/** Word 公式退回说明：按原因计数拼一句，比统一报「有空公式」能定位卡在哪一步。 */
+private fun BrailleReaderActivity.formulaFallbackNote(
+    fallbacks: List<EbookTextExtractor.FormulaFallback>,
+): String {
+    val counts = fallbacks.groupingBy { it.reason }.eachCount()
+    val reasons = buildList {
+        counts[EbookTextExtractor.FormulaFallbackReason.OMML_CONVERT_FAILED]?.let {
+            add("${getString(R.string.math_formula_reason_parse)}×$it")
+        }
+        counts[EbookTextExtractor.FormulaFallbackReason.MATHML_ENCODE_FAILED]?.let {
+            add("${getString(R.string.math_formula_reason_encode)}×$it")
+        }
+        counts[EbookTextExtractor.FormulaFallbackReason.EMPTY_FORMULA]?.let {
+            add("${getString(R.string.math_formula_reason_empty)}×$it")
+        }
+    }
+    return getString(R.string.math_book_formula_fallback, fallbacks.size, reasons.joinToString("、"))
 }
 
 /** 失败统一从这里出去，调用方只需一个 catch。 */
