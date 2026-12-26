@@ -62,6 +62,9 @@ internal fun DefaultNavigationMode.onPanLeftOverflowInternal(content: Content): 
         if (tryHorizontalPageTurn(currentNode, false)) {
             return true
         }
+        if (tryHorizontalPageTurn(currentNode, false)) {
+            return true
+        }
 
         firstNode = AccessibilityNodeInfoUtils.refreshNode(
                 content.getFirstNode())

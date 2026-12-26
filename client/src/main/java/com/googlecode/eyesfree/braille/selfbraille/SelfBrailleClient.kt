@@ -29,6 +29,7 @@ import android.os.IBinder
 import android.os.Message
 import android.os.RemoteException
 import android.util.Log
+import com.googlecode.eyesfree.braille.display.RebindBackoff
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 
@@ -51,6 +52,13 @@ class SelfBrailleClient(context: Context, private val mAllowDebugService: Boolea
 
     /** Protected by synchronizing on mHandler. */
     private var mNumFailedBinds = 0
+
+    /**
+     * 绑定失败进入低频档时回调一次（[Int] 为累计失败次数）。
+     * 供宿主记录错误状态；只在「快速退避 → 低频档」的切换点触发一次，
+     * 后续周期回连不再重复回调。
+     */
+    var errorListener: ((attempt: Int, lowFrequency: Boolean) -> Unit)? = null
 
     init {
         doBindService()
@@ -175,10 +183,18 @@ class SelfBrailleClient(context: Context, private val mAllowDebugService: Boolea
     private inner class SelfBrailleHandler : Handler() {
         fun scheduleRebind() {
             synchronized(this) {
-                if (mNumFailedBinds < MAX_REBIND_ATTEMPTS) {
-                    val delay = REBIND_DELAY_MILLIS shl mNumFailedBinds
-                    sendEmptyMessageDelayed(MSG_REBIND_SERVICE, delay.toLong())
-                    ++mNumFailedBinds
+                if (mShutdown) {
+                    return
+                }
+                val wasLowFrequency = RebindBackoff.isLowFrequency(mNumFailedBinds)
+                val delay = RebindBackoff.delayFor(mNumFailedBinds)
+                sendEmptyMessageDelayed(MSG_REBIND_SERVICE, delay)
+                ++mNumFailedBinds
+                if (!wasLowFrequency && RebindBackoff.isLowFrequency(mNumFailedBinds)) {
+                    // 封顶后转分钟级低频回连；错误态只在切换点上报一次，避免每轮刷屏。
+                    Log.e(LOG_TAG,
+                        "Bind failed after $mNumFailedBinds attempts; switching to low-frequency rebind")
+                    errorListener?.invoke(mNumFailedBinds, true)
                 }
             }
         }
@@ -230,9 +246,7 @@ class SelfBrailleClient(context: Context, private val mAllowDebugService: Boolea
             (0xB6).toByte(), (0x99).toByte(), (0x1C).toByte(), (0x76).toByte(),
             (0xEC).toByte(), (0xA4).toByte(), (0x44).toByte(), (0x61).toByte())
 
-        /** Delay before the first rebind attempt on bind error or service disconnect. */
-        private const val REBIND_DELAY_MILLIS = 500
-        private const val MAX_REBIND_ATTEMPTS = 5
+        /** 退避节奏统一走 RebindBackoff：快速指数退避封顶后转分钟级低频回连。 */
 
         private const val MSG_REBIND_SERVICE = 1
         private const val MSG_UNBIND_SERVICE = 2

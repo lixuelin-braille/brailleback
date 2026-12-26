@@ -49,7 +49,10 @@ internal fun BrailleBackService.initializeDependencies() {
     // 全部先落局部再赋给属性：构建 NodeBrailler 时直接用这两份引用，
     // 不必在构造函数参数里塞断言（属性本身不参与智能转换）。
     feedbackManager = FeedbackManager(this)
-    translatorManager = TranslatorManager(this)
+    val translator = TranslatorManager(this)
+    translatorManager = translator
+    // 翻译器失败提示走统一播报通道；反馈器已在前面建好，这里接上。
+    translator.announcer = { message -> feedbackManager?.announce(message) }
     val selfBraille = SelfBrailleManager()
     selfBrailleManager = selfBraille
     val rules = BrailleRuleRepository(this)
@@ -160,17 +163,35 @@ internal fun BrailleBackService.initializeNavigationMode() {
             this /*searchStateListener*/,
             labelManager)
 
-    // Create separate BrailleMenuNavigationMode.
-    brailleMenuNavigationMode =
-        BrailleMenuNavigationMode(
-            dm,
-            this /*accessibilityService*/,
-            feedback,
-            requireNotNull(labelManager) { "labelManager 尚未初始化" },
-            this /*brailleMenuListener*/)
+    // Create separate BrailleMenuNavigationMode. 标签提供方构造失败（签名不匹配等）
+    // 时留 null：菜单模式整体跳过，不阻断默认 / IME / 搜索导航链路。
+    // 降级判据见 NavigationModeGuard（纯 JVM 可测）。
+    val labels = labelManager
+    if (labels == null) {
+        brailleMenuNavigationMode = null
+        LogUtils.log(this, Log.ERROR,
+            "Label manager unavailable; braille menu navigation mode skipped")
+    } else {
+        brailleMenuNavigationMode =
+            BrailleMenuNavigationMode(
+                dm,
+                this /*accessibilityService*/,
+                feedback,
+                labels,
+                this /*brailleMenuListener*/)
+    }
 }
 
 internal fun BrailleBackService.shutdownDependencies() {
+    // 关闭前先对当前导航模式 onDeactivate：摘事件监听、释放搜索叠加层 /
+    // IME 回退；搜索与菜单模式也显式摘一遍，保证对称释放。
+    modeSwitcher?.onDeactivate()
+    searchNavigationMode?.onDeactivate()
+    brailleMenuNavigationMode?.onDeactivate()
+    modeSwitcher = null
+    searchNavigationMode = null
+    brailleMenuNavigationMode = null
+
     // 先摘引用再关闭：关闭过程中若回调重入，也不会再拿到半关闭的对象。
     val dm = displayManager
     displayManager = null

@@ -9,12 +9,26 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import com.googlecode.eyesfree.utils.SettingsStore
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 import com.googlecode.eyesfree.braille.translate.TableInfo
 import com.googlecode.eyesfree.braille.translate.TranslatorClient
 import com.googlecode.eyesfree.utils.LogUtils
 import java.util.Collections
 import java.util.Locale
+
+/** 翻译器初始化阶段的可查询状态。 */
+enum class TranslatorState {
+    /** 尚未收到翻译服务的初始化结果。 */
+    NOT_READY,
+
+    /** 翻译表清单与翻译器已就绪。 */
+    READY,
+
+    /** 初始化失败；后台低频重试中。 */
+    FAILED,
+}
 
 /**
  * Keeps track of the current braille translator as determined by the current
@@ -38,6 +52,7 @@ class TranslatorManager(context: Context) :
         fun onTablesChanged()
     }
 
+    private val mContext: Context = context
     private val mPrefBrailleTableKey: String
     private val mLegacySixDotBrailleTableKey: String
     private val mPrefContractedModeKey: String
@@ -60,6 +75,44 @@ class TranslatorManager(context: Context) :
     /** 默认表选择记忆（翻译器与界面标签共用同一口径）；偏好/语言变化时失效。 */
     private var mDefaultTableSelector: DefaultTableSelector<TableInfo>? = null
 
+    /** 初始化阶段状态，供连接诊断页 / 调用方查询。 */
+    @Volatile
+    private var mState = TranslatorState.NOT_READY
+    /** 失败播报是否已发过；同一轮失败只播报一次，不在每次刷新时重复喊。 */
+    private var mFailureAnnounced = false
+    @Volatile
+    private var mShutdown = false
+    private var mLastConfiguration: Configuration? = null
+    private val mRetryHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * 失败提示播报通道；由服务装配层在 FeedbackManager 建好后接上。
+     * 未接时只写内部日志，不影响翻译主链路。
+     */
+    @Volatile
+    var announcer: ((CharSequence) -> Unit)? = null
+
+    private val mRetryRunnable = Runnable {
+        if (mShutdown || mState == TranslatorState.READY) {
+            return@Runnable
+        }
+        // 翻译服务可能在客户端停止快速重绑之后又恢复：轮询表清单能否取回。
+        if (mTranslatorClient.getTables() != null) {
+            mClientInitialized = true
+            mState = TranslatorState.READY
+            mFailureAnnounced = false
+            val config = mLastConfiguration
+            if (config != null) {
+                onConfigurationChanged(config)
+            } else {
+                updateTranslators()
+            }
+            callOnTablesChangedListeners()
+        } else {
+            scheduleRetry()
+        }
+    }
+
     init {
         mPrefBrailleTableKey = context.getString(R.string.pref_braille_table_key)
         mLegacySixDotBrailleTableKey =
@@ -76,11 +129,17 @@ class TranslatorManager(context: Context) :
             object : TranslatorClient.OnInitListener {
                 override fun onInit(status: Int) {
                     if (status != TranslatorClient.SUCCESS) {
+                        mState = TranslatorState.FAILED
                         LogUtils.log(this@TranslatorManager, Log.ERROR,
                             "Couldn't initialize braille translator")
+                        announceFailureOnce()
+                        scheduleRetry()
                         return
                     }
                     mClientInitialized = true
+                    mState = TranslatorState.READY
+                    mFailureAnnounced = false
+                    cancelRetry()
                     onConfigurationChanged(context.resources.configuration)
                 }
             })
@@ -89,6 +148,9 @@ class TranslatorManager(context: Context) :
     /** Frees resources used by this instance, most notably the connection to
      * the translation service. */
     fun shutdown() {
+        mShutdown = true
+        cancelRetry()
+        mRetryHandler.removeCallbacksAndMessages(null)
         mSharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
         mTranslatorClient.destroy()
         mClientInitialized = false
@@ -96,6 +158,30 @@ class TranslatorManager(context: Context) :
         mDefaultTableSelector = null
         mTranslator = null
         mUncontractedTranslator = null
+        mState = TranslatorState.NOT_READY
+        mFailureAnnounced = false
+    }
+
+    /** 翻译器当前初始化状态（可查询，供诊断页展示）。 */
+    fun getState(): TranslatorState = mState
+
+    /** 翻译器是否真正可取用：状态就绪且主翻译器非空。 */
+    fun isReady(): Boolean =
+        mState == TranslatorState.READY && mTranslator != null
+
+    private fun scheduleRetry() {
+        cancelRetry()
+        mRetryHandler.postDelayed(mRetryRunnable, RETRY_INTERVAL_MILLIS)
+    }
+
+    private fun cancelRetry() {
+        mRetryHandler.removeCallbacks(mRetryRunnable)
+    }
+
+    private fun announceFailureOnce() {
+        if (mFailureAnnounced) return
+        mFailureAnnounced = true
+        announcer?.invoke(mContext.getString(R.string.translator_not_ready))
     }
 
     /** Adds a listener to be called when the translation tables have changed. */
@@ -132,6 +218,7 @@ class TranslatorManager(context: Context) :
     /** Reevaluates what should be the current translation table based on the
      * new configuration. */
     fun onConfigurationChanged(newConfiguration: Configuration) {
+        mLastConfiguration = newConfiguration
         if (!mClientInitialized || newConfiguration.locale == mLocale) {
             return
         }
@@ -487,5 +574,10 @@ class TranslatorManager(context: Context) :
         if (legacy != null && legacy != mTableValueDefault) {
             mSharedPreferences.edit().putString(mPrefBrailleTableKey, legacy).apply()
         }
+    }
+
+    private companion object {
+        /** 初始化失败后的后台低频重试间隔（分钟级，避免频繁唤醒）。 */
+        const val RETRY_INTERVAL_MILLIS = 60_000L
     }
 }

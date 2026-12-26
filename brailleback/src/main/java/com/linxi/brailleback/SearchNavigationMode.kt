@@ -56,8 +56,15 @@ internal class SearchNavigationMode @JvmOverloads constructor(
     }
 
     private val mQueryText = StringBuilder()
-    private val mSearchOverlay: SearchOverlay =
-            overlayOverride ?: SearchOverlay(mAccessibilityService, mQueryText)
+    // 叠加层在 onDeactivate 后释放引用；再次激活时按需重建。
+    private var mSearchOverlay: SearchOverlay? = null
+
+    private fun overlay(): SearchOverlay {
+        mSearchOverlay?.let { return it }
+        val created = overlayOverride ?: SearchOverlay(mAccessibilityService, mQueryText)
+        mSearchOverlay = created
+        return created
+    }
 
     private var mActive = false
 
@@ -97,7 +104,7 @@ internal class SearchNavigationMode @JvmOverloads constructor(
 
         // Update display.
         brailleMatchedOrFocusedNode()
-        mSearchOverlay.show()
+        overlay().show()
     }
 
     override fun onDeactivate() {
@@ -105,7 +112,9 @@ internal class SearchNavigationMode @JvmOverloads constructor(
         mInitialNode.clear()
         mMatchedNode.clear()
         mQueryText.setLength(0)
-        mSearchOverlay.hide()
+        // 释放叠加层引用：关闭后不再持有窗口视图，避免泄漏。
+        mSearchOverlay?.hide()
+        mSearchOverlay = null
     }
 
     /**
@@ -269,7 +278,7 @@ internal class SearchNavigationMode @JvmOverloads constructor(
         val initLength = mQueryText.length
         mQueryText.append(newText)
         if (evaluateSearch()) {
-            mSearchOverlay.refreshOverlay()
+            overlay().refreshOverlay()
             return true
         }
         // Search failed, go back to old text.
@@ -341,7 +350,7 @@ internal class SearchNavigationMode @JvmOverloads constructor(
         if (length > 0) {
             mQueryText.deleteCharAt(mQueryText.length - 1)
             brailleMatchedOrFocusedNode()
-            mSearchOverlay.refreshOverlay()
+            overlay().refreshOverlay()
         } else {
             syncBackToInitial()
             finishSearch()
@@ -365,7 +374,7 @@ internal class SearchNavigationMode @JvmOverloads constructor(
         mQueryText.clear()
         mQueryText.append(kept)
         brailleMatchedOrFocusedNode()
-        mSearchOverlay.refreshOverlay()
+        overlay().refreshOverlay()
         return true
     }
 

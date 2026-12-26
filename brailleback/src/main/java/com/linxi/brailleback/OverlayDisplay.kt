@@ -277,6 +277,10 @@ class OverlayDisplay(
         }
 
         protected override fun handleMessage(msg: Message, parent: OverlayDisplay) {
+            // 关闭后丢弃刷新 / 输入消息；MSG_HIDE 放行，保证关闭时叠加层能真正藏掉。
+            if (parent.mShutdown && msg.what != MSG_HIDE) {
+                return
+            }
             when (msg.what) {
                 MSG_SHOW -> handleShow(parent)
                 MSG_HIDE -> handleHide()
@@ -298,6 +302,8 @@ class OverlayDisplay(
                 it.hide()
                 mOverlay = null
             }
+            // 隐藏后清掉排队中的刷新 / 输入消息：它们不能再把叠加层重新画出来。
+            removeCallbacksAndMessages(null)
         }
 
         private fun handleDisplayDots() {

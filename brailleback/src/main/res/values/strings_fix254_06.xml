@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- 06 分区（无障碍服务 / 点显连接 / 导航）修复文案 -->
+
+    <!-- 翻译器初始化失败后，后台低频重试期间向用户播报一次。 -->
+    <string name="translator_not_ready">Braille translation service is not ready. Retrying in the background.</string>
+
+</resources>

@@ -221,17 +221,21 @@ class BrailleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
             brailleIndex < mBrailleToTextPositions.size
         ) {
             val brailleStart = brailleIndex
-            val textStart = mBrailleToTextPositions[brailleStart]
+            val rawStart = mBrailleToTextPositions[brailleStart]
+            // 起点夹紧到合法区间：负起点按 0 处理，越界到文本长度之后也收成末尾，
+            // 杜绝 measureText / drawText 用非法下标越界。
+            val textStart = clampTextStart(rawStart, mText.length)
             do {
                 brailleIndex++
             } while (brailleIndex < mBrailleToTextPositions.size &&
-                mBrailleToTextPositions[brailleIndex] <= textStart)
+                mBrailleToTextPositions[brailleIndex] <= rawStart)
             val brailleEnd = brailleIndex
-            val textEnd = if (brailleEnd < mBrailleToTextPositions.size) {
+            val rawEnd = if (brailleEnd < mBrailleToTextPositions.size) {
                 mBrailleToTextPositions[brailleEnd]
             } else {
                 mText.length
             }
+            val textEnd = clampTextEnd(rawEnd, textStart, mText.length)
 
             val clipLeft = mOuterWidth * brailleStart
             val clipRight = mOuterWidth * brailleEnd
@@ -309,6 +313,14 @@ class BrailleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     companion object {
         private const val HIGHLIGHT_TIME_MS = 300
         private const val DIMMED_ALPHA = 0x40
+
+        /** 起点夹紧到 `[0, textLength]`：负数按 0，越界按末尾。纯逻辑，便于单测。 */
+        internal fun clampTextStart(rawStart: Int, textLength: Int): Int =
+            rawStart.coerceIn(0, textLength)
+
+        /** 终点夹紧到 `[textStart, textLength]`：保证起点 ≤ 终点。纯逻辑，便于单测。 */
+        internal fun clampTextEnd(rawEnd: Int, textStart: Int, textLength: Int): Int =
+            maxOf(textStart, rawEnd.coerceIn(0, textLength))
         private val DOT_POSITIONS = floatArrayOf(
             0.0f, 0.00f, // dot 1
             0.0f, 0.33f, // dot 2

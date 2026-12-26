@@ -87,10 +87,22 @@ class Content @JvmOverloads constructor(text: CharSequence? = null) {
     private var headingLevel = 0
     private var editable = false
 
+    /**
+     * 本次内容是否走了「翻译器为空」的兜底路径。
+     *
+     * 翻译器未就绪时不能静默出一屏空白：这个标记保留兜底状态，供上层
+     * （诊断 / 重试提示）识别当前内容没有经过翻译；原始文本仍保留在 [text] 中。
+     */
+    private var translationUnavailable = false
+
     fun setText(textArg: CharSequence?): Content {
         text = textArg
+        translationUnavailable = false
         return this
     }
+
+    /** 内容是否因翻译器缺失而走了空翻译兜底。 */
+    fun isTranslationUnavailable(): Boolean = translationUnavailable
 
     fun getText(): CharSequence? {
         return text
@@ -232,6 +244,9 @@ class Content @JvmOverloads constructor(text: CharSequence? = null) {
         computerBrailleAtCursor: Boolean
     ): TranslationResult {
         if (translator == null) {
+            // 翻译器缺失：保留原始文本与兜底状态，不静默清空；提示由服务侧
+            // 翻译器就绪状态通道统一播报，避免每次刷新重复喊。
+            translationUnavailable = true
             return createEmptyTranslation(text)
         }
         // 原实现假定「有翻译器就一定有文本」，空文本会直接 NPE。

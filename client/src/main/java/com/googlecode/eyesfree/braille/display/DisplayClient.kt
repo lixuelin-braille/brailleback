@@ -37,9 +37,7 @@ class DisplayClient(context: Context) : Display {
         const val ACTION_DISPLAY_SERVICE =
             "com.googlecode.eyesfree.braille.service.ACTION_DISPLAY_SERVICE"
 
-        /** Delay before the first rebind attempt on bind error or service disconnect. */
-        private const val REBIND_DELAY_MILLIS = 500
-        private const val MAX_REBIND_ATTEMPTS = 5
+        // 退避节奏统一走 RebindBackoff：快速指数退避封顶后转分钟级低频回连。
 
         private const val MSG_REPORT_CONNECTION_STATE = 1
         private const val MSG_REPORT_CONNECTION_CHANGE_PROGRESS = 2
@@ -324,15 +322,19 @@ class DisplayClient(context: Context) : Display {
 
         fun scheduleRebind() {
             synchronized(this) {
-                if (mNumFailedBinds < MAX_REBIND_ATTEMPTS) {
-                    val delay = REBIND_DELAY_MILLIS shl mNumFailedBinds
-                    sendEmptyMessageDelayed(MSG_REBIND_SERVICE, delay.toLong())
-                    ++mNumFailedBinds
-                    Log.w(LOG_TAG, String.format(
-                        "Will rebind to braille service in %d ms.", delay))
-                } else {
+                if (mShutdown) {
+                    return
+                }
+                val wasLowFrequency = RebindBackoff.isLowFrequency(mNumFailedBinds)
+                val delay = RebindBackoff.delayFor(mNumFailedBinds)
+                sendEmptyMessageDelayed(MSG_REBIND_SERVICE, delay)
+                ++mNumFailedBinds
+                // 刚从快速退避进入低频档时上报一次错误态；之后靠周期回连，
+                // 不再每轮重复报 STATE_ERROR，避免状态/播报抖动。
+                if (!wasLowFrequency && RebindBackoff.isLowFrequency(mNumFailedBinds)) {
                     reportConnectionState(Display.STATE_ERROR, null)
                 }
+                Log.w(LOG_TAG, "Will rebind to braille service in $delay ms.")
             }
         }
 

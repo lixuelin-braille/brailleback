@@ -188,6 +188,7 @@ internal class DefaultNavigationMode(
                 FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
     }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount") // 点显器命令分发表：每个分支只调用一个动作，拆开反而增加跳转
     override fun onMappedInputEvent(event: BrailleInputEvent,
                                     content: Content): Boolean {
         return when (event.command) {
@@ -307,6 +308,7 @@ internal class DefaultNavigationMode(
         // Nothing to do.
     }
 
+    @Suppress("CyclomaticComplexMethod", "ReturnCount") // 无障碍事件路由：触摸/悬停/滚动/焦点各一支，分支多但彼此独立
     override fun onAccessibilityEvent(event: AccessibilityEvent): Boolean {
         // 自家阅读器前台时，点显器显示什么、按键做什么都由阅读器自己管：
         // 服务侧再按读屏焦点送一次显，会把阅读器正在铺的正文或查找命中预览
