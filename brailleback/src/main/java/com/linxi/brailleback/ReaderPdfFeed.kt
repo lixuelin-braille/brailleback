@@ -6,8 +6,8 @@
  * 口径：
  * - PdfOcrActivity 每批只认几页就先给正文；它把「这本 PDF 是谁、下一批从第几页起」
  *   作为 extra 交给阅读器，阅读器记成 [PdfFeed]。
- * - 正文翻成盲文后（用户已经能读第一屏）才开始后台续认，一批 6 页；
- *   上一批的翻译落完再开下一批，绝不并发追加（流尾顺序会乱）。
+ * - 正文一能读（原文模式或翻译完成）就开始后台续认，一批 6 页；
+ *   原文模式直接接到阅读流尾部，翻译模式等上一批翻完再开下一批，绝不并发追加。
  * - 追加只动流尾：位置原地不动、不重翻全书，读前面的人感觉不到。
  * - 不播报进度：读屏中途插话就是打断正文；用户读到文末时自然有内容接上。
  * - 用户先滑到文末也只是把同一套续认提前触发，不会开出两路。
@@ -81,12 +81,11 @@ internal fun BrailleReaderActivity.enablePdfFeedAuto() {
 internal fun BrailleReaderActivity.continuePdfFeed(): Boolean {
     val feed = mPdfFeed ?: return false
     if (!feed.hasMore) return false
-    if (!mIsTranslated) {
-        // 原文流还没翻成盲文，追加点位没有落点；先说清楚，别让用户以为后面没内容。
-        announce(getString(R.string.pdf_feed_translator_pending))
+    mPdfFeedAuto = true
+    if (mPdfFeedBusy || mPdfFeedTranslating || mTranslating) {
+        announce(getString(R.string.pdf_feed_still_recognizing))
         return true
     }
-    mPdfFeedAuto = true
     pumpPdfFeed()
     return true
 }
@@ -94,7 +93,7 @@ internal fun BrailleReaderActivity.continuePdfFeed(): Boolean {
 /** 空闲就再认一批；上一批的翻译还没落完就等它（翻译完成会回调再来）。 */
 internal fun BrailleReaderActivity.pumpPdfFeed() {
     val feed = mPdfFeed ?: return
-    if (mPdfFeedBusy || mPdfFeedTranslating || !mIsTranslated) return
+    if (mPdfFeedBusy || mPdfFeedTranslating || mTranslating) return
     if (!feed.hasMore) {
         mPdfFeedAuto = false
         return
@@ -177,6 +176,22 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
         return
     }
     val delta = sep + text + "\n\n"
+    val base = mSourceText.length
+    val textBase = base + sep.length
+    if (!mIsTranslated) {
+        // 汉字书按原文直接读，不经过盲文翻译：新批次直接接到原文流尾部，接着认下一批。
+        if (pageStarts.isNotEmpty()) {
+            mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { textBase + pageStarts[it] }
+        }
+        appendSourceText(delta)
+        appendPlainTextStream(delta)
+        mAnnouncedEnd = false
+        Log.i(BrailleReaderActivity.LOG_TAG,
+            "pdf feed appended source: +${delta.length} total=${mSourceText.length} " +
+                "next=${mPdfFeed?.nextPage}")
+        pumpPdfFeed()
+        return
+    }
     val translator = mTranslatorManager.getTranslator()
     if (translator == null) {
         mPdfFeedAuto = false
@@ -184,9 +199,7 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
         return
     }
     // 这一批在全书原文里的起点：逐段翻译给的是「批内下标」，直接追进表会全指到书开头。
-    val base = mSourceText.length
     if (pageStarts.isNotEmpty()) {
-        val textBase = base + sep.length
         mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { textBase + pageStarts[it] }
     }
     appendSourceText(delta)

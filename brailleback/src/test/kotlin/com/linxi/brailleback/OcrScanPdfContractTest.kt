@@ -50,4 +50,21 @@ class OcrScanPdfContractTest {
         assertTrue(translation.contains("readScannedPrefix"))
         assertTrue(translation.contains("markScannedPrefix"))
     }
+
+    @Test
+    fun sourceTextReaderContinuesPdfOcrInBackground() {
+        val loader = text(base + "ReaderFileLoader.kt")
+        assertTrue(loader.contains("enablePdfFeedAuto()"))
+        val feed = text(base + "ReaderPdfFeed.kt")
+        assertTrue(feed.contains("appendPlainTextStream(delta)"))
+        assertTrue(feed.contains("appendSourceText(delta)"))
+        assertTrue(feed.contains("mPdfFeedBusy || mPdfFeedTranslating || mTranslating"))
+        assertTrue(!feed.contains("|| !mIsTranslated"))
+    }
+
+    @Test
+    fun ocrKeepsLongLineNaturalWidth() {
+        val models = text(base + "ocr/OcrModels.kt")
+        assertTrue(models.contains("const val REC_MAX_WIDTH = 640"))
+    }
 }

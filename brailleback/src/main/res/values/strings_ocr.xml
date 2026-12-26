@@ -40,7 +40,7 @@
     <string name="pdf_ocr_no_pages">This PDF has no pages</string>
     <string name="pdf_ocr_open_failed">Cannot open this PDF: %1$s</string>
     <string name="pdf_ocr_empty_page">No text found on this page</string>
-    <string name="pdf_feed_translator_pending">Translation is not ready, try scrolling again later</string>
+    <string name="pdf_feed_still_recognizing">Still recognizing the next pages, try again shortly</string>
     <string name="braille_reader_goto_pdf_title">Go to PDF page</string>
     <string name="braille_reader_goto_pdf_hint">Pages 1 to %1$d are recognised; enter a page</string>
     <string name="pdf_page_not_recognized">Later pages are not recognised yet; only page %1$d is available</string>

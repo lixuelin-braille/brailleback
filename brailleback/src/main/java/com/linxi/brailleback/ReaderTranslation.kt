@@ -100,6 +100,30 @@ internal fun BrailleReaderActivity.appendSourceText(delta: String) {
     }
 
     /**
+     * 原文模式下把扫描件新认出来的正文接到阅读流尾部。
+     *
+     * 原文流没有盲文翻译这一步，直接追加同样的明眼文字；当前阅读位置保持在原段，
+     * 只让可读范围往下长，用户接着往后滑就能读到新批次，不会被拽回页首。
+     */
+internal fun BrailleReaderActivity.appendPlainTextStream(delta: String) {
+        val plain = BrailleFileDecoder.toPlainReadingStream(delta)
+        if (plain.isEmpty()) return
+        val before = mStream.length
+        val stream = mStream
+        mStream = if (stream is BrailleCellStream) {
+            stream.appendCells(plain)
+        } else {
+            stream.sliceOf(0) + plain
+        }
+        mParagraphIndex = null
+        rebuildPageOffsetsIncremental(keepPosition = true)
+        showPage(resetScroll = false)
+        Log.i(BrailleReaderActivity.LOG_TAG,
+            "append source stream: +${plain.length} stream=$before->${mStream.length} " +
+                "units=${totalUnits()} pos=$mOffset")
+    }
+
+    /**
      * 上次读到的位置可能还没翻到：记住目标偏移，等流长够了再一次性回去，
      * 免得刚开书就停在「还没翻完的部分末尾」。
      */

@@ -99,9 +99,10 @@ class OcrPipelineTest {
     }
 
     @Test
-    fun recWidthKeepsAspectRatioAndCapsAt320() {
+    fun recWidthKeepsAspectRatioAndCapsAt640() {
         assertEquals(300, OcrPreprocess.recWidth(300, 48))
-        assertEquals(320, OcrPreprocess.recWidth(2000, 100))
+        assertEquals(640, OcrPreprocess.recWidth(4000, 100))
+        assertEquals(640, OcrPreprocess.recWidth(2000, 100))
         assertEquals(96, OcrPreprocess.recWidth(96, 48))
     }
 

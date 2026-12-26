@@ -543,6 +543,8 @@ internal fun BrailleReaderActivity.showSourceText(
         mSourceKind = ReaderSourceKind.TEXT
         setBrailleStream(text, name, uri, resetPosition, targetOffset,
             isTranslated = false)
+        // 扫描件正文已经能读：立刻开始后台续认，不等用户翻到末尾或重新点进来。
+        enablePdfFeedAuto()
 }
 
     /**

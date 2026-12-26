@@ -38,7 +38,7 @@
     <string name="pdf_ocr_no_pages">这个 PDF 没有页面</string>
     <string name="pdf_ocr_open_failed">打不开这个 PDF：%1$s</string>
     <string name="pdf_ocr_empty_page">本页没有识别到文字</string>
-    <string name="pdf_feed_translator_pending">翻译还没就绪，请稍后再往后翻</string>
+    <string name="pdf_feed_still_recognizing">后面还在识别，请稍后再往后翻</string>
     <string name="braille_reader_goto_pdf_title">跳到原 PDF 页码</string>
     <string name="braille_reader_goto_pdf_hint">已识别第 1 至 %1$d 页，输入页码</string>
     <string name="pdf_page_not_recognized">后面的页还没识别，目前只能到第 %1$d 页</string>
