@@ -38,40 +38,78 @@ object ParagraphIndent {
      * 的续行，贸然缩进会伪造段首。
      */
     fun findStarts(text: CharSequence): IntArray {
+        val blank = findStarts(text, minNewlines = 2)
+        // 微信读书这类整页正文以空行分段；但晨光阅读等整页文本只用单个
+        // 换行分段。若全文几乎没有空行、却有很多单换行，就把单换行也当
+        // 段界；含有成片空行分段的文本仍保持“单换行是软换行”的旧规则。
+        if (text.length < MIN_READING_LENGTH) {
+            return blank
+        }
+        val any = findStarts(text, minNewlines = 1)
+        if (blank.isEmpty() && any.isNotEmpty()) {
+            return any
+        }
+        if (any.size >= blank.size * 3 && any.size > blank.size) {
+            return any
+        }
+        return blank
+    }
+
+    private fun findStarts(text: CharSequence, minNewlines: Int): IntArray {
         val starts = ArrayList<Int>()
         var i = 0
         while (i < text.length) {
-            if (text[i] == '\n') {
-                var j = i + 1
-                var newlines = 1
-                while (j < text.length) {
-                    val c = text[j]
-                    if (c == '\n') {
-                        newlines++
-                        j++
-                    } else if (c == ' ' || c == '\t' || c == '\u00A0' || c == '\u3000') {
-                        j++
-                    } else {
-                        break
-                    }
-                }
-                if (newlines >= 2 && j < text.length) {
-                    starts.add(j)
-                }
-                i = j
-            } else {
+            if (text[i] != '\n') {
                 i++
+                continue
             }
+            var j = i + 1
+            var newlines = 1
+            while (j < text.length) {
+                val c = text[j]
+                if (c == '\n') {
+                    newlines++
+                    j++
+                } else if (c == ' ' || c == '\t' || c == '\u00A0' || c == '\u3000') {
+                    j++
+                } else {
+                    break
+                }
+            }
+            if (newlines >= minNewlines && j < text.length) {
+                starts.add(j)
+            }
+            i = j
         }
         return starts.toIntArray()
     }
 
+    private data class IndentEdit(
+        val rangeStart: Int,
+        val rangeEnd: Int,
+        val textStart: Int,
+    )
+
+    private fun isIndentSpace(ch: Char): Boolean =
+        ch == ' ' || ch == '\t' || ch == '\u00A0' || ch == '\u3000'
+
     /**
-     * 在每个段首插入 [INDENT_CELLS] 个空白方，并同步平移双向映射与光标。
+     * 段落分隔用的换行符（`\n` / `\r`）在 liblouis 表里也会翻成空方。
+     * 微信读书页面的段间是空行，这些换行空方要和段落标记合并，不能
+     * 在段首叠加成四方。
+     */
+    private fun isParagraphGapChar(ch: Char): Boolean =
+        isIndentSpace(ch) || ch == '\n' || ch == '\r'
+
+    /**
+     * 在每个段首整理出恰好 [INDENT_CELLS] 个空白方，并同步平移双向映射与光标。
      *
-     * 段首字符的 `textToBraillePositions` 正好指向插入点之后，所以按
-     * “字符下标 >= 段首”整体后移。[indentFirst] 为 true 时把下标 0 也
-     * 当作段首（公众号这类“每段一个节点”的正文整块就是一段）。
+     * 段首原文可能自带空格，或前面的空行换行符会被翻成空白方：段落标记与
+     * 它们合并，不管原来有几格空白都只保留两格——多了删掉、少了补齐、正好
+     * 两格不动。段首首字的 `textToBraillePositions` 正好指向整理点之后，所以
+     * 按该格整体处理。
+     * [indentFirst] 为 true 时把下标 0 也当作段首（公众号这类“每段一个节点”
+     * 的正文整块就是一段）。
      */
     fun apply(
         text: CharSequence?,
@@ -91,66 +129,136 @@ object ParagraphIndent {
         val textToCell = translation.textToBraillePositions
         val cellToText = translation.brailleToTextPositions
 
-        // 段首 -> 插入点（格坐标）。多个段首落在同一格时只插一次。
-        val insertionCells = ArrayList<Int>(starts.size)
-        val insertionTextStarts = ArrayList<Int>(starts.size)
+        // 每个段首把「原文自带的缩进空格 + 空行换行符翻出的空白方」整段
+        // 换成恰好两格空白。微信读书的段间是空行，若只合并空格、不合并
+        // 换行空方，段首就会叠成四方，像“1750年…”这种正好 40 方的日期行
+        // 会被挤到下一行。换行本身仍由 WrapStrategy 的 split point 强制断行。
+        val edits = ArrayList<IndentEdit>(starts.size)
+        var lastAnchor = -1
         for (start in starts) {
-            val cell = if (start < textToCell.size) textToCell[start] else cells.size
-            if (insertionCells.isEmpty() || insertionCells[insertionCells.size - 1] != cell) {
-                insertionCells.add(cell)
-                insertionTextStarts.add(start)
+            val edit = buildIndentEdit(start, text, textToCell, cells)
+            if (edit != null && edit.rangeEnd != lastAnchor) {
+                lastAnchor = edit.rangeEnd
+                edits.add(edit)
             }
         }
-        if (insertionCells.isEmpty()) {
+        if (edits.isEmpty()) {
             return translation
         }
 
-        val newCells = ByteArray(cells.size + insertionCells.size * INDENT_CELLS)
+        var deltaTotal = 0
+        for (edit in edits) {
+            deltaTotal += INDENT_CELLS - (edit.rangeEnd - edit.rangeStart)
+        }
+        val newCells = ByteArray(cells.size + deltaTotal)
         val newCellToText = IntArray(newCells.size)
 
+        var pos = 0
         var out = 0
-        var insertionIndex = 0
-        for (pos in 0..cells.size) {
-            while (insertionIndex < insertionCells.size
-                && insertionCells[insertionIndex] == pos
-            ) {
-                repeat(INDENT_CELLS) {
-                    newCells[out] = 0
-                    newCellToText[out] = insertionTextStarts[insertionIndex]
-                    out++
-                }
-                insertionIndex++
+        for (edit in edits) {
+            while (pos < edit.rangeStart) {
+                newCells[out] = cells[pos]
+                newCellToText[out] = if (pos < cellToText.size) cellToText[pos] else 0
+                pos++
+                out++
             }
-            if (pos == cells.size) {
-                break
+            repeat(INDENT_CELLS) {
+                newCells[out] = 0
+                newCellToText[out] = edit.textStart
+                out++
             }
+            pos = edit.rangeEnd
+        }
+        while (pos < cells.size) {
             newCells[out] = cells[pos]
             newCellToText[out] = if (pos < cellToText.size) cellToText[pos] else 0
+            pos++
             out++
         }
 
         val newTextToCell = IntArray(textToCell.size)
-        var shift = 0
-        insertionIndex = 0
         for (i in textToCell.indices) {
-            while (insertionIndex < insertionTextStarts.size
-                && insertionTextStarts[insertionIndex] <= i
-            ) {
-                shift += INDENT_CELLS
-                insertionIndex++
+            val old = textToCell[i]
+            var shift = 0
+            var result = old
+            var resolved = false
+            for (edit in edits) {
+                if (i < edit.textStart) {
+                    result = if (old in edit.rangeStart..edit.rangeEnd) {
+                        edit.rangeStart + shift
+                    } else {
+                        old + shift
+                    }
+                    resolved = true
+                    break
+                }
+                shift += INDENT_CELLS - (edit.rangeEnd - edit.rangeStart)
             }
-            newTextToCell[i] = textToCell[i] + shift
+            if (!resolved) result = old + shift
+            newTextToCell[i] = result
         }
 
-        var newCursor = translation.cursorPosition
-        if (newCursor >= 0) {
-            for (cell in insertionCells) {
-                if (newCursor >= cell) {
-                    newCursor += INDENT_CELLS
-                }
-            }
-        }
+        val newCursor = normalizeCursor(translation.cursorPosition, edits)
 
         return TranslationResult(newCells, newTextToCell, newCellToText, newCursor)
+    }
+
+    /** 为单个段首计算要替换的空白格区间；段尾之外或重复锚点由调用方忽略。 */
+    private fun buildIndentEdit(
+        start: Int,
+        text: CharSequence?,
+        textToCell: IntArray,
+        cells: ByteArray,
+    ): IndentEdit? {
+        var effectiveStart = start
+        if (text != null) {
+            while (effectiveStart < text.length && isIndentSpace(text[effectiveStart])) {
+                effectiveStart++
+            }
+            if (effectiveStart >= text.length) return null
+        }
+        val anchor = (if (effectiveStart < textToCell.size) {
+            textToCell[effectiveStart]
+        } else {
+            cells.size
+        }).coerceIn(0, cells.size)
+        var spaceTextStart = effectiveStart
+        while (spaceTextStart > 0 && text != null &&
+            isParagraphGapChar(text[spaceTextStart - 1])
+        ) {
+            spaceTextStart--
+        }
+        val candidateStart = if (spaceTextStart < effectiveStart &&
+            spaceTextStart < textToCell.size
+        ) {
+            textToCell[spaceTextStart].coerceIn(0, anchor)
+        } else {
+            anchor
+        }
+        // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向
+        // 上一字符的实字格；只有候选区间全是空方才真的把它们合并掉。
+        val rangeStart = if ((candidateStart until anchor).all { cells[it] == 0.toByte() }) {
+            candidateStart
+        } else {
+            anchor
+        }
+        return IndentEdit(rangeStart, anchor, effectiveStart)
+    }
+
+    private fun normalizeCursor(oldCursor: Int, edits: List<IndentEdit>): Int {
+        if (oldCursor < 0) return oldCursor
+        var shift = 0
+        for (edit in edits) {
+            if (oldCursor < edit.rangeStart) return oldCursor + shift
+            if (oldCursor <= edit.rangeEnd) {
+                return if (oldCursor == edit.rangeEnd) {
+                    edit.rangeStart + shift + INDENT_CELLS
+                } else {
+                    edit.rangeStart + shift
+                }
+            }
+            shift += INDENT_CELLS - (edit.rangeEnd - edit.rangeStart)
+        }
+        return oldCursor + shift
     }
 }

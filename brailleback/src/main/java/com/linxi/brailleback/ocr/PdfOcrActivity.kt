@@ -47,7 +47,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -67,6 +66,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
     private var totalPages by mutableStateOf(0)
     private var currentPage by mutableStateOf(1)
     private var pageText by mutableStateOf<String?>(null)
+
+    /** 当前展示文本对应每页原 PDF 的起跑位置；转交阅读器时用于按原 PDF 页跳转。 */
+    private var cachedPageStarts = IntArray(0)
     private var status by mutableStateOf("")
     private var working by mutableStateOf(false)
     private var batchDone by mutableStateOf(0)
@@ -82,6 +84,9 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
     /** 当前这本 PDF 的 uri：转交阅读器时一并带上，供它读到文末再续认。 */
     private var pdfUri: Uri? = null
+
+    /** 从 PDF 文件名来的书名，用来清掉扫描页上重复的页眉。 */
+    private var pdfTitle: String? = null
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,11 +122,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     text = getString(R.string.pdf_ocr_page_status, currentPage, totalPages),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = getString(
-                                R.string.pdf_ocr_page_status, currentPage, totalPages)
-                        },
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             if (status.isNotEmpty()) {
@@ -129,18 +130,13 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     text = status,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = status
-                        },
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             errorText?.let {
                 Text(
                     text = it,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = it },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -200,12 +196,10 @@ internal class PdfOcrActivity : AppCompatActivity() {
         }
         Text(
             text = shown,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = shown },
+            modifier = Modifier.fillMaxWidth(),
         )
         Button(
-            onClick = { openInReader(shown) },
+            onClick = { openInReader(shown, pageStarts = cachedPageStarts) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(getString(R.string.ocr_open_reader)) }
         Button(
@@ -236,6 +230,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
 
     private fun openDocument(uri: Uri) {
         pdfUri = uri
+        pdfTitle = PdfOcrPages.titleFromPath(uri.lastPathSegment)
         status = getString(R.string.pdf_ocr_opening)
         val auto = intent?.getBooleanExtra(PDF_OCR_EXTRA_AUTO, false) == true
         lifecycleScope.launch {
@@ -314,34 +309,57 @@ internal class PdfOcrActivity : AppCompatActivity() {
         pageText = null
         errorText = null
         val auto = autoPlay
-        status = getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
+        status = ""
         job = lifecycleScope.launch {
+            // 从第一处没缓存的页接着认：已认过的页不再从第 1 页逐个报进度，
+            // 否则用户听到进度从 1 开始滚，会以为整本又重新识别了一遍。
+            val start = withContext(Dispatchers.IO) {
+                (0 until totalPages).firstOrNull { !ex.isCached(it) } ?: totalPages
+            }
+            val cachedPrefix = withContext(Dispatchers.IO) {
+                runCatching { ex.cachedPages() }.getOrDefault(emptyList())
+                    .filter { it.first < start }
+            }
             val pages = ArrayList<Pair<Int, String>>(totalPages)
+            pages += cachedPrefix
+            batchDone = start
+            status = if (start > 0) {
+                getString(R.string.pdf_ocr_resume_from, start, start + 1)
+            } else {
+                getString(R.string.pdf_ocr_batch_progress, 0, totalPages)
+            }
             var fresh = 0
-            var index = 0
+            var index = start
             while (index < totalPages) {
                 val cached = ex.isCached(index)
                 if (auto && !cached && fresh >= AUTO_PAGES_PER_RUN) break
-                if (!cached) fresh++
                 val text = withContext(Dispatchers.IO) {
                     runCatching { ex.pageText(index, engine()) }
                 }.getOrDefault("")
                 pages += index to text
+                if (!cached) fresh++
                 batchDone = index + 1
-                status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+                if (!cached || !auto) {
+                    status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
+                }
                 index++
             }
             working = false
             status = getString(R.string.pdf_ocr_batch_progress, batchDone, totalPages)
-            val joined = PdfOcrPages.join(pages)
-            pageText = joined
+            val joined = PdfOcrPages.joinWithPageStarts(pages, pdfTitle)
+            pageText = joined.text
+            cachedPageStarts = joined.pageStarts
             if (auto) {
                 // 自动识别跑完（或跑到本批上限）：不停在这一页让用户再点一次，直接送进阅读器正文。
                 // 没认完就把断点一起带过去，阅读器读到文末会接着认，不需要再加一句「回书架再打开」。
                 // 这里只交本次顺序跑过的页：混合型 PDF 里更靠后的文字层页已经预写缓存，
                 // 若直接拿 cachedPages() 会把还没轮到的后文提前塞进正文，续认时又重复一遍。
                 autoPlay = false
-                openInReader(joined, feedNext = if (index >= totalPages) -1 else index)
+                openInReader(
+                    joined.text,
+                    feedNext = if (index >= totalPages) -1 else index,
+                    pageStarts = joined.pageStarts,
+                )
                 finish()
             }
         }
@@ -359,7 +377,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
             val pages = withContext(Dispatchers.IO) {
                 runCatching { ex.cachedPages() }.getOrDefault(emptyList())
             }
-            if (pages.isNotEmpty()) pageText = PdfOcrPages.join(pages)
+            if (pages.isNotEmpty()) {
+                val joined = PdfOcrPages.joinWithPageStarts(pages, pdfTitle)
+                pageText = joined.text
+                cachedPageStarts = joined.pageStarts
+            }
         }
     }
 
@@ -371,7 +393,11 @@ internal class PdfOcrActivity : AppCompatActivity() {
      * 转交阅读器。[feedNext] >= 0 时把「这本 PDF 是谁、下一批从第几页起」一并带过去：
      * 阅读器读到文末会接着认后面的页，而不是报「已到文末」。
      */
-    private fun openInReader(text: String, feedNext: Int = -1) {
+    private fun openInReader(
+        text: String,
+        feedNext: Int = -1,
+        pageStarts: IntArray = IntArray(0),
+    ) {
         try {
             val dir = File(cacheDir, "ocr").apply { mkdirs() }
             val file = File(dir, "pdf-ocr-${System.currentTimeMillis()}.txt")
@@ -385,6 +411,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     // 原书 uri 一律带上：阅读器按它存进度，下一批打开才能接着上次的位置。
                     putExtra(PDF_OCR_EXTRA_PDF_URI, source.toString())
                     putExtra(PDF_OCR_EXTRA_TOTAL_PAGES, totalPages)
+                    putExtra(PDF_OCR_EXTRA_PAGE_STARTS, pageStarts)
                     if (feedNext >= 0) putExtra(PDF_OCR_EXTRA_NEXT_PAGE, feedNext)
                 }
             }
@@ -420,7 +447,7 @@ internal class PdfOcrActivity : AppCompatActivity() {
                     runCatching { ex.cachedPages() }.getOrDefault(emptyList())
                 }
             }
-            val text = if (pages.isEmpty()) fallback else PdfOcrPages.join(pages)
+            val text = if (pages.isEmpty()) fallback else PdfOcrPages.join(pages, pdfTitle)
             val saved = ShelfTextStore.save(
                 this@PdfOcrActivity, ShelfTextStore.defaultName(this@PdfOcrActivity), text)
             Toast.makeText(
@@ -472,3 +499,6 @@ internal const val PDF_OCR_EXTRA_NEXT_PAGE = "com.linxi.brailleback.extra.PDF_NE
 
 /** 这本一共多少页。 */
 internal const val PDF_OCR_EXTRA_TOTAL_PAGES = "com.linxi.brailleback.extra.PDF_TOTAL_PAGES"
+
+/** 正文里每个 PDF 页的起始字符下标（不再往正文中写「第 N 页」行）。 */
+internal const val PDF_OCR_EXTRA_PAGE_STARTS = "com.linxi.brailleback.extra.PDF_PAGE_STARTS"

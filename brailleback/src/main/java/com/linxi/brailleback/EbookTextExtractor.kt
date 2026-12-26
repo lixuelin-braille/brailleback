@@ -27,6 +27,9 @@ object EbookTextExtractor {
     /** DOCX/DOCM 的正文，OOXML 规定的位置。 */
     private const val WORD_DOCUMENT_PATH = "word/document.xml"
 
+    /** DOCX/DOCM 的文件属性，书名在 core.xml 的 <dc:title> 里。 */
+    private const val WORD_CORE_PATH = "docProps/core.xml"
+
     /** 单个 zip 条目的解压上限；一章 XHTML 正常远小于这个值。 */
     private const val MAX_ENTRY_BYTES = 16L * 1024 * 1024
 
@@ -43,10 +46,15 @@ object EbookTextExtractor {
     internal const val MATH_MARK_CLOSE = '\uE001'
 
     sealed interface Result {
-        /** 提取成功，[text] 是明眼文字，交给翻译链路；[structured] 保留同一份结构块。 */
+        /**
+         * 提取成功，[text] 是明眼文字，交给翻译链路；[structured] 保留同一份结构块。
+         * [metadataTitle] 是 EPUB/Word 文件自带的书名（没有就是 null）：
+         * 它比正文首行可靠，书架优先用它，找不到才退回原来的首行规则。
+         */
         data class Success(
             val text: String,
             val structured: StructuredDocument? = null,
+            val metadataTitle: String? = null,
         ) : Result
 
         sealed interface Failure : Result {
@@ -96,6 +104,21 @@ object EbookTextExtractor {
     private fun extensionOf(fileName: String?): String =
         fileName?.substringAfterLast('.', "")?.lowercase() ?: ""
 
+    /**
+     * 从 OPF 或 docProps/core.xml 里取文件自带的书名。
+     *
+     * 只认标准的 <dc:title>：这是作者自己写进文件的标题，比正文首行可靠。
+     * 标签可能有命名空间前缀（dc:title / title），宁可不取也不拿正文猜。
+     */
+    private fun extractTitle(xml: ByteArray): String? {
+        val text = BrailleFileDecoder.decode(xml)
+        val raw = TITLE_TAG.find(text)?.groupValues?.get(1) ?: return null
+        val plain = decodeEntities(raw.replace(INLINE_TAG, " "))
+            .replace(WHITESPACE, " ")
+            .trim()
+        return plain.takeIf { it.isNotEmpty() }
+    }
+
     // ------------------------------------------------------------------
     // EPUB
     // ------------------------------------------------------------------
@@ -120,7 +143,8 @@ object EbookTextExtractor {
         }
         val document = StructuredDocument(DocumentFormat.EPUB, blocks)
         val text = document.render().text
-        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
+        val title = extractTitle(opfBytes)
+        return if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document, title)
     }
 
     /**
@@ -188,7 +212,10 @@ object EbookTextExtractor {
                 val document = WordDocumentParser.parse(
                     BrailleFileDecoder.decode(entry.bytes), stylesXml, ::formulaToBraille)
                 val text = document.render().text
-                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document)
+                val title = readNamedEntry(bytes, WORD_CORE_PATH)
+                    .let { it as? EntryRead.Data }
+                    ?.let { extractTitle(it.bytes) }
+                if (text.isBlank()) Result.Failure.NoText else Result.Success(text, document, title)
             }
         }
     }
@@ -310,6 +337,12 @@ object EbookTextExtractor {
     private val ROOTFILE_TAG = Regex("""<[\w:]*rootfile\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ITEM_TAG = Regex("""<[\w:]*item\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ITEMREF_TAG = Regex("""<[\w:]*itemref\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val TITLE_TAG = Regex(
+        """<(?:dc:)?title(?:\s[^>]*)?>(.*?)</(?:dc:)?title>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val INLINE_TAG = Regex("""<[^>]+>""")
+    private val WHITESPACE = Regex("""\s+""")
 
     /**
      * 把 OPF 里的相对 href 解析成 zip 内的绝对路径。

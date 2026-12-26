@@ -234,7 +234,6 @@
     <string name="bookshelf_progress_percent">"已读 %1$d%%"</string>
     <string name="bookshelf_progress_done">"已读完"</string>
     <string name="bookshelf_progress_unread">"未读"</string>
-    <string name="bookshelf_progress_cells">"已读 %1$d/%2$d 方"</string>
     <string name="bookshelf_kind_music">"乐谱"</string>
     <string name="bookshelf_kind_math">"数理化文档"</string>
     <string name="bookshelf_kind_braille">"盲文电子书"</string>
@@ -250,6 +249,8 @@
     <string name="bookshelf_filter_kind_math">"数理化"</string>
     <string name="bookshelf_item_desc_progress">%1$s，%2$s，%3$s，上次打开 %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s，%2$s，%3$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s，%2$s，上次打开 %3$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s，%2$s</string>
     <string name="braille_reader_font_size">"字号"</string>
     <string name="braille_reader_layout_preserve_title">"原样保留原书排版"</string>
     <string name="braille_reader_layout_preserve_desc_on">"已开启：保留原书换行、行首空方与空行，不自动折行"</string>
@@ -346,6 +347,8 @@
     <string name="pref_six_dot_braille_table_title" msgid="4612604998154279310">"书面盲文表格"</string>
     <string name="pref_eight_dot_braille_table_title" msgid="1960546664278216814">"计算机盲文表格"</string>
     <string name="pref_braille_word_wrap_title" msgid="6481878403472323874">"启用文字换行功能"</string>
+    <string name="pref_read_by_paragraph_title">"按段落阅读"</string>
+    <string name="pref_paragraph_start_marker_title">"段落开始标记"</string>
     <string name="pref_braille_table_title">"盲文表"</string>
     <string name="table_name_eight_dot">"%1$s（八点）"</string>
     <string name="pref_cursor_dots_title">"显示光标点"</string>
@@ -481,7 +484,7 @@
     <string name="bookshelf_import_batch_done">已导入 %1$d 本</string>
     <string name="bookshelf_import_batch_duplicate">%1$d 本已在书架</string>
     <string name="bookshelf_import_batch_dropped">书架最多放 %1$d 本，已移除最早的 %2$d 本</string>
-    <string name="bookshelf_import_hint">导入盲文书，可以一次选多本</string>
+    <string name="bookshelf_import_hint">导入书籍，支持普通文档和盲文书，可以一次选多本</string>
 
     <string name="bookshelf_delete_confirm">确定从书架删除《%1$s》吗？</string>
 
@@ -508,8 +511,8 @@
     <!-- 批量导出（书架） -->
     <string name="bookshelf_batch_enter">批量导出</string>
     <string name="bookshelf_batch_select_all">全选</string>
-    <string name="bookshelf_batch_start">开始导出（已选 %1$d 本）</string>
-    <string name="bookshelf_batch_exit">退出批量导出</string>
+    <string name="bookshelf_batch_start">开始导出</string>
+    <string name="bookshelf_batch_exit">退出</string>
     <string name="bookshelf_batch_title">已选 %1$d 本</string>
     <string name="bookshelf_batch_selected">已选</string>
     <string name="bookshelf_batch_unselected">未选</string>
@@ -632,6 +635,10 @@
     <string name="pref_key_bindings_summary">查看点显器各按键的默认操作，需先连接设备</string>
     <string name="pref_braille_word_wrap_summary_on">按词换行，长单词不会被拆开</string>
     <string name="pref_braille_word_wrap_summary_off">按点显器宽度直接换行</string>
+    <string name="pref_read_by_paragraph_summary_on">一段文字连续显示、铺满点显器，段内换行不另起一行；K1/K3 照常翻屏。</string>
+    <string name="pref_read_by_paragraph_summary_off">内容按原来的换行逐行显示。</string>
+    <string name="pref_paragraph_start_marker_summary_on">每段开头用两个空格作标记。</string>
+    <string name="pref_paragraph_start_marker_summary_off">段落开头不加标记。</string>
     <string name="pref_os_license_summary">查看开放源代码许可声明</string>
     <string name="pref_braille_overlay_summary">在屏幕上叠加显示盲文内容</string>
     <string name="pref_braille_overlay_tutorial_summary">了解屏幕叠加层的使用方法</string>

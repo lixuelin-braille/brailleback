@@ -23,6 +23,10 @@ data class ReaderPageView(
     val percent: Int,
     val paragraphIndex: Int,
     val paragraphCount: Int,
+    /** 与 [focusSegments] 一一对应的阅读流起始偏移；旧测试不传时为空。 */
+    val focusOffsets: List<Int> = emptyList(),
+    /** 与 [focusSegments] 一一对应：该段是否真的是原文段首（分页切出来的续段为 false）。 */
+    val focusParagraphStarts: List<Boolean> = emptyList(),
 )
 
 /**
@@ -32,7 +36,14 @@ data class ReaderPageView(
  * 还接着后面几页的段，焦点滑到页末会自然进到下一页的段。
  * 页号不必等翻页动作，看「当前第一段落在哪一页」就知道了。
  */
-data class ReaderSegment(val text: String, val pageIndex: Int)
+data class ReaderSegment(
+    val text: String,
+    val pageIndex: Int,
+    /** 这一段在阅读流里的真实起始偏移；滚动/点击同步点显器就靠它。 */
+    val offset: Int = 0,
+    /** 这一段是不是真正的原文段首；分页切出来的续段不补段首空格。 */
+    val isParagraphStart: Boolean = true,
+)
 
 object ReaderSourceModel {
 
@@ -63,9 +74,19 @@ object ReaderSourceModel {
         stream: CharSequence? = null,
     ): ReaderPageView {
         val rawDisplayText = when (kind) {
-            ReaderSourceKind.TEXT -> reconstructSource(spans, offset, count, stream)
-                ?: proportionalSlice(sourceText, offset, count)
-                .ifEmpty { brailleScreenText }
+            ReaderSourceKind.TEXT -> {
+                // 未翻译的汉字原文流本身就是纯文本，直接按流偏移切片；
+                // 走原文比例映射会在空行/换行长度不同时错位。
+                if (spans == null && stream != null) {
+                    val from = offset.coerceIn(0, stream.length)
+                    val to = min(from + count.coerceAtLeast(1), stream.length)
+                    stream.sliceOf(from, to)
+                } else {
+                    reconstructSource(spans, offset, count, stream)
+                        ?: proportionalSlice(sourceText, offset, count)
+                            .ifEmpty { brailleScreenText }
+                }
+            }
             ReaderSourceKind.BRAILLE,
             ReaderSourceKind.ASCII -> brailleScreenText
         }
@@ -85,15 +106,122 @@ object ReaderSourceModel {
 
         val segments = displayText.split('\n')
             .filter { it.isNotBlank() }
+        val focus = segments.ifEmpty { listOf(displayText) }
+        val offsets = focusOffsets(
+            kind = kind,
+            displayText = displayText,
+            focusSegments = focus,
+            stream = stream,
+            offset = offset,
+            count = count,
+        )
+        val paragraphStarts = focus.indices.map { i ->
+            val at = offsets.getOrElse(i) { offset }
+            if (stream == null || kind != ReaderSourceKind.TEXT) {
+                true
+            } else if (at <= 0 || at > stream.length) {
+                at <= 0
+            } else {
+                val prev = stream[at - 1]
+                prev == '\n' || prev == '\r'
+            }
+        }
         return ReaderPageView(
             displayText = displayText,
-            focusSegments = segments.ifEmpty { listOf(displayText) },
+            focusSegments = focus,
             currentUnit = currentUnit,
             totalUnits = totalUnits,
             percent = percent,
             paragraphIndex = paragraphIndex,
             paragraphCount = paragraphCount,
+            focusOffsets = offsets,
+            focusParagraphStarts = paragraphStarts,
         )
+    }
+
+    /**
+     * 给每个可聚焦段落找回它在阅读流里的起点：
+     * - 原文纯文本流：直接按屏显文本里的换行位置加 [offset]；
+     * - 翻译流/盲文流：[stream] 是按行分段的阅读流，取同一窗口内的非空行起点。
+     */
+    private fun focusOffsets(
+        kind: ReaderSourceKind,
+        displayText: String,
+        focusSegments: List<String>,
+        stream: CharSequence?,
+        offset: Int,
+        count: Int,
+    ): List<Int> {
+        if (focusSegments.isEmpty()) return emptyList()
+        if (stream == null || kind != ReaderSourceKind.TEXT) {
+            return List(focusSegments.size) { offset }
+        }
+        // 原文流（无跨度）的字符与屏显一一对应，换行符都算在内。
+        return if (isPlainTextDisplay(displayText, stream, offset, count)) {
+            plainTextFocusOffsets(displayText, focusSegments.size, offset)
+        } else {
+            // 翻译流：流里每行对应屏幕上一段；扫描窗口内非空行的起点。
+            streamFocusOffsets(stream, focusSegments.size, offset, count)
+        }
+    }
+
+    private fun plainTextFocusOffsets(
+        displayText: String,
+        targetSize: Int,
+        offset: Int,
+    ): List<Int> {
+        val out = ArrayList<Int>(targetSize)
+        var lineStart = 0
+        var i = 0
+        while (i <= displayText.length && out.size < targetSize) {
+            val nl = displayText.indexOf('\n', i)
+            val end = if (nl < 0) displayText.length else nl
+            if (end > i && displayText.substring(i, end).isNotBlank()) {
+                out.add(offset + lineStart)
+            }
+            if (nl < 0) break
+            i = nl + 1
+            lineStart = i
+        }
+        while (out.size < targetSize) out.add(offset)
+        return out
+    }
+
+    private fun streamFocusOffsets(
+        stream: CharSequence,
+        targetSize: Int,
+        offset: Int,
+        count: Int,
+    ): List<Int> {
+        val out = ArrayList<Int>(targetSize)
+        val from = offset.coerceIn(0, stream.length)
+        val to = min(from + count.coerceAtLeast(1), stream.length)
+        var i = from
+        while (i <= to && out.size < targetSize) {
+            var j = i
+            var blank = true
+            while (j < to && stream[j] != '\n') {
+                if (stream[j] !in SEGMENT_BLANK_CHARS) blank = false
+                j++
+            }
+            if (!blank && j > i) out.add(i)
+            if (j >= to) break
+            i = j + 1
+        }
+        while (out.size < targetSize) out.add(offset)
+        return out
+    }
+
+    private fun isPlainTextDisplay(
+        displayText: String,
+        stream: CharSequence,
+        offset: Int,
+        count: Int,
+    ): Boolean {
+        val from = offset.coerceIn(0, stream.length)
+        val to = min(from + count.coerceAtLeast(1), stream.length)
+        val slice = stream.sliceOf(from, to)
+        return slice == displayText || slice.replace("\r", "") == displayText
     }
 
     /**
@@ -124,6 +252,8 @@ object ReaderSourceModel {
 
     /** 相邻源字被跳过的最大补齐长度；超过视为跳转（换段/换章），不硬补。 */
     private const val MAX_GAP_CHARS = 200
+
+    private val SEGMENT_BLANK_CHARS = setOf(' ', '\t', '\r', '\u00A0', '\u2800')
 
     /**
      * 紧凑逐格表版还原：[stream] 非 null 时 [offset] 是流内字符位置，否则按格序号。

@@ -59,6 +59,7 @@ import com.linxi.brailleback.compose.TranslateAction
 import com.linxi.brailleback.reader.ReaderChapters
 import com.linxi.brailleback.reader.ReaderDisplayAction
 import com.linxi.brailleback.reader.ReaderDisplayKey
+import com.linxi.brailleback.reader.ReaderParagraphIndex
 import com.linxi.brailleback.search.FindIndexCache
 import com.linxi.brailleback.utils.LogFileWriter
 import java.io.ByteArrayOutputStream
@@ -114,12 +115,20 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 当前阅读位置（字符偏移）。 */
     internal var mOffset = 0
 
+    /** 原文 K1/K3 逐屏来回的起点历史：原路返回时严格回到刚才那一屏。 */
+    internal val mRawScreenHistory = RawScreenHistory()
+
     /**
      * 定位光标：只在阅读器里生效，别处仍按作者原样。
      * [mCursorCell] 是光标在本屏第几方（0 基），[mCursorBlinkOn] 控制 7、8 点这半拍亮不亮。
      */
     internal var mCursorEnabled = false
     internal var mCursorCell = 0
+    /**
+     * 定位光标落在的阅读流偏移（-1 表示没单独定位，按 [mOffset] 记进度）。
+     * 定位不立刻改 mOffset、不滚屏，但退出/保存时按这一方续读，下次从这里起屏。
+     */
+    internal var mRoutedCursorOffset = -1
     internal var mCursorBlinkOn = true
     /** 去抖用：上一次定位键的时间。 */
     internal var mCursorLastRouteAt = 0L
@@ -154,6 +163,10 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var lastSentCells: String? = null
     internal var lastSentCursor = -1
 
+    /** 报时闪现：屏上暂时显示时间，约 3 秒后自动恢复原正文。 */
+    internal var timeFlashActive = false
+    internal var timeFlashJob: Job? = null
+
     /** Compose 界面状态与弹窗。 */
     internal var uiState by mutableStateOf(ReaderUiState())
     internal var scrollState by mutableStateOf(ReaderScrollState())
@@ -187,6 +200,34 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 翻译服务超时未就绪只播报一次，避免每本书都重复吵。 */
     internal var mWarnedTranslatorUnavailable = false
+
+    /** 盲文服务转来的读屏焦点：有 testTag 直接用下标；没有就退回用段文字匹配。 */
+    private val mReaderFocusListener: (Int, CharSequence?, Int) -> Unit = listener@{ index, text, type ->
+        // 输入焦点（TYPE_VIEW_FOCUSED）只是我们请求首项给盲文服务送显用的，
+        // 不拿它改阅读位置；只有读屏自己的无障碍焦点/悬停才同步位置。
+        if (type == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED) return@listener
+        // 查找结果条目：读屏滑到第几条，就让点显器预览第几处命中。
+        if (index <= -2) {
+            val which = -index - 2
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && readerDialog is com.linxi.brailleback.compose.ReaderDialog.FindHits) {
+                    onFindFocusChanged(which)
+                }
+            }
+            return@listener
+        }
+            val resolved = if (index in mWindowSegments.indices) {
+                index
+            } else {
+                val raw = text?.toString()?.removePrefix("  ")?.trimEnd()
+                if (raw.isNullOrEmpty()) -1 else mWindowSegments.indexOfFirst { it.text.trimEnd() == raw }
+            }
+            if (resolved >= 0) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) onAccessibilitySegment(resolved)
+                }
+            }
+    }
 
     /** 当前流是否来自明眼 txt 翻译。翻译流与屏幕尺寸无关，重排时无需重翻。 */
     internal var mIsTranslated = false
@@ -229,6 +270,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 窗口里已经装到第几页（含），滚到窗口尾部时按页续装。 */
     internal var mWindowEndUnit = 0
 
+    /** 原文流窗口已经铺到的字符下标（不含）；续装从这里接着往下排，避免与当前窗口重叠。 */
+    internal var mWindowEndOffset = 0
+
     /** 已播报过的屏序号，避免逐行移动重复播报。 */
     internal var mAnnouncedUnit = -1
 
@@ -237,6 +281,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 扫描件续读断点：读到文末再往下就接着认下一批（见 ReaderPdfFeed.kt）。 */
     internal var mPdfFeed: PdfFeed? = null
+
+    /** 扫描 PDF 每页正文在 mSourceText 里的字符起点（0 起页序）；不再写进正文。 */
+    internal var mPdfPageStarts: IntArray = IntArray(0)
+
+    /** 上回提示「后面还没识别/还没翻译」的时间，滑块连续经过未识别页时用来节流。 */
+    internal var mLastPdfPageBlockedAt: Long = 0L
 
     /**
      * 这本书「逻辑身份」的 uri（扫描件是 PDF 自己的 uri）。
@@ -306,6 +356,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var mCellsPerLine = DEFAULT_CELLS
     /** 屏幕每页显示的行数，由屏幕高度实测得出。 */
     internal var mLinesPerPage = LINES_PER_PAGE
+    /** Compose 排版实测的「一行几个汉字、能排几行」，原文/翻译切换时按它重算格数。 */
+    internal var mMeasuredCharsPerLine = 0
+    internal var mMeasuredLinesPerPage = 0
+    /** 当前流缓存的真实段落索引；流内容变了由调用处清空，长度变化也会自动重建。 */
+    internal var mParagraphIndex: ReaderParagraphIndex? = null
     /** 点显器每行方数，连接后由 getDisplayProperties() 更新；未连接用默认值。 */
     internal var mDisplayCells = DEFAULT_CELLS
     /**
@@ -441,20 +496,29 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 Toast.LENGTH_SHORT).show()
             return
         }
-        // 翻译没完成时导出的会把明眼汉字当盲文丢光，全是问号。
-        // 要么等这一刻的翻译，要么明确告诉用户为什么现在不能导。
+        // 原文流还没翻成盲文：这时用户点导出，就按需要把整本翻一遍，
+        // 翻完再把导出格式弹窗打开；用户不用提前等翻译。
         if (mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
-            if (mTranslating) {
-                mPendingExport = true
-                announce(getString(R.string.braille_reader_export_wait_translate))
-                Toast.makeText(this, R.string.braille_reader_export_wait_translate,
-                    Toast.LENGTH_SHORT).show()
-            } else {
-                announce(getString(R.string.braille_reader_export_need_translate))
-                Toast.makeText(this, R.string.braille_reader_export_need_translate,
-                    Toast.LENGTH_LONG).show()
+            if (!mTranslating) {
+                val uri = mFileUri
+                if (uri != null) {
+                    startTranslation(mSourceText, mFileName ?: uri.lastPathSegment, uri,
+                        resetPosition = false, targetOffset = null)
+                }
             }
-            return
+            if (mIsTranslated) {
+                // 上次翻译已缓存，立即可用，直接继续弹格式选择。
+            } else {
+                mPendingExport = true
+                val msg = if (mFileUri == null) {
+                    getString(R.string.braille_reader_export_need_translate)
+                } else {
+                    getString(R.string.braille_reader_export_wait_translate)
+                }
+                announce(msg)
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                return
+            }
         }
         // 格式与版面都进了「盲文导出设置」：这里只读展示当期取值 + 两条路
         // （开始导出 / 回设置页），页内不再自带默认值，也不再留页内临时选择。
@@ -566,10 +630,12 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onResume() {
         super.onResume()
+        ReaderFocusBridge.listener = mReaderFocusListener
         BrailleBackService.setReaderForeground(true)
-        // 光标只在阅读页里闪：开关沿用作者原有的「光标点」偏好，别处不受影响。
+        // 「显示光标点」是全局开关：K1+第1主定位键改的也是同一个偏好，所有页面一致。
         mCursorEnabled = SettingsStore.get(this)
             .getBoolean(getString(R.string.pref_cursor_dots_key), false)
+        if (!mCursorEnabled) mCursorPinned = false
         startCursorBlink()
         val display = DisplayClient(this)
         mDisplay = display
@@ -589,7 +655,11 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onPause() {
         super.onPause()
+        if (ReaderFocusBridge.listener === mReaderFocusListener) {
+            ReaderFocusBridge.listener = null
+        }
         BrailleBackService.setReaderForeground(false)
+        BrailleBackService.setReaderRawMode(false)
         // 先停闪再清屏，否则那半拍 7、8 点会把刚擦干净的空屏又点亮。
         stopCursorBlink()
         flushProgress()
@@ -610,6 +680,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         // 兜底：万一没走 onPause（异常销毁），也要把"阅读器在前台"的标记清掉，
         // 否则服务会一直以为阅读器还占着屏，别的应用就摸不到字了。
         BrailleBackService.setReaderForeground(false)
+        BrailleBackService.setReaderRawMode(false)
         progressSaveJob?.cancel()
         progressSaveJob = null
         mTranslatorManager.removeOnTablesChangedListener(mTranslationReadyListener)
@@ -645,7 +716,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
                 DisplayCellPolicy.Reason.IMPLAUSIBLE ->
                     Log.w(LOG_TAG, "点显器方数上报异常($cells)，回退默认 $DEFAULT_CELLS")
                 DisplayCellPolicy.Reason.CLAMPED ->
-                    Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
+Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
                         " ${DisplayCellPolicy.MAX_READING_CELLS}，按 ${resolved.cells} 方排版")
                 DisplayCellPolicy.Reason.DEVICE -> Unit
             }
@@ -663,6 +734,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         // 页表步进单位变了必须重建，但只换「翻页的格子」，不移动当前阅读位置。
         if ((mConnected != wasConnected || mDisplayCells != oldDisplayCells)
                 && mStream.isNotEmpty()) {
+            mRawScreenHistory.clear()
             rebuildPageOffsets(keepPosition = true)
         }
         runOnUiThread {
@@ -802,12 +874,13 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             TranslateAction.RETRY -> {
                 // 重翻：丢掉缓存与当前译流，位置记住，靠 mPendingRestoreOffset
                 // 等新流翻到那个位置再自动落回去（与首次打开同一套机制）。
-                ReaderTranslationCache.clear(this, cacheUri, translationTableName())
-                val keep = mOffset
+ReaderTranslationCache.clear(this, cacheUri, translationTableName())
+                val keep = currentProgressOffset()
                 mStream = ""
                 mCellSpans = null
                 mIsTranslated = false
                 mPageOffsets = intArrayOf()
+                mRawScreenHistory.clear()
                 mOffset = 0
                 rebuildPageOffsets()
                 showPage()
@@ -937,6 +1010,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             if (chunk.text.isEmpty()) {
                 // 第一段就失败：没有可读内容，退回原文流并明说翻译失败。
                 mTranslating = false
+                mPendingExport = false
                 setBrailleStream(mSourceText, name, uri,
                     if (keepPlace) false else resetPosition,
                     if (keepPlace) null else targetOffset)
@@ -1130,7 +1204,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     /** 正文与滑块的滚动动作；集中一处，onCreate 里只留一行。 */
     private fun readerScrollActions(): ReaderScrollActions = ReaderScrollActions(
-        page = ReaderPageSeek(onSeek = ::gotoUnit, onEdit = ::showGotoDialog),
+        page = ReaderPageSeek(onSeek = ::onPageScrubberSeek, onEdit = ::showGotoDialog),
         line = ReaderLineSeek(
             onSeek = ::moveToPageLine,
             onEdit = ::showPageLineDialog,

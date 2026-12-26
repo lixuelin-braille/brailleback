@@ -476,6 +476,22 @@ class ComposeMigrationContractTest {
         val screen = compose("BookshelfScreen.kt")
         assertTrue("书架顶栏不该再有清空按钮",
             !screen.contains("actions::onClear"))
+        assertTrue("长按应进入批量多选并选中这一本", screen.contains("actions.onEnterSelection(entry)"))
+        assertFalse("长按不应再弹出贴书小卡片", screen.contains("DropdownMenu("))
+        assertFalse("长按不应再弹底部单本面板", screen.contains("ModalBottomSheet("))
+        assertTrue("批量按钮应固定在屏幕底部栏",
+            screen.contains("bottomBar = {") && screen.contains("BatchBottomBar("))
+        assertTrue("底部栏应横向等宽排四个按钮",
+            listOf("batch.selectAll", "batch.start", "batch.more", "batch.exit").all {
+                screen.contains("BatchBarButton($it")
+            } && screen.contains("Modifier.weight(1f)"))
+        assertFalse("开始导出按钮不应再带已选数量格式", screen.contains("labels.batch.start.format"))
+        val enterSelection = controller
+            .substringAfter("override fun onEnterSelection(entry: BookshelfEntry)")
+            .substringBefore("override fun onBatchMore()")
+        assertTrue("长按应进入批量选择", enterSelection.contains("selecting = true"))
+        assertTrue("长按应把这本书选上", enterSelection.contains("selected + entry.uri"))
+        assertFalse("长按不应直接弹单本菜单", enterSelection.contains("BookshelfDialog.Menu("))
     }
 
     @Test

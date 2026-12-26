@@ -27,6 +27,8 @@ class BrailleDisplayViewModelTest {
         preferredCodes = preferredKey,
         booleanDefaults = mapOf(
             BrailleDisplayLogic.KEY_WORD_WRAP to true,
+            BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH to true,
+            BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER to true,
             BrailleDisplayLogic.KEY_CURSOR_DOTS to false,
             BrailleDisplayLogic.KEY_CONTRACTED_MODE to false,
             BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION to true,
@@ -110,6 +112,8 @@ class BrailleDisplayViewModelTest {
         assertEquals(BrailleDisplayLogic.DEFAULT_TABLE, state.currentTable)
         assertTrue(state.enabledCodes.isEmpty())
         assertTrue(state.wordWrap)
+        assertTrue(state.readByParagraph)
+        assertTrue(state.paragraphStartMarker)
         assertFalse(state.cursorDots)
         assertFalse(state.contractedMode)
         assertTrue(state.chineseSegmentation)
@@ -125,11 +129,17 @@ class BrailleDisplayViewModelTest {
 
         vm.setBoolean(BrailleDisplayLogic.KEY_CURSOR_DOTS, true)
         vm.setBoolean(BrailleDisplayLogic.KEY_WORD_WRAP, false)
+        vm.setBoolean(BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH, false)
+        vm.setBoolean(BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER, false)
 
         assertTrue(vm.state.value.cursorDots)
         assertFalse(vm.state.value.wordWrap)
+        assertFalse(vm.state.value.readByParagraph)
+        assertFalse(vm.state.value.paragraphStartMarker)
         assertEquals(true, store.values[BrailleDisplayLogic.KEY_CURSOR_DOTS])
         assertEquals(false, store.values[BrailleDisplayLogic.KEY_WORD_WRAP])
+        assertEquals(false, store.values[BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH])
+        assertEquals(false, store.values[BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER])
     }
 
     @Test

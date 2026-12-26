@@ -147,6 +147,21 @@ class IMENavigationMode @JvmOverloads constructor(
                 BrailleInputEvent.CMD_KEY_FORWARD_DEL ->
                     return ime.sendAndroidKey(KeyEvent.KEYCODE_FORWARD_DEL)
                 BrailleInputEvent.CMD_BRAILLE_KEY -> return ime.handleBrailleKey(event.argument)
+                // 状态格行首/行尾：无论输入法处于哪种输入状态，都直接操作输入框光标。
+                BrailleInputEvent.CMD_NAV_LINE_START ->
+                    return ime.moveCursorToLineBoundary(forward = false)
+                BrailleInputEvent.CMD_NAV_LINE_END ->
+                    return ime.moveCursorToLineBoundary(forward = true)
+                // 只有普通输入状态（没接管导航）在这里处理段落；另外两种状态
+                // 在下面按各自原有的粒度/模态路径处理。
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
+                    if (mState == State.TEXT_ONLY) return ime.moveCursor(
+                            BrailleIME.DIRECTION_BACKWARD,
+                            AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_PARAGRAPH)
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
+                    if (mState == State.TEXT_ONLY) return ime.moveCursor(
+                            BrailleIME.DIRECTION_FORWARD,
+                            AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_PARAGRAPH)
             }
         }
 
@@ -163,16 +178,22 @@ class IMENavigationMode @JvmOverloads constructor(
                         AccessibilityNodeInfoCompat
                                 .MOVEMENT_GRANULARITY_CHARACTER)
                 BrailleInputEvent.CMD_NAV_LINE_PREVIOUS ->
-                    // Line navigation moves by paragraph since there's no way
-                    // of knowing the line extents in the edit text.
-                    return ime.moveCursor(
-                            BrailleIME.DIRECTION_BACKWARD,
-                            AccessibilityNodeInfoCompat
-                                    .MOVEMENT_GRANULARITY_PARAGRAPH)
-                BrailleInputEvent.CMD_NAV_LINE_NEXT -> return ime.moveCursor(
+                    // 单按 K1：输入框里按行上移（段落已改由 K1+K2 负责）。
+                    return ime.sendAndroidKey(KeyEvent.KEYCODE_DPAD_UP)
+                BrailleInputEvent.CMD_NAV_LINE_NEXT ->
+                    return ime.sendAndroidKey(KeyEvent.KEYCODE_DPAD_DOWN)
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS -> return ime.moveCursor(
+                        BrailleIME.DIRECTION_BACKWARD,
+                        AccessibilityNodeInfoCompat
+                                .MOVEMENT_GRANULARITY_PARAGRAPH)
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT -> return ime.moveCursor(
                         BrailleIME.DIRECTION_FORWARD,
                         AccessibilityNodeInfoCompat
                                 .MOVEMENT_GRANULARITY_PARAGRAPH)
+                BrailleInputEvent.CMD_NAV_LINE_START ->
+                    return ime.moveCursorToLineBoundary(forward = false)
+                BrailleInputEvent.CMD_NAV_LINE_END ->
+                    return ime.moveCursorToLineBoundary(forward = true)
             }
         }
 
@@ -192,6 +213,18 @@ class IMENavigationMode @JvmOverloads constructor(
                 BrailleInputEvent.CMD_NAV_LINE_NEXT -> return nextAtMovementGranularity(
                         AccessibilityNodeInfoCompat
                                 .MOVEMENT_GRANULARITY_LINE)
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
+                    return previousAtMovementGranularity(
+                            AccessibilityNodeInfoCompat
+                                    .MOVEMENT_GRANULARITY_PARAGRAPH)
+                BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
+                    return nextAtMovementGranularity(
+                            AccessibilityNodeInfoCompat
+                                    .MOVEMENT_GRANULARITY_PARAGRAPH)
+                BrailleInputEvent.CMD_NAV_LINE_START ->
+                    return ime.moveCursorToLineBoundary(forward = false)
+                BrailleInputEvent.CMD_NAV_LINE_END ->
+                    return ime.moveCursorToLineBoundary(forward = true)
             }
         }
 

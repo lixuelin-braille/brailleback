@@ -53,6 +53,12 @@ internal data class BrailleDisplayLabels(
     val wordWrapTitle: String,
     val wordWrapSummaryOn: String,
     val wordWrapSummaryOff: String,
+    val readByParagraphTitle: String,
+    val readByParagraphSummaryOn: String,
+    val readByParagraphSummaryOff: String,
+    val paragraphStartMarkerTitle: String,
+    val paragraphStartMarkerSummaryOn: String,
+    val paragraphStartMarkerSummaryOff: String,
     val cursorDotsTitle: String,
     val cursorDotsSummaryOn: String,
     val cursorDotsSummaryOff: String,
@@ -175,6 +181,17 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
                 wordWrapTitle = getString(R.string.pref_braille_word_wrap_title),
                 wordWrapSummaryOn = getString(R.string.pref_braille_word_wrap_summary_on),
                 wordWrapSummaryOff = getString(R.string.pref_braille_word_wrap_summary_off),
+                readByParagraphTitle = getString(R.string.pref_read_by_paragraph_title),
+                readByParagraphSummaryOn =
+                    getString(R.string.pref_read_by_paragraph_summary_on),
+                readByParagraphSummaryOff =
+                    getString(R.string.pref_read_by_paragraph_summary_off),
+                paragraphStartMarkerTitle =
+                    getString(R.string.pref_paragraph_start_marker_title),
+                paragraphStartMarkerSummaryOn =
+                    getString(R.string.pref_paragraph_start_marker_summary_on),
+                paragraphStartMarkerSummaryOff =
+                    getString(R.string.pref_paragraph_start_marker_summary_off),
                 cursorDotsTitle = getString(R.string.pref_cursor_dots_title),
                 // 状态由 stateDescription 播报，摘要刻意去掉「已开启。/已关闭。」前缀。
                 cursorDotsSummaryOn =
@@ -291,6 +308,8 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
                 currentTable = currentTable,
                 tablesLoadFailed = tableLoadState == TableLoadState.Failed,
                 wordWrap = settings.wordWrap,
+                readByParagraph = settings.readByParagraph,
+                paragraphStartMarker = settings.paragraphStartMarker,
                 cursorDots = settings.cursorDots,
                 contractedMode = settings.contractedMode,
                 chineseSegmentation = settings.chineseSegmentation,
@@ -544,13 +563,25 @@ class BrailleDisplayComposeActivity : AppCompatActivity(),
                 context.resources.getBoolean(R.bool.pref_braille_word_wrap_default)
             val segmentationDefault =
                 context.resources.getBoolean(R.bool.pref_chinese_segmentation_default)
+            val readByParagraphDefault =
+                context.resources.getBoolean(R.bool.pref_read_by_paragraph_default)
+            val paragraphStartMarkerDefault =
+                context.resources.getBoolean(R.bool.pref_paragraph_start_marker_default)
             fun defaultOf(key: String) =
-                BrailleDisplayLogic.defaultBoolean(key, wordWrapDefault, segmentationDefault)
+                BrailleDisplayLogic.defaultBoolean(
+                    key,
+                    wordWrapDefault,
+                    segmentationDefault,
+                    readByParagraphDefault,
+                    paragraphStartMarkerDefault,
+                )
             return BrailleSettingsKeys(
                 table = context.getString(R.string.pref_braille_table_key),
                 preferredCodes = context.getString(R.string.pref_preferred_codes_key),
                 booleanDefaults = listOf(
                     BrailleDisplayLogic.KEY_WORD_WRAP,
+                    BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH,
+                    BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER,
                     BrailleDisplayLogic.KEY_CURSOR_DOTS,
                     BrailleDisplayLogic.KEY_CONTRACTED_MODE,
                     BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION,

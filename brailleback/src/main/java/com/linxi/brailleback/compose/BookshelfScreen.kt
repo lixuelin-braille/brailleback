@@ -11,8 +11,11 @@
  * 选中时点条目是勾选/取消，不是打开书——批量期间误点一下就把用户踢进阅读器，
  * 后面勾的全丢；长按在选中模式下也只切换勾选。
  *
- * 2026-12-12 同日：长按条目改成「进多选并选上这一本」（用户要求），
- * 原来的单本菜单（打开/重命名/重识别/删除）挪到多选工具栏的「更多操作」。
+ * 2026-12-12 同日：长按条目改成「进多选并选上这一本」，
+ * 原来的单本菜单（打开/重命名/重识别/删除）挪到「更多操作」里。
+ * 2026-12-26：按用户要求保留 12-12 的批量多选逻辑，只把长按后的四个批量按钮
+ * 从列表顶部挪到屏幕底部的横向固定栏；按钮文字缩短为「全选 / 开始导出 / 更多操作 / 退出」，
+ * 已选数量仍显示在顶栏。单本菜单仍从「更多操作」进入居中对话框。
  */
 
 package com.linxi.brailleback.compose
@@ -22,13 +25,17 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,9 +55,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -118,8 +127,11 @@ internal data class FilterOption(val kind: BookKind?, val label: String)
 
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
-    /** 单本菜单：打开 / 重命名 / 重识别 / 删除。入口是多选工具栏的「更多操作」。 */
-    data class Menu(val entry: BookshelfEntry, val title: String) : BookshelfDialog
+    /** 单本菜单：打开 / 重命名 / 重新识别 / 删除。入口是批量多选底栏的「更多操作」，居中对话框弹出。 */
+    data class Menu(
+        val entry: BookshelfEntry,
+        val title: String,
+    ) : BookshelfDialog
 
     data class DeleteConfirm(val uri: String, val title: String, val message: String) : BookshelfDialog
 
@@ -141,7 +153,7 @@ internal interface BookshelfActions {
     fun onImport()
     fun onOpen(entry: BookshelfEntry)
 
-    /** 长按条目：进入多选并把这一本选上（不再是弹菜单）。 */
+    /** 长按条目：进入批量多选并把这一本选上（12-12 原有逻辑）。 */
     fun onEnterSelection(entry: BookshelfEntry)
     fun onDismissDialog()
     fun onMenuOpen(entry: BookshelfEntry)
@@ -218,16 +230,29 @@ internal fun BookshelfScreen(
                             contentDescription = filter.label.ifEmpty { labels.title }
                         },
                     ) {
-                        Text(filter.label, maxLines = 1)
+                        Text(
+                            text = filter.label,
+                            // 读屏只念按钮上的 contentDescription，子文字不再重复念一遍。
+                            modifier = Modifier.clearAndSetSemantics {},
+                            maxLines = 1,
+                        )
                     }
                 },
             )
         },
+        bottomBar = {
+            if (selecting) {
+                BatchBottomBar(labels.batch, actions)
+            }
+        },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            // 用 padding 把列表限制在顶栏和底栏之间：底栏出现时书条目不会画到栏下面，
+            // 摸到栏的空白处也不会误点到后面的书。
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(padding),
             state = listState,
-            contentPadding = padding,
         ) {
             shelfItems(
                 labels = labels,
@@ -242,6 +267,52 @@ internal fun BookshelfScreen(
     }
 
     ShelfDialogs(labels, dialog, actions)
+}
+
+/**
+ * 批量操作底栏：和首页底部导航一样横排、四格等宽，固定在屏幕下方。
+ * 按钮文字用短标签，已选数量已经在顶栏显示。
+ */
+@Composable
+private fun BatchBottomBar(
+    batch: BatchLabels,
+    actions: BookshelfActions,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            BatchBarButton(batch.selectAll, actions::onBatchSelectAll, Modifier.weight(1f))
+            BatchBarButton(batch.start, actions::onBatchStart, Modifier.weight(1f))
+            BatchBarButton(batch.more, actions::onBatchMore, Modifier.weight(1f))
+            BatchBarButton(batch.exit, actions::onBatchExit, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BatchBarButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 56.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            softWrap = false,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
 }
 
 /**
@@ -267,55 +338,11 @@ private fun LazyListScope.shelfItems(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 24.dp)
-                    .semantics { contentDescription = emptyText },
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
             )
         }
     }
-    if (selecting) {
-        item(key = "batch-all") {
-            OutlinedButton(
-                onClick = actions::onBatchSelectAll,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(labels.batch.selectAll)
-            }
-        }
-        item(key = "batch-start") {
-            Button(
-                onClick = actions::onBatchStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.start.format(selected.size))
-            }
-        }
-        // 「更多操作」常驻，不按选中数显隐：读屏用户靠位置记忆找按钮，
-        // 选第二本时按钮突然消失比点进去听到「只选一本」更难受。
-        item(key = "batch-more") {
-            OutlinedButton(
-                onClick = actions::onBatchMore,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.more)
-            }
-        }
-        item(key = "batch-exit") {
-            OutlinedButton(
-                onClick = actions::onBatchExit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(labels.batch.exit)
-            }
-        }
-    } else {
+    if (!selecting) {
         item(key = "import") {
             Button(
                 onClick = actions::onImport,
@@ -324,7 +351,11 @@ private fun LazyListScope.shelfItems(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { contentDescription = labels.importHint },
             ) {
-                Text(labels.importBook)
+                Text(
+                    text = labels.importBook,
+                    // 同上：导入按钮已用 importHint 作为朗读文案，子文字不重复念。
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         }
         item(key = "batch-enter") {
@@ -352,7 +383,7 @@ private fun LazyListScope.shelfItems(
                 if (selecting) actions.onBatchToggle(entry) else actions.onOpen(entry)
             },
             onLongClick = {
-                // 多选模式下长按也是切换勾选：此时长按弹单本菜单会让人以为没进多选。
+                // 多选模式下长按仍切换勾选；平时长按进入批量多选并选中这一本。
                 if (selecting) actions.onBatchToggle(entry) else actions.onEnterSelection(entry)
             },
         )
@@ -498,12 +529,15 @@ private fun BookRow(
     ) {
         Text(
             text = entry.name,
+            // 视觉显示保留；读屏统一只念父节点的 entry.description，避免整条念两遍。
+            modifier = Modifier.clearAndSetSemantics {},
             style = MaterialTheme.typography.bodyLarge,
         )
         if (entry.meta.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = entry.meta,
+                modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

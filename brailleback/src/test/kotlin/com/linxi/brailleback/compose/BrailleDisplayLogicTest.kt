@@ -16,12 +16,13 @@ class BrailleDisplayLogicTest {
     fun persistedKeysMatchLegacyPreferenceNamesAndOrder() {
         assertEquals(
             listOf(
-                "braille_table", "braille_word_wrap", "cursor_dots",
+                "braille_table", "braille_word_wrap", "read_by_paragraph",
+                "paragraph_start_marker", "cursor_dots",
                 "braille_contracted_mode", "chinese_segmentation",
             ),
             BrailleDisplayLogic.PERSISTED_KEYS
         )
-        assertEquals(5, BrailleDisplayLogic.PERSISTED_KEYS.toSet().size)
+        assertEquals(7, BrailleDisplayLogic.PERSISTED_KEYS.toSet().size)
     }
 
     @Test
@@ -41,22 +42,32 @@ class BrailleDisplayLogicTest {
     fun booleanDefaultsMatchLegacyXml() {
         assertTrue(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_WORD_WRAP, true, true
+                BrailleDisplayLogic.KEY_WORD_WRAP, true, true, true, true
             )
         )
         assertTrue(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION, true, true
+                BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION, true, true, true, true
+            )
+        )
+        assertTrue(
+            BrailleDisplayLogic.defaultBoolean(
+                BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH, true, true, true, true
+            )
+        )
+        assertTrue(
+            BrailleDisplayLogic.defaultBoolean(
+                BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER, true, true, true, true
             )
         )
         assertFalse(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_CURSOR_DOTS, true, true
+                BrailleDisplayLogic.KEY_CURSOR_DOTS, true, true, true, true
             )
         )
         assertFalse(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_CONTRACTED_MODE, true, true
+                BrailleDisplayLogic.KEY_CONTRACTED_MODE, true, true, true, true
             )
         )
     }
@@ -65,15 +76,25 @@ class BrailleDisplayLogicTest {
     fun booleanDefaultsFollowInjectedResourceValues() {
         assertFalse(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_WORD_WRAP, false, true
+                BrailleDisplayLogic.KEY_WORD_WRAP, false, true, true, true
             )
         )
         assertFalse(
             BrailleDisplayLogic.defaultBoolean(
-                BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION, true, false
+                BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION, true, false, true, true
             )
         )
-        assertFalse(BrailleDisplayLogic.defaultBoolean("unknown", true, true))
+        assertFalse(
+            BrailleDisplayLogic.defaultBoolean(
+                BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH, true, true, false, true
+            )
+        )
+        assertFalse(
+            BrailleDisplayLogic.defaultBoolean(
+                BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER, true, true, true, false
+            )
+        )
+        assertFalse(BrailleDisplayLogic.defaultBoolean("unknown", true, true, true, true))
     }
 
     // ------------------------------------------------------- 两级全屏导航

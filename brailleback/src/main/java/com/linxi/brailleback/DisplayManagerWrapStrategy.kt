@@ -35,7 +35,21 @@ internal fun DisplayManager.updateWrapStrategyFromPreferences() {
             context.resources,
             R.string.pref_braille_word_wrap_key,
             R.bool.pref_braille_word_wrap_default)
+    val paragraphReading =
+        SharedPreferencesUtils.getBooleanPref(
+            sharedPreferences,
+            context.resources,
+            R.string.pref_read_by_paragraph_key,
+            R.bool.pref_read_by_paragraph_default)
+    val paragraphMarker =
+        SharedPreferencesUtils.getBooleanPref(
+            sharedPreferences,
+            context.resources,
+            R.string.pref_paragraph_start_marker_key,
+            R.bool.pref_paragraph_start_marker_default)
 
+    readByParagraph = paragraphReading
+    paragraphStartMarker = paragraphReading && paragraphMarker
     preferredWrapStrategy = if (wrap) WordWrapStrategy() else SimpleWrapStrategy()
     updateWrapStrategy()
     displayHandler.retranslate()

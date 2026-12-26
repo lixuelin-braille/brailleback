@@ -40,6 +40,10 @@ internal class KeyProbeSpeech(context: Context) {
     /** TTS 冷启动要几百毫秒，初始化完成前的那句不能丢。 */
     private var pendingText: String? = null
 
+    /** 初始化前陆续排队报的键名，例如六键测试时连续按下几个键。 */
+    private val pendingQueue = ArrayDeque<String>()
+    private var utteranceSeq = 0
+
     /** 预热：页面打开时调一次，第一次按键就能出声。 */
     fun warmUp() {
         if (engine != null || initializing) {
@@ -67,6 +71,9 @@ internal class KeyProbeSpeech(context: Context) {
             if (queued != null) {
                 utter(queued)
             }
+            while (pendingQueue.isNotEmpty()) {
+                utter(pendingQueue.removeFirst(), TextToSpeech.QUEUE_ADD)
+            }
         }
     }
 
@@ -82,8 +89,24 @@ internal class KeyProbeSpeech(context: Context) {
         utter(text)
     }
 
+    /**
+     * 排队播报一句，不打断正在念的内容。
+     * 用于按键测试里连续按下多个键时逐个报键名；结果播报仍用 [speak] 抢占。
+     */
+    fun speakQueued(text: String) {
+        if (text.isEmpty()) {
+            return
+        }
+        if (!ready) {
+            pendingQueue.addLast(text)
+            return
+        }
+        utter(text, TextToSpeech.QUEUE_ADD)
+    }
+
     fun shutdown() {
         pendingText = null
+        pendingQueue.clear()
         ready = false
         initializing = false
         engine?.run {
@@ -93,9 +116,8 @@ internal class KeyProbeSpeech(context: Context) {
         engine = null
     }
 
-    private fun utter(text: String) {
+    private fun utter(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
         val localEngine = engine ?: return
-        // 连按几下时只念最后一句，否则越排越滞后、听不出当前按的是哪个键。
-        localEngine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
+        localEngine.speak(text, queueMode, null, "$UTTERANCE_ID-${utteranceSeq++}")
     }
 }

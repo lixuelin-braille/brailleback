@@ -20,9 +20,9 @@ internal object OcrModels {
     const val DET_MAX_SIDE = 960
     const val DET_ALIGN = 32
 
-    /** 识别输入：高固定 48，宽按宽高比推算，上限 320（更长的行会被压扁）。 */
+    /** 识别输入：高固定 48，宽按宽高比推算；长行不再压扁到 320（最多 640，实测再宽字不再变准）。 */
     const val REC_HEIGHT = 48
-    const val REC_MAX_WIDTH = 320
+    const val REC_MAX_WIDTH = 640
 
     /** DB 后处理三个默认值：二值化、框均分、外扩比例。 */
     const val DET_THRESHOLD = 0.3f

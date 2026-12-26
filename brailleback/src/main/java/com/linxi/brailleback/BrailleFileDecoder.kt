@@ -1271,6 +1271,15 @@ object BrailleFileDecoder {
     }
 
     /**
+     * 明眼原文流的整理：只统一换行符，绝不把英文/符号转成盲文点位。
+     *
+     * 汉字书在导出前只按原文读，屏幕上的流就是汉字本身；若沿用盲文流的
+     * [toReadingStream]，英文和半角符号会被转成点位，原文屏显就错字了。
+     */
+    fun toPlainReadingStream(text: String): String =
+        if (text.indexOf('\r') < 0) text else text.replace("\r\n", "\n").replace('\r', '\n')
+
+    /**
      * 取从 [offset] 开始、发给点显器的一屏内容（最多 [count] 个方）。
      * 段落换行按盲文空格 U+2800 展平：点显器是单行的，没有换行概念。
      */
@@ -1425,8 +1434,13 @@ object BrailleFileDecoder {
         return (streamLength + unit - 1) / unit
     }
 
-    /** 空方与段落换行都算「字边界」：切断它们不会割裂一个字。 */
-    private fun isBoundary(c: Char): Boolean = c == BLANK || c == '\n'
+    /**
+     * 空方、段落换行以及明眼原文里的每个非盲文字符都算字边界：
+     * 切断它们不会割裂一个字。盲文流里只有点位与换行，行为不变；
+     * 原文流（汉字）里每个汉字本身就是完整单位，不能按盲文词法回退。
+     */
+    private fun isBoundary(c: Char): Boolean =
+        c == BLANK || c == '\n' || (c.code >= 0x2E80 && c.code !in 0x2800..0x28FF)
 
     /**
      * 前缀指示符：数字号 ⠼、大写号 ⠠、字母号 ⠰、符号号 ⠸、强调号 ⠨。

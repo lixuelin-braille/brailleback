@@ -45,16 +45,19 @@ import com.googlecode.eyesfree.utils.WebInterfaceUtils
 internal class NodeSnapshot(
     val node: AccessibilityNodeInfoCompat,
     val bounds: Rect,
-    val focusable: Boolean
+    val focusable: Boolean,
+    val signature: Int = 0
 )
 
 private const val MAX_VISIBLE_NODE_DEPTH = 40
 private const val MAX_VISIBLE_NODE_COUNT = 400
 private val SCROLL_UPDATE_DELAYS_MS = longArrayOf(80L, 120L, 180L)
 
-internal fun DefaultNavigationMode.autoScrollItem(node: AccessibilityNodeInfoCompat?,
-                           scrollDirection: Int): Boolean {
-    if (scrollAtEdge(node, scrollDirection)) {
+internal fun DefaultNavigationMode.autoScrollItem(
+        node: AccessibilityNodeInfoCompat?,
+        scrollDirection: Int,
+        ignoreFocusableAhead: Boolean = false): Boolean {
+    if (scrollAtEdge(node, scrollDirection, ignoreFocusableAhead)) {
         return true
     }
     val edgeDirection =
@@ -81,7 +84,8 @@ internal fun DefaultNavigationMode.autoScrollItem(node: AccessibilityNodeInfoCom
  */
 internal fun DefaultNavigationMode.scrollAtEdge(
         currentNode: AccessibilityNodeInfoCompat?,
-        scrollDirection: Int): Boolean {
+        scrollDirection: Int,
+        ignoreFocusableAhead: Boolean = false): Boolean {
     if (currentNode == null) {
         return false
     }
@@ -92,13 +96,15 @@ internal fun DefaultNavigationMode.scrollAtEdge(
             AccessibilityNodeInfoUtils.FILTER_SCROLLABLE) ?: return false
     var before: List<NodeSnapshot> = emptyList()
     try {
-        if (currentNode != container
+        if (!ignoreFocusableAhead
+                && currentNode != container
                 && hasVisibleFocusableAhead(currentNode, container,
                         forward)) {
             return false
         }
         before = collectVisibleNodes(container)
         val beforeBounds = before.map { Rect(it.bounds) }
+        val beforeSignatures = before.map { it.signature }
         val refreshed = AccessibilityNodeInfoUtils.refreshNode(container)
         val scrollable = refreshed ?: container
         try {
@@ -108,7 +114,8 @@ internal fun DefaultNavigationMode.scrollAtEdge(
             mLastScrollableNode.reset(
                     AccessibilityNodeInfoCompat.obtain(scrollable))
             scheduleBrailleAfterScroll(
-                    scrollable, currentNode, forward, beforeBounds)
+                    scrollable, currentNode, forward, beforeBounds,
+                    beforeSignatures)
             LogUtils.log(this, Log.VERBOSE,
                     "Auto-scroll started: forward=%s className=%s",
                     forward, scrollable.className)
@@ -176,15 +183,29 @@ internal fun DefaultNavigationMode.isVisibleInContainer(
     node.getBoundsInScreen(nodeBounds)
     val containerBounds = Rect()
     container.getBoundsInScreen(containerBounds)
-    if (nodeBounds.width() <= 0 || nodeBounds.height() <= 0) {
+    // 横向容器（如微信读书的 ViewPager）预加载的上一页可能在屏幕左边，
+    // 高度完全重合、宽度完全在容器外。只看高度会把它当成「前面还有
+    // 可见节点」，从而不触发向前滚动，表现就是按上一行翻不动。
+    return isSpanMostlyVisible(
+                nodeBounds.left, nodeBounds.right,
+                containerBounds.left, containerBounds.right)
+            && isSpanMostlyVisible(
+                nodeBounds.top, nodeBounds.bottom,
+                containerBounds.top, containerBounds.bottom)
+}
+
+internal fun isSpanMostlyVisible(
+        start: Int,
+        end: Int,
+        containerStart: Int,
+        containerEnd: Int): Boolean {
+    val length = end - start
+    if (length <= 0) {
         return false
     }
-    val visibleHeight =
-        minOf(nodeBounds.bottom, containerBounds.bottom) -
-            maxOf(nodeBounds.top, containerBounds.top)
-    // A node that only peeks in at the very bottom is not a good
-    // navigation target; scroll first so the user gets a usable line.
-    return visibleHeight > 0 && visibleHeight * 3 >= nodeBounds.height()
+    val visible = minOf(end, containerEnd) - maxOf(start, containerStart)
+    // 只在边上露一点点的节点不当作可用目标；超过三分之一才算可见。
+    return visible > 0 && visible * 3 >= length
 }
 
 /**
@@ -243,7 +264,8 @@ private fun DefaultNavigationMode.acceptVisibleChild(
             AccessibilityNodeInfoCompat.obtain(child),
             Rect(bounds),
             AccessibilityNodeInfoUtils.shouldFocusNode(
-                    mAccessibilityService, child)))
+                    mAccessibilityService, child),
+            nodeSignature(child)))
     collectVisibleNodesInternal(
             child, containerBounds, depth + 1, result)
 }
@@ -262,7 +284,10 @@ internal fun DefaultNavigationMode.scheduleBrailleAfterScroll(
         container: AccessibilityNodeInfoCompat,
         previous: AccessibilityNodeInfoCompat,
         forward: Boolean,
-        beforeBounds: List<Rect>) {
+        beforeBounds: List<Rect>,
+        beforeSignatures: List<Int> = emptyList()) {
+    val prevPageEnd = mPrevPageEndOnNextScroll && !forward
+    mPrevPageEndOnNextScroll = false
     val sequence = ++mScrollSequence
     mScrollUpdatePending = true
     // 冷却窗口从滚动开始算：系统在这之后的重置都属于「跟着滚动走」的自动焦点，
@@ -272,7 +297,7 @@ internal fun DefaultNavigationMode.scheduleBrailleAfterScroll(
     val containerCopy = AccessibilityNodeInfoCompat.obtain(container)
     val previousCopy = AccessibilityNodeInfoCompat.obtain(previous)
     updateAfterScroll(sequence, containerCopy, previousCopy, forward,
-            beforeBounds, 0)
+            beforeBounds, beforeSignatures, 0, prevPageEnd)
 }
 
 internal fun DefaultNavigationMode.updateAfterScroll(
@@ -281,7 +306,9 @@ internal fun DefaultNavigationMode.updateAfterScroll(
         previousCopy: AccessibilityNodeInfoCompat,
         forward: Boolean,
         beforeBounds: List<Rect>,
-        attempt: Int) {
+        beforeSignatures: List<Int>,
+        attempt: Int,
+        prevPageEnd: Boolean = false) {
     val delay = SCROLL_UPDATE_DELAYS_MS[attempt]
     mMainHandler.postDelayed({
         if (sequence != mScrollSequence) {
@@ -294,13 +321,16 @@ internal fun DefaultNavigationMode.updateAfterScroll(
         val scrollable = refreshed ?: containerCopy
         val visible = collectVisibleNodes(scrollable)
         val moved = boundsOf(visible) != beforeBounds
+                || (beforeSignatures.isNotEmpty()
+                    && visible.map { it.signature } != beforeSignatures)
         if (!moved && attempt < SCROLL_UPDATE_DELAYS_MS.size - 1) {
             recycleSnapshots(visible)
             if (refreshed != null && refreshed !== containerCopy) {
                 refreshed.recycle()
             }
             updateAfterScroll(sequence, containerCopy, previousCopy,
-                    forward, beforeBounds, attempt + 1)
+                    forward, beforeBounds, beforeSignatures, attempt + 1,
+                    prevPageEnd)
             return@postDelayed
         }
 
@@ -313,6 +343,11 @@ internal fun DefaultNavigationMode.updateAfterScroll(
                 moved, attempt)
         try {
             if (moved) {
+                if (prevPageEnd) {
+                    // 下一帧内容落地时，显示层会铺到上一页最后一屏并补屏尾定位光标。
+                    // 这里只对确实滚动了/换页了的情况布标记，避免在书首卡住时误跳页尾。
+                    mDisplayManager.armWeChatPrevPageEnd()
+                }
                 if (isQuietNavigationEnabled()) {
                     val target = chooseVisibleTarget(
                             visible, previousCopy, forward)
@@ -327,6 +362,10 @@ internal fun DefaultNavigationMode.updateAfterScroll(
                         // revealed content instead of jumping away.
                         focusOrBraille(scrollable)
                     }
+                } else {
+                    // 普通阅读模式下有些应用只在第一页发焦点事件，翻到后面
+                    // 不再发；内容确实变了就主动刷一次当前焦点，避免屏不动。
+                    brailleFocusedNode()
                 }
             } else {
                 // The scroll action claimed success but nothing moved:

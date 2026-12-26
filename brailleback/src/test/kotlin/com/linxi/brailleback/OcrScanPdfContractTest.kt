@@ -27,7 +27,7 @@ class OcrScanPdfContractTest {
         val loader = text(base + "ReaderFileLoader.kt")
         assertTrue(loader.contains("PdfOcrExtractor.seedTextPages(applicationContext, uri, extracted.pageTexts)"))
         val activity = text(base + "ocr/PdfOcrActivity.kt")
-        assertTrue(activity.contains("openInReader(joined, feedNext = if (index >= totalPages) -1 else index)"))
+        assertTrue(activity.contains("pageStarts = joined.pageStarts"))
     }
 
     @Test
@@ -49,5 +49,60 @@ class OcrScanPdfContractTest {
         val translation = text(base + "ScannedTranslation.kt")
         assertTrue(translation.contains("readScannedPrefix"))
         assertTrue(translation.contains("markScannedPrefix"))
+    }
+
+    @Test
+    fun sourceTextReaderContinuesPdfOcrInBackground() {
+        val loader = text(base + "ReaderFileLoader.kt")
+        assertTrue(loader.contains("enablePdfFeedAuto()"))
+        val feed = text(base + "ReaderPdfFeed.kt")
+        assertTrue(feed.contains("appendPlainTextStream(delta)"))
+        assertTrue(feed.contains("appendSourceText(delta)"))
+        assertTrue(feed.contains("mPdfFeedBusy || mPdfFeedTranslating || mTranslating"))
+        assertTrue(!feed.contains("|| !mIsTranslated"))
+    }
+
+    @Test
+    fun ocrKeepsLongLineNaturalWidth() {
+        val models = text(base + "ocr/OcrModels.kt")
+        assertTrue(models.contains("const val REC_MAX_WIDTH = 640"))
+    }
+
+    @Test
+    fun previouslyReadScannedPdfOpensDirectlyAndOnlyNewBookShowsOcrPage() {
+        val loader = text(base + "ReaderFileLoader.kt")
+        assertTrue(loader.contains("cachedScannedPdf(e.uri)"))
+        assertTrue(loader.contains("perBookOffsetKey(uri.toString())"))
+        assertTrue(loader.contains("attachCachedPdfFeed("))
+        assertTrue(loader.contains("PdfOcrActivity::class.java"))
+        val extractor = text(base + "ocr/PdfOcrExtractor.kt")
+        assertTrue(extractor.contains("fun cachedPrefix()"))
+        val feed = text(base + "ReaderPdfFeed.kt")
+        assertTrue(feed.contains("fun BrailleReaderActivity.attachCachedPdfFeed"))
+        assertTrue(feed.contains("enablePdfFeedAuto()"))
+    }
+
+    @Test
+    fun readerInputDialogsFocusFieldDirectlyAndKeepButtonsNext() {
+        val dialogs = text(base + "compose/ReaderDialogs.kt")
+        assertTrue(dialogs.contains("LocalSoftwareKeyboardController"))
+        assertTrue(dialogs.contains("focusRequester.requestFocus()"))
+        assertTrue(dialogs.contains("keyboard?.show()"))
+        assertTrue(dialogs.contains("clearAndSetSemantics"))
+        assertTrue(Regex("ReaderInputDialog\\(").findAll(dialogs).count() >= 6)
+    }
+
+    @Test
+    fun scannedPdfPageSliderAndGotoShareOriginalPdfPages() {
+        val navigator = text(base + "ReaderPageNavigator.kt")
+        assertTrue(navigator.contains("currentPdfPageNumber() - 1"))
+        assertTrue(navigator.contains("pdfTotalPages()"))
+        val activity = text(base + "BrailleReaderActivity.kt")
+        assertTrue(activity.contains("onPageScrubberSeek"))
+        val jump = text(base + "ReaderPdfPageJump.kt")
+        assertTrue(jump.contains("fun BrailleReaderActivity.onPageScrubberSeek"))
+        assertTrue(jump.contains("fun BrailleReaderActivity.pdfTotalPages"))
+        val bookmarks = text(base + "ReaderBookmarks.kt")
+        assertTrue(bookmarks.contains("pdf_page_out_of_range"))
     }
 }

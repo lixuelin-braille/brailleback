@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keypad_test_title">Bluetooth keypad test</string>
+    <string name="keypad_test_entry">Bluetooth keypad test</string>
+    <string name="keypad_test_purpose">Purpose: check whether an ordinary Bluetooth numeric keypad can recognise six dot keys at the same time and be used as a braille keyboard.</string>
+    <string name="keypad_test_intro">Purpose: check whether an ordinary Bluetooth numeric keypad can recognise six dot keys at the same time and be used as a six-key braille keyboard. Turn on Num Lock on the keypad, then hold 7, 4, 1, 9, 6 and 3 together and release all keys to hear the result. You can also test minus, 0 and Enter one at a time.</string>
+    <string name="keypad_test_instruction">Hold six dot keys together: left column 7, 4, 1; right column 9, 6, 3</string>
+    <string name="keypad_test_held">Recognised now: %1$s</string>
+    <string name="keypad_test_none">none</string>
+    <string name="keypad_test_count">Dot keys recognised: %1$d / 6</string>
+    <string name="keypad_test_last">This attempt: %1$s</string>
+    <string name="keypad_test_best">Best: %1$s</string>
+    <string name="keypad_test_no_record">No test yet</string>
+    <string name="keypad_test_best_value">at most %1$d / 6 dot keys at once</string>
+    <string name="keypad_test_status_desc">%1$s. %2$s. %3$s. %4$s</string>
+    <string name="keypad_test_pass">Test passed: all six keys are recognised together</string>
+    <string name="keypad_test_all_recognized">All six keys recognised. You can release them.</string>
+    <string name="keypad_test_fail">This attempt recognised at most %1$d dot keys at once. Missing: %2$s</string>
+    <string name="keypad_test_single">Recognised key: %1$s</string>
+    <string name="keypad_test_reset">Clear record</string>
+    <string name="keypad_test_reset_done">Record cleared. Hold the six keys together again.</string>
+    <string name="keypad_test_key_minus">Minus</string>
+    <string name="keypad_test_key_zero">Number 0</string>
+    <string name="keypad_test_key_enter">Enter</string>
+    <string name="keypad_test_key_plus">Plus</string>
+    <string name="keypad_test_key_star">Star</string>
+    <string name="keypad_test_key_slash">Slash</string>
+    <string name="keypad_test_key_dot">Decimal point</string>
+    <string name="keypad_test_key_numlock">NumLock</string>
+    <string name="keypad_test_key_dpad_up">Up arrow</string>
+    <string name="keypad_test_key_dpad_down">Down arrow</string>
+    <string name="keypad_test_key_dpad_left">Left arrow</string>
+    <string name="keypad_test_key_dpad_right">Right arrow</string>
+    <string name="keypad_test_key_home">Home</string>
+    <string name="keypad_test_key_end">End</string>
+    <string name="keypad_test_key_page_up">PageUp</string>
+    <string name="keypad_test_key_page_down">PageDown</string>
+    <string name="keypad_test_key_insert">Insert</string>
+    <string name="keypad_test_key_delete">Delete</string>
+    <string name="keypad_test_numlock_hint">Tip: if the number keys are reported as arrows, Home or End, Num Lock on the keypad is off.</string>
+</resources>

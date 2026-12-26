@@ -140,6 +140,7 @@ internal fun BrailleReaderActivity.removeBookmark(offset: Int) {
     /** 跳到书签位置：落到该位置所在那一串盲文的词首，不劈字。 */
 internal fun BrailleReaderActivity.jumpToOffset(offset: Int) {
         if (mStream.isEmpty()) return
+        mRawScreenHistory.clear()
         mOffset = BrailleFileDecoder.wordStartAtOrBefore(
             mStream, offset.coerceIn(0, maxOffset()))
         showPage()
@@ -168,10 +169,17 @@ internal fun BrailleReaderActivity.clearBookmarks() {
         Toast.makeText(this, R.string.braille_reader_bm_cleared, Toast.LENGTH_SHORT).show()
     }
 
-    /** 跳到指定页（阅读单元序号，从 1 开始）。 */
+    /** 跳到指定页（普通书按阅读单元；扫描 PDF 按已识别的原书页码，从 1 开始）。 */
 internal fun BrailleReaderActivity.showGotoDialog() {
         if (mStream.isEmpty()) {
             toastNoContent()
+            return
+        }
+        val pdfPages = if (usesPdfPageNumbers()) pdfRecognizedPages() else 0
+        if (pdfPages > 0) {
+            readerDialog = ReaderDialog.Goto(
+                getString(R.string.braille_reader_goto_pdf_title),
+                getString(R.string.braille_reader_goto_pdf_hint, pdfTotalPages(), pdfPages))
             return
         }
         readerDialog = ReaderDialog.Goto(
@@ -181,6 +189,25 @@ internal fun BrailleReaderActivity.showGotoDialog() {
 
 internal fun BrailleReaderActivity.onGotoConfirmed(n: Int) {
         readerDialog = null
+        if (mProgressKeyUri != null) {
+            val pages = pdfRecognizedPages()
+            if (pages > 0) {
+                val total = pdfTotalPages()
+                when {
+                    n !in 1..total -> Toast.makeText(this,
+                        getString(R.string.pdf_page_out_of_range, total),
+                        Toast.LENGTH_SHORT).show()
+                    n > pages -> Toast.makeText(this,
+                        getString(R.string.pdf_page_not_recognized, pages),
+                        Toast.LENGTH_SHORT).show()
+                    else -> if (!jumpToPdfPage(n)) {
+                        Toast.makeText(this, R.string.pdf_page_translation_pending,
+                            Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return
+            }
+        }
         if (n in 1..totalUnits()) {
             gotoUnit(n - 1)
         }
@@ -196,6 +223,7 @@ internal fun BrailleReaderActivity.moveToPageLine(index: Int) {
         val target = mPageLineStarts[i]
         if (target == mOffset) return
         Log.i(BrailleReaderActivity.LOG_TAG, "page line: -> $i offset=${mOffset} -> $target")
+        mRawScreenHistory.clear()
         mOffset = target
         sendToDisplay()
         showPage(resetScroll = true)
@@ -266,7 +294,9 @@ internal fun BrailleReaderActivity.toastNoContent() {
      * 书签按文件 URI 隔离存储，值为**字符偏移**。
      * 存偏移是为了让屏幕尺寸或点显器方数变化引起重排后仍能定位到原处。
      */
-internal fun BrailleReaderActivity.bookmarkKey(): String = BrailleReaderActivity.KEY_BM_PREFIX + (mFileUri?.toString() ?: "")
+internal fun BrailleReaderActivity.bookmarkKey(): String =
+        BrailleReaderActivity.KEY_BM_PREFIX +
+            progressKeyUri(mFileUri?.toString() ?: "", mProgressKeyUri)
 
     /**
      * 读书签。新格式是一条 JSON 数组（每项 {"o":偏移,"n":"备注"}）；

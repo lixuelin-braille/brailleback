@@ -60,7 +60,7 @@ class BrailleDisplayContractTest {
     // -------------------------------------------------------------- 项与键
 
     @Test
-    fun screenRendersExactlyFiveLegacyItems() {
+    fun screenRendersLegacyAndParagraphItems() {
         val screen = compose("BrailleDisplayScreen.kt")
         // 只取 Settings 路由那一段，避免把两段全屏选择器的 item 算进来。
         val settingsList = screen.substringAfter("TableRoute.Settings -> {")
@@ -68,6 +68,8 @@ class BrailleDisplayContractTest {
         listOf(
             "item(key = BrailleDisplayLogic.KEY_BRAILLE_TABLE)",
             "item(key = BrailleDisplayLogic.KEY_WORD_WRAP)",
+            "item(key = BrailleDisplayLogic.KEY_READ_BY_PARAGRAPH)",
+            "item(key = BrailleDisplayLogic.KEY_PARAGRAPH_START_MARKER)",
             "item(key = BrailleDisplayLogic.KEY_CURSOR_DOTS)",
             "item(key = BrailleDisplayLogic.KEY_CONTRACTED_MODE)",
             "item(key = BrailleDisplayLogic.KEY_CHINESE_SEGMENTATION)",
@@ -75,8 +77,8 @@ class BrailleDisplayContractTest {
             assertTrue("界面缺少设置项：$fragment", settingsList.contains(fragment))
         }
         assertEquals(
-            "设置列表本身只能是五项（两级选择器是另外两段内容）",
-            5,
+            "设置列表应为七项（旧五项 + 按段落阅读 + 段落开始标记）",
+            7,
             Regex("""\bitem\(key =""").findAll(settingsList).count()
         )
         assertTrue(
@@ -92,6 +94,8 @@ class BrailleDisplayContractTest {
         val pairs = listOf(
             "pref_braille_table_key" to "KEY_BRAILLE_TABLE",
             "pref_braille_word_wrap_key" to "KEY_WORD_WRAP",
+            "pref_read_by_paragraph_key" to "KEY_READ_BY_PARAGRAPH",
+            "pref_paragraph_start_marker_key" to "KEY_PARAGRAPH_START_MARKER",
             "pref_cursor_dots_key" to "KEY_CURSOR_DOTS",
             "pref_braille_contracted_mode_key" to "KEY_CONTRACTED_MODE",
             "pref_chinese_segmentation_key" to "KEY_CHINESE_SEGMENTATION",
@@ -116,6 +120,8 @@ class BrailleDisplayContractTest {
             "getString(R.string.pref_braille_table_key)",
             "getString(R.string.pref_preferred_codes_key)",
             "R.bool.pref_braille_word_wrap_default",
+            "R.bool.pref_read_by_paragraph_default",
+            "R.bool.pref_paragraph_start_marker_default",
             "R.bool.pref_chinese_segmentation_default",
             // 2026-11-18：默认偏好文件改由 SettingsStore（DataStore + 内存快照）承载。
             "SettingsStore.get(this)",

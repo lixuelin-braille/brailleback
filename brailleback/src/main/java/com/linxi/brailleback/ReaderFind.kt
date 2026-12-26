@@ -187,6 +187,8 @@ private fun BrailleReaderActivity.applyTextFind(query: String, outcome: TextFind
         current = 0,
     )
     mFindHitsOpenedAt = SystemClock.uptimeMillis()
+    // 列表一出来就先把点显器铺在第一处命中处，让人边听列表边摸这一处是不是要找的。
+    previewFindHit(outcome.offsets.getOrElse(0) { -1 })
     // 一句话同时给出「找到几处」和第一处的位置/上下文，避免连着播报两句互相打断。
     var spoken = getString(R.string.braille_reader_find_found_detail, outcome.hits.size, labels[0])
     if (outcome.truncated) {
@@ -498,6 +500,7 @@ private fun BrailleReaderActivity.goToFindHit(
         announce(getString(R.string.braille_reader_find_not_ready))
         return
     }
+    mRawScreenHistory.clear()
     mOffset = offset.coerceIn(0, maxOffset())
     // 进去就把结果列表收掉：留着它，点显器的翻行键会先被弹窗挡掉，
     // 正文按了没反应，看着就像卡住、抖动。

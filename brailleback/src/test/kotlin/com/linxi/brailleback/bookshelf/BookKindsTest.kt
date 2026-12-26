@@ -10,6 +10,8 @@
 package com.linxi.brailleback.bookshelf
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookKindsTest {
@@ -58,6 +60,14 @@ class BookKindsTest {
     fun `大写扩展名也认`() {
         assertEquals(BookKind.MUSIC, BookKinds.of("MusicXML", null))
         assertEquals(BookKind.BRAILLE, BookKinds.of("BRF", null))
+    }
+
+    @Test
+    fun `书架卡片只给特殊类型标类型标签`() {
+        assertFalse(BookKind.DOCUMENT.showsKindLabelOnShelfCard())
+        assertTrue(BookKind.MUSIC.showsKindLabelOnShelfCard())
+        assertTrue(BookKind.MATH.showsKindLabelOnShelfCard())
+        assertTrue(BookKind.BRAILLE.showsKindLabelOnShelfCard())
     }
 
     @Test

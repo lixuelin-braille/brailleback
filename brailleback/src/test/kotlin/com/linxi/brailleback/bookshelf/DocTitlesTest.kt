@@ -74,6 +74,17 @@ class DocTitlesTest {
     }
 
     @Test
+    fun copyrightPageIsNotATitle() {
+        // EPUB 的版权页常排在最前：不能把编目行当成书名，应继续找后面的真正标题。
+        assertNull(DocTitles.firstLineTitle("图书在版编目（CIP）数据"))
+        assertEquals(
+            "红星照耀中国",
+            DocTitles.firstLineTitle(
+                "图书在版编目（CIP）数据\n红星照耀中国\n作者……"),
+        )
+    }
+
+    @Test
     fun innerWhitespaceIsFolded() {
         // 名字里连续空白折叠成一个空格：读屏念「盲文 入门」，不是一长串停顿。
         assertEquals("盲文 入门", DocTitles.firstLineTitle("  盲文 \t 入门  \n正文"))

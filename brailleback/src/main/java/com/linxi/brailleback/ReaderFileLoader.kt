@@ -7,6 +7,7 @@
 
 package com.linxi.brailleback
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -14,6 +15,7 @@ import android.util.Log
 import android.widget.Toast
 import com.linxi.brailleback.ocr.EmbeddedImageOcr
 import com.linxi.brailleback.compose.BookshelfController
+import com.linxi.brailleback.bookshelf.TitleSource
 import com.linxi.brailleback.music.MusicFileImport
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.OcrCacheStore
@@ -21,6 +23,7 @@ import com.linxi.brailleback.ocr.OcrReaderText
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_AUTO
 import com.linxi.brailleback.ocr.PdfOcrActivity
 import com.linxi.brailleback.ocr.PdfOcrExtractor
+import com.linxi.brailleback.ocr.PdfOcrPages
 import com.linxi.brailleback.ocr.ScannedPdfException
 import com.linxi.brailleback.reader.OpenWithFormats
 import java.io.ByteArrayOutputStream
@@ -111,6 +114,56 @@ private fun BrailleReaderActivity.nextLoadGeneration(): Int = loadGeneration.inc
 private fun BrailleReaderActivity.isCurrentLoadGeneration(gen: Int): Boolean =
     loadGeneration.get() == gen
 
+/** 已读扫描件的缓存正文 + 交给阅读器的续认信息；没有从第 1 页起的连续缓存时为 null。 */
+private data class CachedScannedPdf(
+    val text: String,
+    val feed: CachedPdfFeed,
+)
+
+/**
+ * 读扫描件缓存：只认从第 1 页起连续的已识别页。
+ *
+ * 返回 null 表示这是第一次打开的新书（或缓存不完整），仍走识别页。
+ */
+private fun BrailleReaderActivity.cachedScannedPdf(uri: Uri): CachedScannedPdf? {
+    // 必须确实读过这本 PDF：混合型 PDF 第一次打开时会把文字层页先写进缓存，
+    // 那时页 1 也可能有「缓存」，但书还是新书，仍应走识别页补齐缺字页。
+    val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+    if (!prefs.contains(perBookOffsetKey(uri.toString()))) {
+        Log.i(BrailleReaderActivity.LOG_TAG, "scanned pdf first open (no reading progress)")
+        return null
+    }
+    val extractor = runCatching { PdfOcrExtractor(applicationContext, uri) }.getOrNull() ?: return null
+    return try {
+        val prefix = extractor.cachedPrefix()
+        if (prefix.isEmpty()) {
+            null
+        } else {
+            val title = PdfOcrPages.titleFromPath(displayNameOf(uri))
+            val joined = PdfOcrPages.joinWithPageStarts(prefix, title)
+            if (joined.text.isBlank()) {
+                null
+            } else {
+                CachedScannedPdf(
+                    joined.text,
+                    CachedPdfFeed(
+                        uri = uri,
+                        title = title,
+                        totalPages = extractor.pageCount,
+                        nextPage = prefix.size,
+                        pageStarts = joined.pageStarts,
+                    ),
+                )
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(BrailleReaderActivity.LOG_TAG, "read scanned pdf cache failed: ${e.message}")
+        null
+    } finally {
+        extractor.close()
+    }
+}
+
     /**
      * 读取并解码文件，重建阅读流。
      *
@@ -136,6 +189,9 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             // 否则用户读到结尾会以为书就到这儿。
             var incomplete = false
             var document: StructuredDocument? = null
+            var metadataTitle: String? = null
+            // 已读扫描件直接走缓存正文时记下 PDF 身份与续认断点，回到主线程再挂上。
+            var cachedPdf: CachedPdfFeed? = null
             val decoded: Pair<String, String?>? = try {
                 val name = displayNameOf(uri)
                 checkSupportedFormat(name)
@@ -238,6 +294,7 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         when (val extracted = EbookTextExtractor.extract(bytes, name)) {
                             is EbookTextExtractor.Result.Success -> {
                                 document = extracted.structured
+                                metadataTitle = extracted.metadataTitle
                                 extracted.text
                             }
                             is EbookTextExtractor.Result.Failure ->
@@ -266,27 +323,42 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                         getString(R.string.braille_reader_err_source_too_large,
                             text.length / 10000))
                 }
-                text to name
+                // 扫描件的临时正文没有自己的书名，标题与书架都跟原 PDF 走。
+                val bookName = mProgressKeyUri
+                    ?.let { displayNameOf(Uri.parse(it)) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: name
+                text to bookName
             } catch (e: ScannedPdfException) {
-                // 扫描件：不是「坏了」，是缺文字层。直接带到逐页识别页，
-                // 用户在那里认完一页或整本再回阅读器。
-                Log.w(BrailleReaderActivity.LOG_TAG, "scanned pdf: ${e.message}")
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
-                    Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
-                    val intent = Intent(this, PdfOcrActivity::class.java).apply {
-                        data = e.uri
-                        // 进来就整本识别，识别完直接回阅读器正文——用户不用再点「识别全书」。
-                        putExtra(PDF_OCR_EXTRA_AUTO, true)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // 已经读过/认过的扫描件：不再进「正在识别第 X 页」，直接拿已有缓存正文进阅读器，
+                // 剩余页由阅读器自动续认。只有第 1 页起一份缓存都没有的新书才去识别页。
+                val cached = cachedScannedPdf(e.uri)
+                if (cached != null) {
+                    cachedPdf = cached.feed
+                    Log.i(BrailleReaderActivity.LOG_TAG,
+                        "scanned pdf cache hit: pages=${cached.feed.pageStarts.size}/${cached.feed.totalPages}")
+                    cached.text to (displayNameOf(e.uri) ?: e.uri.lastPathSegment ?: "book.pdf")
+                } else {
+                    // 新扫描件：不是「坏了」，是缺文字层。直接带到逐页识别页，
+                    // 用户在那里认完一页或整本再回阅读器。
+                    Log.w(BrailleReaderActivity.LOG_TAG, "scanned pdf: ${e.message}")
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
+                        Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+                        val intent = Intent(this, PdfOcrActivity::class.java).apply {
+                            data = e.uri
+                            // 进来就整本识别，识别完直接回阅读器正文——用户不用再点「识别全书」。
+                            putExtra(PDF_OCR_EXTRA_AUTO, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(intent)
+                        // 阅读器此时还没有任何正文，留着只会是一张空白页；关掉它，
+                        // 用户从识别页返回直接回到书架/主屏。
+                        finish()
                     }
-                    startActivity(intent)
-                    // 阅读器此时还没有任何正文，留着只会是一张空白页；关掉它，
-                    // 用户从识别页返回直接回到书架/主屏。
-                    finish()
+                    null
                 }
-                null
             } catch (e: Exception) {
                 // 打开失败只弹 Toast 的话，事后查日志什么都看不到；把栈留在日志里。
                 Log.w(BrailleReaderActivity.LOG_TAG, "load failed: ${e.message}", e)
@@ -310,6 +382,8 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
             Log.i(BrailleReaderActivity.LOG_TAG, "load done: name=$name chars=${text.length}")
             runOnUiThread {
                 if (!isCurrentLoadGeneration(myGen)) return@runOnUiThread
+                // 已读扫描件：把原 PDF 身份、页起点和后台续认断点挂好，再按普通原文铺正文。
+                cachedPdf?.let { attachCachedPdfFeed(it) }
                 // 音乐文档：.musicxml/.xml 认文件名，.txt 认内容（正文像简谱才算），
                 // 判出来就按「乐谱虚拟书」打开，不再走通用翻译路径。
                 val musicKind = MusicFileImport.classify(name, text)
@@ -344,18 +418,27 @@ internal fun BrailleReaderActivity.loadBytes(uri: Uri, resetPosition: Boolean, t
                 }
                 when (kind) {
                     BrailleFileDecoder.ContentKind.TEXT -> {
-                        val layout = document?.render()?.layout
+val layout = document?.render()?.layout
                         mDocumentLayout = layout
                         mSourceText = text
                         mSourceKind = ReaderSourceKind.TEXT
-                        // 普通文档：正文首行当书名（规则见 bookshelf/DocTitles）。
-                        // 先把书记进书架，标题才落得住（recordTitle 只更新已存在的条目）；
+                        // 扫描件正文是临时 txt：书架、标题都记回原 PDF，别多出一条“第 1 页”。
+                        val shelfUri = mProgressKeyUri ?: uri.toString()
+                        // 普通文档：先记书进书架，标题才落得住（recordTitle 只更新已存在的条目）；
                         // setBrailleStream 里还会再记一次，两次写的是同一条记录。
                         BookshelfController.recordRecent(
-                            this, uri.toString(), name ?: readerBookTitle(name))
-                        BookshelfController.recordFirstLineTitle(
-                            this, uri.toString(), text, OpenWithFormats.extOfName(name))
-                        startTranslation(text, name, uri, resetPosition, targetOffset)
+                            this, shelfUri, name ?: readerBookTitle(name))
+                        // 文件自带书名（EPUB/Word）比正文首行可靠：先记它，首行就盖不动了。
+                        metadataTitle?.let {
+                            BookshelfController.recordTitle(this, shelfUri, it, TitleSource.METADATA)
+                        }
+                        if (mProgressKeyUri == null) {
+                            BookshelfController.recordFirstLineTitle(
+                                this, shelfUri, text, OpenWithFormats.extOfName(name))
+                        }
+                        // 本地用法：汉字书先按原文打开，不自动翻译；保留文档结构元数据，
+                        // 用户手动翻译或导出时仍会按最新的结构化排版流程走。
+                        showSourceText(text, name, uri, resetPosition, targetOffset)
                     }
                     BrailleFileDecoder.ContentKind.ASCII -> {
                         mDocumentLayout = null
@@ -514,6 +597,22 @@ internal fun BrailleReaderActivity.umdFailureMessage(
             getString(R.string.braille_reader_err_pdf_too_many_pages)
     }
 
+    /** 铺入明眼原文流：只读原文，不启动翻译；导出或手动翻译时才转盲文。 */
+internal fun BrailleReaderActivity.showSourceText(
+        text: String,
+        name: String?,
+        uri: Uri,
+        resetPosition: Boolean,
+        targetOffset: Int? = null,
+) {
+        mSourceText = text
+        mSourceKind = ReaderSourceKind.TEXT
+        setBrailleStream(text, name, uri, resetPosition, targetOffset,
+            isTranslated = false)
+        // 扫描件正文已经能读：立刻开始后台续认，不等用户翻到末尾或重新点进来。
+        enablePdfFeedAuto()
+}
+
     /**
      * 设置盲文阅读流并完成收尾：记录最近打开、重建页表、刷新屏幕与点显器。
      * 翻译模式翻译完成后也走这里，与非翻译路径完全一致。
@@ -531,34 +630,60 @@ internal fun BrailleReaderActivity.setBrailleStream(
         preserveLayout: Boolean? = null,
     ) {
         val oldLength = mStream.length
-        val preserve = preserveLayout ?: isPreserveLayoutEnabled()
+val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         mPreserveLayout = preserve
-        mStream = BrailleFileDecoder.toReadingStream(brailleText, preserve)
+        mStream = if (mSourceKind == ReaderSourceKind.TEXT && !isTranslated) {
+            // 汉字原文先不翻译：流里保留汉字本身，只统一换行，不把英文/符号转成点位。
+            BrailleFileDecoder.toPlainReadingStream(brailleText)
+        } else {
+            BrailleFileDecoder.toReadingStream(brailleText, preserve)
+        }
         mIsTranslated = isTranslated
         mCellSpans = cellSpans
+        // 流换了内容，真实段落索引作废，下次跳段时重新扫。
+        mParagraphIndex = null
+        // 原文流每字占 1 格，翻译后每字约占 2.5 格：切换时按屏幕实测值重算一行几格。
+        applyMeasuredScreenMetrics()
         // 超大盲文文件（几十兆的 brf/bdo）也走紧凑流，String 版会直接吃掉几百兆。
         // 必须等 mCellSpans 落位后再切：切档要连逐格源下标一起换。
         compactStreamIfHuge()
         // 换一本新内容：上一本的到头播报标记复位，别压住新书真正的文末播报。
         mAnnouncedEnd = false
         // 每进一次流记一条：同一本书若出现两条以上，说明真的重复解码/翻译了。
+        // 续读时按保存的内容锚点把旧偏移校回当前重排流里的同一个字：
+        // 排版宽度变了会让数值偏移差几个字，但非空盲文内容顺序不变，锚点能找到。
+        val effectiveTarget = targetOffset?.let { saved ->
+            val anchor = savedProgressAnchor()
+            val resolved = resolveProgressOffset(mStream, saved, anchor)
+            if (resolved != saved) {
+                Log.i(BrailleReaderActivity.LOG_TAG,
+                    "progress re-anchor: saved=$saved resolved=$resolved len=${mStream.length}")
+            }
+            resolved
+        }
         Log.d(BrailleReaderActivity.LOG_TAG, "stream set: len=${mStream.length} translated=$isTranslated " +
-            "reset=$resetPosition target=$targetOffset")
-        // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开
-        BookshelfActivity.recordRecent(this, uri.toString(),
+            "reset=$resetPosition target=$targetOffset effective=$effectiveTarget")
+        // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开。
+        // 扫描件的正文落在临时 txt 上，但书架身份是原 PDF：只更新原书那条，不再新增临时书。
+        val shelfUri = mProgressKeyUri ?: uri.toString()
+        BookshelfActivity.recordRecent(this, shelfUri,
             name ?: uri.lastPathSegment ?: "file")
-        if (targetOffset != null) {
-            mOffset = targetOffset.coerceIn(0, maxOffset())
+        mRawScreenHistory.clear()
+        if (effectiveTarget != null) {
+            mOffset = effectiveTarget.coerceIn(0, maxOffset())
         } else if (resetPosition) {
             mOffset = 0
         } else if (oldLength > 0) {
             // 屏幕尺寸或点显器方数变化后按位置比例还原，保持阅读进度
             mOffset = (mOffset * mStream.length / oldLength).coerceIn(0, maxOffset())
         }
-        rebuildPageOffsets()
+        // 续读传了 targetOffset 就保留精确到格的位置，不能再吸附到手机版面页首：
+        // 否则定位光标/逐行停下的位置会被拉回本页开头，下次还要翻好几下才找回来。
+        rebuildPageOffsets(keepPosition = effectiveTarget != null)
         // 续读就是把 mOffset 落回上次停的那一方：点显器从这一方起推，屏上行滑块
-        // 也停在这一行。不再额外播报「已回到上次位置」，位置本身就在屏上。
-        showPage()
+        // 也停在这一行。点显器与屏幕首字对齐（viewportAtOffset），定位光标续读时
+        // 该格就是新一屏的第一方。不再额外播报「已回到上次位置」，位置本身就在屏上。
+        showPage(viewportAtOffset = effectiveTarget != null)
         if (notifyLoaded) {
             Toast.makeText(this, getString(R.string.braille_reader_loaded,
                 totalUnits()), Toast.LENGTH_SHORT).show()
@@ -671,15 +796,13 @@ private fun BrailleReaderActivity.loadImageOcr(uri: Uri) {
     }.start()
 }
 
-/** 把识别到的文字接到阅读器正常的翻译/翻页链路上，和打开一本 txt 没有区别。 */
+/** 把识别到的文字接到阅读器正文流上；同样先读原文，不自动翻译。 */
 private fun BrailleReaderActivity.showImageText(uri: Uri, name: String?, text: String) {
     mFileUri = uri
     mFileName = name
     mDocumentLayout = null
     readerBookTitle(name).takeIf { it.isNotEmpty() }?.let { setReaderTitle(it) }
-    mSourceText = text
-    mSourceKind = ReaderSourceKind.TEXT
-    startTranslation(text, name, uri, resetPosition = true)
+    showSourceText(text, name, uri, resetPosition = true)
 }
 
 /** 识别结果的缓存：同一张图（同一 uri）只认一次。 */

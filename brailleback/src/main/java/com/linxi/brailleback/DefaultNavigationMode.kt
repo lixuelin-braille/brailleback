@@ -130,6 +130,12 @@ internal class DefaultNavigationMode(
     private var mPendingBackwardScroll = false
 
     /**
+     * 这次向左溢出是不是微信读书里的翻上一页：是的话，滚动/横向翻页落定后
+     * 要让显示层直接铺到上一页最后一屏，并把临时定位光标放到屏尾。
+     */
+    internal var mPrevPageEndOnNextScroll = false
+
+    /**
      * 最近一次滚动的方向：true 表示往上滚。
      *
      * 逻辑焦点滚出视口后要挑一个可见项接上，这时必须挑与滚动方向同一端的
@@ -160,9 +166,20 @@ internal class DefaultNavigationMode(
     internal var mScrollUpdatePending = false
 
     override fun onPanLeftOverflow(content: Content): Boolean {
-        return mFeedbackManager.emitOnFailure(
+        val sequenceBefore = mScrollSequence
+        // 微信读书向上翻页后，落点应是上一页最后一屏（屏尾定位光标由显示层补）。
+        // 只有微信读书正文启用；其他应用仍沿用原来的溢出行为。
+        val packageName = content.contentPackageName()
+        mPrevPageEndOnNextScroll =
+            packageName == WECHAT_READING_PACKAGE && !content.isEditable()
+        val handled = mFeedbackManager.emitOnFailure(
                 onPanLeftOverflowInternal(content),
                 FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
+        // 没走滚动/翻页手势（或 overflow 没处理成功）时，把标记撤掉，避免误用到后续滚动。
+        if (!handled || mScrollSequence == sequenceBefore) {
+            mPrevPageEndOnNextScroll = false
+        }
+        return handled
     }
 
     override fun onPanRightOverflow(content: Content): Boolean {
@@ -173,29 +190,19 @@ internal class DefaultNavigationMode(
 
     override fun onMappedInputEvent(event: BrailleInputEvent,
                                     content: Content): Boolean {
-        when (event.command) {
-            BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS ->
-                return itemPrevious()
-            BrailleInputEvent.CMD_NAV_ITEM_NEXT ->
-                return itemNext()
-            BrailleInputEvent.CMD_NAV_LINE_PREVIOUS ->
-                return linePrevious(content)
-            BrailleInputEvent.CMD_NAV_LINE_NEXT ->
-                return lineNext(content)
-            BrailleInputEvent.CMD_ACTIVATE_CURRENT -> {
-                // Activate the current node, but don't fall back on the
-                // root if focus is cleared.
-                return mFeedbackManager.emitOnFailure(
-                        activateNode(currentFocusedNode(false)),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
-            }
-            BrailleInputEvent.CMD_LONG_PRESS_CURRENT -> {
-                // Long click the current node, but don't fall back on the
-                // root if focus is cleared.
-                return mFeedbackManager.emitOnFailure(
-                        longClickNode(currentFocusedNode(false)),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
-            }
+        return when (event.command) {
+            BrailleInputEvent.CMD_NAV_ITEM_PREVIOUS -> itemPrevious()
+            BrailleInputEvent.CMD_NAV_ITEM_NEXT -> itemNext()
+            BrailleInputEvent.CMD_NAV_LINE_PREVIOUS -> linePrevious(content)
+            BrailleInputEvent.CMD_NAV_LINE_NEXT -> lineNext(content)
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS -> paragraphPrevious()
+            BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT -> paragraphNext()
+            // 普通界面没有文本光标；行首/行尾只对阅读器和输入框有意义，
+            // 这里静默接住，别落到「未知命令」乱报错。
+            BrailleInputEvent.CMD_NAV_LINE_START,
+            BrailleInputEvent.CMD_NAV_LINE_END -> true
+            BrailleInputEvent.CMD_ACTIVATE_CURRENT -> activateCurrentNode()
+            BrailleInputEvent.CMD_LONG_PRESS_CURRENT -> longPressCurrentNode()
             BrailleInputEvent.CMD_ROUTE -> {
                 val text = content.getText() ?: ""
                 val position = RoutePositionPolicy.resolve(event.argument, text.length)
@@ -225,56 +232,58 @@ internal class DefaultNavigationMode(
                         FeedbackManager.TYPE_COMMAND_FAILED)
             }
             BrailleInputEvent.CMD_SCROLL_FORWARD ->
-                return mFeedbackManager.emitOnFailure(
-                        attemptScrollAction(
-                                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                scrollBy(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             BrailleInputEvent.CMD_SCROLL_BACKWARD ->
-                return mFeedbackManager.emitOnFailure(
-                        attemptScrollAction(
-                                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                scrollBy(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
             BrailleInputEvent.CMD_NAV_TOP ->
-                return mFeedbackManager.emitOnFailure(
+                mFeedbackManager.emitOnFailure(
                         attemptNavigateTop(), FeedbackManager.TYPE_COMMAND_FAILED)
             BrailleInputEvent.CMD_NAV_BOTTOM ->
-                return mFeedbackManager.emitOnFailure(
+                mFeedbackManager.emitOnFailure(
                         attemptNavigateBottom(),
                         FeedbackManager.TYPE_COMMAND_FAILED)
             BrailleInputEvent.CMD_SECTION_NEXT ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_FORWARD,
-                                HTML_ELEMENT_MOVE_BY_SECTION),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_FORWARD, HTML_ELEMENT_MOVE_BY_SECTION)
             BrailleInputEvent.CMD_SECTION_PREVIOUS ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_BACKWARD,
-                                HTML_ELEMENT_MOVE_BY_SECTION),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_BACKWARD, HTML_ELEMENT_MOVE_BY_SECTION)
             BrailleInputEvent.CMD_CONTROL_NEXT ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_FORWARD,
-                                HTML_ELEMENT_MOVE_BY_CONTROL),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_FORWARD, HTML_ELEMENT_MOVE_BY_CONTROL)
             BrailleInputEvent.CMD_CONTROL_PREVIOUS ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_BACKWARD,
-                                HTML_ELEMENT_MOVE_BY_CONTROL),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_BACKWARD, HTML_ELEMENT_MOVE_BY_CONTROL)
             BrailleInputEvent.CMD_LIST_NEXT ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_FORWARD,
-                                HTML_ELEMENT_MOVE_BY_LIST),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_FORWARD, HTML_ELEMENT_MOVE_BY_LIST)
             BrailleInputEvent.CMD_LIST_PREVIOUS ->
-                return mFeedbackManager.emitOnFailure(
-                        navigateHTMLElementAction(DIRECTION_BACKWARD,
-                                HTML_ELEMENT_MOVE_BY_LIST),
-                        FeedbackManager.TYPE_COMMAND_FAILED)
+                navigateHtml(DIRECTION_BACKWARD, HTML_ELEMENT_MOVE_BY_LIST)
             BrailleInputEvent.CMD_TOGGLE_INCREMENTAL_SEARCH ->
-                return handleIncrementalSearchAction()
+                handleIncrementalSearchAction()
+            else -> false
         }
-        return false
+    }
+
+    private fun activateCurrentNode(): Boolean {
+        // Activate the current node, but don't fall back on the root if focus is cleared.
+        return mFeedbackManager.emitOnFailure(
+                activateNode(currentFocusedNode(false)),
+                FeedbackManager.TYPE_COMMAND_FAILED)
+    }
+
+    private fun longPressCurrentNode(): Boolean {
+        // Long click the current node, but don't fall back on the root if focus is cleared.
+        return mFeedbackManager.emitOnFailure(
+                longClickNode(currentFocusedNode(false)),
+                FeedbackManager.TYPE_COMMAND_FAILED)
+    }
+
+    private fun scrollBy(action: Int): Boolean {
+        return mFeedbackManager.emitOnFailure(
+                attemptScrollAction(action),
+                FeedbackManager.TYPE_COMMAND_FAILED)
+    }
+
+    private fun navigateHtml(direction: Int, moveBy: String): Boolean {
+        return mFeedbackManager.emitOnFailure(
+                navigateHTMLElementAction(direction, moveBy),
+                FeedbackManager.TYPE_COMMAND_FAILED)
     }
 
     override fun onActivate() {
@@ -299,12 +308,17 @@ internal class DefaultNavigationMode(
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent): Boolean {
+        // 自家阅读器前台时，点显器显示什么、按键做什么都由阅读器自己管：
+        // 服务侧再按读屏焦点送一次显，会把阅读器正在铺的正文或查找命中预览
+        // 盖成弹窗条目的文字（读屏滑查找结果时点显器不跟着走就是这么来的）。
+        if (isOwnReaderEvent(event)) {
+            return true
+        }
         when (event.eventType) {
             // 手指一碰屏幕就退出独占：读屏的触摸浏览重新成为盲文的来源。
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
             AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START -> {
                 mIgnoreFocusUntilTouch = false
-                return true
             }
             // 天坦等读屏用「触摸浏览」时发的是悬停事件（32768），不发无障碍焦点事件。
             // 只认 FOCUSED 的写法会把手指划过的每一项都丢掉，表现就是第三方 App 里
@@ -313,80 +327,112 @@ internal class DefaultNavigationMode(
                 if (isQuietNavigationEnabled()) {
                     brailleNodeFromEvent(event)
                 }
-                return true
             }
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                // 读屏自己的手势滚动和惯性滚动不经过 attemptScrollAction，
-                // 但系统滚完同样会把焦点重置到新一屏首行，这里统一记冷却起点。
-                if (event.scrollDeltaY < 0) {
-                    // 往上滚：系统仍把焦点重置到视口第一项，但用户要的是
-                    // 上一屏的最后一行，所以这一帧不能跟，得自己取底部。
-                    mPendingBackwardScroll = true
-                    mLastScrollBackward = true
-                } else if (event.scrollDeltaY > 0) {
-                    mPendingBackwardScroll = false
-                    mLastScrollBackward = false
-                }
-                onScrollStarted()
-                return true
-            }
-            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> {
-                // 静默导航不动读屏焦点，门控在此只会把第三方 App 的焦点事件吞掉；
-                // 对齐用户版的极简行为：焦点来了就送显。
-                if (isQuietNavigationEnabled()) {
-                    brailleNodeFromEvent(event)
-                    return true
-                }
-                if (mIgnoreFocusUntilTouch) {
-                    return true
-                }
-                if (mPendingBackwardScroll) {
-                    mPendingBackwardScroll = false
-                    if (brailleLastLineOfContainer()) {
-                        return true
-                    }
-                }
-                if (!shouldFollowFocusEvent(mScrollUpdatePending, sinceScrollMillis())) {
-                    // 滚动后系统把焦点重置到新一屏的正确位置，这是唯一可信的一帧：
-                    // 立刻刷，不等冷却结束，否则屏要滞后半秒才动。
-                    brailleFirstFrameAfterScroll()
-                    return true
-                }
-                // 事件节点此刻还活着，首帧可以直接用它；被合并的那一帧等到期时
-                // 事件对象已回收，改取「当前焦点」，避免读到失效节点。
-                scheduleFocusBraille(fallback = true) { brailleNodeFromEvent(event) }
-            }
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                // 与用户版对齐：静默导航下页面内容一变就刷，不走滚动冷却门控。
-                if (isQuietNavigationEnabled()) {
-                    brailleFocusedNode()
-                    return true
-                }
-                if (mIgnoreFocusUntilTouch) {
-                    return true
-                }
-                if (!shouldFollowFocusEvent(mScrollUpdatePending, sinceScrollMillis())) {
-                    // 页面重绘不代表焦点落定，跟着刷会先闪中间态；只留一帧兜底，
-                    // 万一这次滚动没有焦点事件，冷却结束时也不至于空白。
-                    scheduleCooldownRefresh()
-                    return true
-                }
-                scheduleFocusBraille(fallback = false) { brailleFocusedNode() }
-            }
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                // 换了窗口，独占期结束：新界面的焦点是可信的。
-                mIgnoreFocusUntilTouch = false
-                if (!brailleFocusedNode()) {
-                    // Since focus is typically not set in a newly opened
-                    // window, so braille the window as-if the first focusable
-                    // node had focus.  We don't update the focus because that
-                    // will make other services (e.g. talkback) reflect this
-                    // change, which is not desired.
-                    brailleFirstFocusableNode()
-                }
-            }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> onScrolledEvent(event)
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED ->
+                onAccessibilityFocusedEvent(event)
+            // 阅读器自己处理键盘导航时，请求输入焦点所产生的 FOCUSED 事件
+            // 不走读屏的无障碍焦点通道，这里只在自家阅读器前台时补一帧送显，
+            // 外部 App 原来只认 ACCESSIBILITY_FOCUSED 的行为一点不变。
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> onViewFocusedEvent(event)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> onWindowContentChanged()
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowStateChanged()
         }
         return true
+    }
+
+    private fun isOwnReaderEvent(event: AccessibilityEvent): Boolean {
+        return BrailleBackService.isReaderForeground() &&
+            event.packageName?.toString() == mAccessibilityService.packageName
+    }
+
+    private fun onScrolledEvent(event: AccessibilityEvent) {
+        // 读屏自己的手势滚动和惯性滚动不经过 attemptScrollAction，
+        // 但系统滚完同样会把焦点重置到新一屏首行，这里统一记冷却起点。
+        if (event.scrollDeltaY < 0) {
+            // 往上滚：系统仍把焦点重置到视口第一项，但用户要的是
+            // 上一屏的最后一行，所以这一帧不能跟，得自己取底部。
+            mPendingBackwardScroll = true
+            mLastScrollBackward = true
+        } else if (event.scrollDeltaY > 0) {
+            mPendingBackwardScroll = false
+            mLastScrollBackward = false
+        }
+        onScrollStarted()
+    }
+
+    private fun onAccessibilityFocusedEvent(event: AccessibilityEvent) {
+        // 静默导航不动读屏焦点，门控在此只会把第三方 App 的焦点事件吞掉；
+        // 对齐用户版的极简行为：焦点来了就送显。
+        if (isQuietNavigationEnabled()) {
+            brailleNodeFromEvent(event)
+            return
+        }
+        if (mIgnoreFocusUntilTouch) {
+            return
+        }
+        if (mPendingBackwardScroll) {
+            mPendingBackwardScroll = false
+            if (brailleLastLineOfContainer()) {
+                return
+            }
+        }
+        if (!shouldFollowFocusEvent(mScrollUpdatePending, sinceScrollMillis())) {
+            // 滚动后系统把焦点重置到新一屏的正确位置，这是唯一可信的一帧：
+            // 立刻刷，不等冷却结束，否则屏要滞后半秒才动。
+            brailleFirstFrameAfterScroll()
+            return
+        }
+        // 事件节点此刻还活着，首帧可以直接用它；被合并的那一帧等到期时
+        // 事件对象已回收，改取「当前焦点」，避免读到失效节点。
+        scheduleFocusBraille(fallback = true) { brailleNodeFromEvent(event) }
+    }
+
+    private fun onViewFocusedEvent(event: AccessibilityEvent) {
+        if (!isOwnReaderEvent(event)) {
+            return
+        }
+        // 未翻译原文模式由阅读器直接按当前段送显，这里不要再拿焦点
+        // 节点的整段文字覆盖一次（长段落翻译慢，还会和阅读器位置错开）。
+        if (BrailleBackService.isReaderRawMode()) {
+            return
+        }
+        if (event.source != null) {
+            brailleNodeFromEvent(event)
+        } else {
+            brailleFocusedNode()
+        }
+    }
+
+    private fun onWindowContentChanged() {
+        // 与用户版对齐：静默导航下页面内容一变就刷，不走滚动冷却门控。
+        if (isQuietNavigationEnabled()) {
+            brailleFocusedNode()
+            return
+        }
+        if (mIgnoreFocusUntilTouch) {
+            return
+        }
+        if (!shouldFollowFocusEvent(mScrollUpdatePending, sinceScrollMillis())) {
+            // 页面重绘不代表焦点落定，跟着刷会先闪中间态；只留一帧兜底，
+            // 万一这次滚动没有焦点事件，冷却结束时也不至于空白。
+            scheduleCooldownRefresh()
+            return
+        }
+        scheduleFocusBraille(fallback = false) { brailleFocusedNode() }
+    }
+
+    private fun onWindowStateChanged() {
+        // 换了窗口，独占期结束：新界面的焦点是可信的。
+        mIgnoreFocusUntilTouch = false
+        if (!brailleFocusedNode()) {
+            // Since focus is typically not set in a newly opened
+            // window, so braille the window as-if the first focusable
+            // node had focus.  We don't update the focus because that
+            // will make other services (e.g. talkback) reflect this
+            // change, which is not desired.
+            brailleFirstFocusableNode()
+        }
     }
 
     /**

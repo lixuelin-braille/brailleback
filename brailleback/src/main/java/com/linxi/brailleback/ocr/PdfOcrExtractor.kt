@@ -103,6 +103,15 @@ internal class PdfOcrExtractor(
         runCatching { index to file.readText() }.getOrNull()
     }
 
+    /**
+     * 从第 1 页起连续已缓存的页。
+     *
+     * 再次打开已读扫描件时用它直接铺正文：有这一段就说明不是第一次打开，
+     * 不该再让用户停在「正在识别第 X 页」；剩下的页交给后台续认。
+     */
+    fun cachedPrefix(): List<Pair<Int, String>> =
+        PdfOcrPages.contiguousPrefix(cachedPages())
+
     private fun cacheRoot(): File = OcrCacheStore.pdfDir(context, uri.toString())
 
     override fun close() {

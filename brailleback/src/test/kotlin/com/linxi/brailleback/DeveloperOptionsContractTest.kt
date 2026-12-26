@@ -453,8 +453,8 @@ class DeveloperOptionsContractTest {
         assertTrue(manifest.contains("""android:label="@string/pref_category_developer_title""""))
         assertTrue(manifest.contains("""android:theme="@style/BraillebackSettingsTheme""""))
         assertEquals(
-            "Manifest 中应有八个 Compose 设置子屏（含合并后的设备与稳定性自检）",
-            8,
+            "Manifest 中应有九个 Compose 设置子屏（含合并后的设备与稳定性自检与蓝牙小键盘测试）",
+            9,
             Regex("""android:name="\.compose\.\w+ComposeActivity"""").findAll(manifest).count()
         )
     }

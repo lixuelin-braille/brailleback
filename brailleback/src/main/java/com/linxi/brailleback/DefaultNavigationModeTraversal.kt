@@ -16,6 +16,7 @@
 
 package com.linxi.brailleback
 
+import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.googlecode.eyesfree.compat.accessibilityservice.AccessibilityServiceCompatUtils
@@ -48,8 +49,17 @@ internal fun DefaultNavigationMode.onPanLeftOverflowInternal(content: Content): 
         }
 
         // Check if we need to scroll.
-        if (autoScrollItem(currentNode,
-                        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+        // 微信读书正文一页就是一个节点；按上一行翻到页首时，要的是把这
+        // 一页滚回上一页，不能再被页面里/预加载页面的焦点检查拦住。
+        val weChatReading = content.contentPackageName() == WECHAT_READING_PACKAGE
+            && !content.isEditable()
+        if (autoScrollItem(
+                currentNode,
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                ignoreFocusableAhead = weChatReading)) {
+            return true
+        }
+        if (tryHorizontalPageTurn(currentNode, false)) {
             return true
         }
 
@@ -85,6 +95,9 @@ internal fun DefaultNavigationMode.onPanRightOverflowInternal(
         // Check if we need to scroll.
         if (autoScrollItem(currentNode,
                         AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+            return true
+        }
+        if (tryHorizontalPageTurn(currentNode, true)) {
             return true
         }
     } finally {
@@ -275,6 +288,56 @@ internal fun DefaultNavigationMode.linePreviousInternal(content: Content): Boole
 
 internal fun DefaultNavigationMode.lineNext(content: Content): Boolean {
     return onPanRightOverflow(content)
+}
+
+internal fun DefaultNavigationMode.paragraphPrevious(): Boolean {
+    return mFeedbackManager.emitOnFailure(
+            navigateParagraph(DIRECTION_BACKWARD),
+            FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
+}
+
+internal fun DefaultNavigationMode.paragraphNext(): Boolean {
+    return mFeedbackManager.emitOnFailure(
+            navigateParagraph(DIRECTION_FORWARD),
+            FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
+}
+
+/**
+ * 按段落移动：先让当前节点按「段落」粒度走（网页/原生支持文本粒度的应用），
+ * 不支持就退回上一项/下一项，至少不会按了没反应。
+ */
+internal fun DefaultNavigationMode.navigateParagraph(direction: Int): Boolean {
+    val currentNode = currentFocusedNode(true)
+    try {
+        if (currentNode != null) {
+            if (WebInterfaceUtils.hasLegacyWebContent(currentNode)
+                    && WebInterfaceUtils.performNavigationAtGranularityAction(
+                            currentNode, direction,
+                            AccessibilityNodeInfoCompat
+                                    .MOVEMENT_GRANULARITY_PARAGRAPH)) {
+                return true
+            }
+            val action = if (direction == DIRECTION_FORWARD)
+                AccessibilityNodeInfoCompat.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+            else
+                AccessibilityNodeInfoCompat.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
+            val arguments = Bundle().apply {
+                putInt(AccessibilityNodeInfoCompat
+                                .ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT,
+                        AccessibilityNodeInfoCompat
+                                .MOVEMENT_GRANULARITY_PARAGRAPH)
+                putBoolean(AccessibilityNodeInfoCompat
+                                .ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN,
+                        false)
+            }
+            if (currentNode.performAction(action, arguments)) {
+                return true
+            }
+        }
+    } finally {
+        AccessibilityNodeInfoUtils.recycleNodes(currentNode)
+    }
+    return navigateItem(direction)
 }
 
 internal fun DefaultNavigationMode.itemPrevious(): Boolean {

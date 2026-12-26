@@ -72,6 +72,11 @@ class NodeBrailler(
                 content.setParagraphIndent(true)
                 content.setFirstParagraphIndent(true)
             }
+            if (!heading && sb.indexOf('\n') >= 0) {
+                // 让“按段落阅读/逐行显示”开关能作用于任何带换行的节点文本；
+                // 实际是否按段断点由 WrapStrategy 根据偏好决定。
+                content.setSplitParagraphs(true)
+            }
             content.setFirstNode(toFormat[0])
                 .setLastNode(toFormat[toFormat.size - 1])
             AccessibilityNodeInfoUtils.recycleNodes(*toFormat.toTypedArray())

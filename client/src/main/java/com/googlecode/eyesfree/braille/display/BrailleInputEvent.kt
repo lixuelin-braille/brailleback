@@ -433,6 +433,8 @@ class BrailleInputEvent(val command: Int, val argument: Int, val eventTime: Long
         const val CMD_TOGGLE_OUTPUT_PAUSE = 216
         /** 开关自己阅读器里的 7、8 点光标闪烁（K1+第 1 个主定位键）。 */
         const val CMD_TOGGLE_CURSOR_DOTS = 217
+        /** 用盲文显示手机电量（K1+第 2 个主定位键）。 */
+        const val CMD_SHOW_BATTERY = 218
     }
 
     override fun describeContents(): Int = 0

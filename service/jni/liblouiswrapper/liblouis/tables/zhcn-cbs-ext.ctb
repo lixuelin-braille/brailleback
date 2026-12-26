@@ -31434,6 +31434,9 @@ endnum \x53EA 14-123
 endnum \x884C 12-1456
 #
 # special character sequences
+# 数字后紧跟的 36 点连接号已经能隔开数字与汉字，不能再补空方；
+# 仅拦下数字后的 U+2824，字母复合词和普通数字后接汉字保持原样。
+noback context $dD["\x2824"] @36
 noback context $uUdDm[]$S @0
 noback context $SdDm[]$u @56
 noback context $S[]$dDm @0
@@ -31443,6 +31446,19 @@ attribute w \xE234\xE235\xE236\xE237\xE238\xE239\xE23A\xE23B\xE23C\xE23D\xE23E\x
 noback correct $w[$s] ?
 # Stop
 #
+# ASCII 数字先按正常数字定义，且必须放在 en-ueb-chardefs.uti 之前：
+# 数字后接汉字或标点时，边界 context 规则重抄数字会取默认定义；
+# 否则会被 UEB 的降位 digit（如 2→23）占先，导致末位数字误降位。
+digit 0 245
+digit 1 1
+digit 2 12
+digit 3 14
+digit 4 145
+digit 5 15
+digit 6 124
+digit 7 1245
+digit 8 125
+digit 9 24
 # Quoted the en-ueb-g1.ctb
 include en-ueb-chardefs.uti
 include en-ueb-math.ctb

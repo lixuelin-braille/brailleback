@@ -137,6 +137,7 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         private const val ROUTE_HID = 2
         private const val ROUTE_READ_THREAD = 4
 
+        
         @JvmStatic
         private fun routeName(route: Int): String {
             return when (route) {
@@ -654,9 +655,8 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
                 Log.e(LOG_TAG, "null dot patterns")
                 return
             }
-            if (mOutputPaused) {
-                // 暂停期间照收不照发：留最后一帧，恢复时原样写回。
-                mPausedFrame = patterns.copyOf()
+            if (mOutputPause.display(patterns)) {
+                // 暂停期间照收不照发：留最新一帧，恢复时原样写回。
                 return
             }
             // Route output to the HID connection when it is the active path
@@ -689,12 +689,8 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
     @Volatile
     private var mPauseKeyArmed = false
 
-    /** 输出是否被 K2 暂停；暂停期间收到的帧不写硬件，只留最后一帧。 */
-    @Volatile
-    private var mOutputPaused = false
-
-    /** 暂停前的最后一帧，恢复时原样写回，用户立刻看到原来那屏。 */
-    private var mPausedFrame: ByteArray? = null
+    /** K2 暂停/恢复的画面缓存；暂停时保存当前屏，暂停期间更新为最新焦点。 */
+    private val mOutputPause = OutputPauseState()
 
     /** 当前点显器的正文方数：暂停清屏按这个宽度铺空方，不能用没赋过值的 mDisplayProperties。 */
     private var mPauseTextCells = 0
@@ -728,18 +724,18 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
         if (event.command != BrailleInputEvent.CMD_TOGGLE_OUTPUT_PAUSE) {
             return false
         }
-        mOutputPaused = !mOutputPaused
+        val transition = mOutputPause.toggle()
         // 暂停键会主动清屏/写回整屏，是“闪一下”的候选来源之一，必须留时间点。
         LogUtils.event(LOG_TAG, "pause-key paused=%s cells=%d",
-            mOutputPaused, mPauseTextCells)
-        if (mOutputPaused) {
+            transition.pausedNow, mPauseTextCells)
+        if (transition.pausedNow) {
             val cells = mPauseTextCells
             Timber.i("输出暂停：已暂停（清屏 %d 方）", cells)
             if (cells > 0) {
                 routeDots(ByteArray(cells))
             }
         } else {
-            val frame = mPausedFrame
+            val frame = transition.resumeFrame
             Timber.i("输出暂停：已恢复（写回 %d 方）", frame?.size ?: 0)
             frame?.let { routeDots(it) }
         }
@@ -792,8 +788,7 @@ class DisplayService : Service(), DriverThread.OnInputEventListener {
      */
     /*package*/ fun armPauseKeysFor(properties: BrailleDisplayProperties?) {
         mPauseKeyArmed = isStatusKeyTable(properties)
-        mOutputPaused = false
-        mPausedFrame = null
+        mOutputPause.reset()
         mPauseTextCells = properties?.numTextCells ?: 0
         Timber.i("状态键暂停：判定=%s（bindings=%d，正文=%d 方）", mPauseKeyArmed,
                 properties?.keyBindings?.size ?: -1, mPauseTextCells)

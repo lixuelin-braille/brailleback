@@ -262,7 +262,6 @@
     <string name="bookshelf_progress_percent">%1$d%% read</string>
     <string name="bookshelf_progress_done">finished</string>
     <string name="bookshelf_progress_unread">not started</string>
-    <string name="bookshelf_progress_cells">%1$d/%2$d cells read</string>
     <string name="bookshelf_kind_music">score</string>
     <string name="bookshelf_kind_math">math document</string>
     <string name="bookshelf_kind_braille">braille book</string>
@@ -278,6 +277,8 @@
     <string name="bookshelf_filter_kind_math">math</string>
     <string name="bookshelf_item_desc_progress">%1$s, %2$s, %3$s, last opened %4$s</string>
     <string name="bookshelf_item_desc_no_time_progress">%1$s, %2$s, %3$s</string>
+    <string name="bookshelf_item_desc_progress_no_kind">%1$s, %2$s, last opened %3$s</string>
+    <string name="bookshelf_item_desc_no_time_progress_no_kind">%1$s, %2$s</string>
     <string name="braille_reader_font_size">Font</string>
     <string name="braille_reader_layout_preserve_title">Keep original book layout</string>
     <string name="braille_reader_layout_preserve_desc_on">On: keeps original line breaks, leading blanks and blank lines; no auto reflow</string>
@@ -392,6 +393,8 @@
     <string name="pref_eight_dot_braille_table_title">Computer braille table</string>
     <!-- Label for the braille word wrap preference. Switches between enabling and disabling word wrap. [CHAR_LIMIT=45] -->
     <string name="pref_braille_word_wrap_title">Enable word wrapping</string>
+    <string name="pref_read_by_paragraph_title">Read by paragraph</string>
+    <string name="pref_paragraph_start_marker_title">Paragraph start marker</string>
     <string name="pref_braille_table_title">Braille table</string>
     <string name="table_name_eight_dot">%1$s (8-dot)</string>
     <string name="pref_cursor_dots_title">Show cursor dots</string>
@@ -704,7 +707,7 @@
     <string name="bookshelf_import_batch_duplicate">%1$d already in the bookshelf</string>
     <string name="bookshelf_import_batch_dropped">The bookshelf keeps %1$d books, so the oldest %2$d were removed</string>
     <!-- 导入按钮的长提示：告诉用户这里可以一次选多本，不用点一次导一本。 -->
-    <string name="bookshelf_import_hint">Import braille books. You can select several files at once.</string>
+    <string name="bookshelf_import_hint">Import books, including regular documents and braille books. You can select several files at once.</string>
 
     <string name="bookshelf_delete_confirm">Delete “%1$s” from the bookshelf?</string>
 
@@ -731,8 +734,8 @@
     <!-- 批量导出（书架） -->
     <string name="bookshelf_batch_enter">Batch export</string>
     <string name="bookshelf_batch_select_all">Select all</string>
-    <string name="bookshelf_batch_start">Export (%1$d selected)</string>
-    <string name="bookshelf_batch_exit">Exit batch export</string>
+    <string name="bookshelf_batch_start">Export</string>
+    <string name="bookshelf_batch_exit">Exit</string>
     <string name="bookshelf_batch_title">%1$d selected</string>
     <string name="bookshelf_batch_selected">selected</string>
     <string name="bookshelf_batch_unselected">not selected</string>
@@ -819,6 +822,10 @@
     <string name="pref_key_bindings_summary">View the default action of each display key; requires a connected display</string>
     <string name="pref_braille_word_wrap_summary_on">Wrap at word boundaries, long words are not split</string>
     <string name="pref_braille_word_wrap_summary_off">Wrap at the display width</string>
+    <string name="pref_read_by_paragraph_summary_on">A paragraph flows continuously across the display; line breaks inside it do not start a new line. K1/K3 still pan as usual.</string>
+    <string name="pref_read_by_paragraph_summary_off">Content is shown line by line as originally wrapped.</string>
+    <string name="pref_paragraph_start_marker_summary_on">Each paragraph begins with two blank cells.</string>
+    <string name="pref_paragraph_start_marker_summary_off">No marker at the start of a paragraph.</string>
     <string name="pref_os_license_summary">View open source license notices</string>
     <string name="pref_braille_overlay_summary">Show braille content as an on-screen overlay</string>
     <string name="pref_braille_overlay_tutorial_summary">Learn how to use the on-screen overlay</string>

@@ -93,23 +93,53 @@ internal fun BrailleIME.moveCursor(direction: Int, granularity: Int): Boolean {
             return sendAndroidKey(keyCode)
         }
         AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_PARAGRAPH -> {
-            if (!isMultiLineField()) {
-                return false
+            val newPos: Int
+            if (isMultiLineField()) {
+                newPos = if (direction == BrailleIME.DIRECTION_BACKWARD)
+                    findParagraphBreakBackward()
+                else
+                    findParagraphBreakForward()
+            } else {
+                // 单行输入框没有段落分隔：上一段退到开头，下一段进到末尾。
+                newPos = if (direction == BrailleIME.DIRECTION_BACKWARD)
+                    0
+                else
+                    mCurrentText.length
             }
-            val newPos = if (direction == BrailleIME.DIRECTION_BACKWARD)
-                findParagraphBreakBackward()
-            else
-                findParagraphBreakForward()
             // newPos == the length means having the insertion point after
             // the last character, so the below comparison is correct.
             if (newPos < 0 || newPos > mCurrentText.length) {
                 return false
             }
+cancelComposingText()
             val ic = getCurrentInputConnection() ?: return false
             return setCursor(ic, newPos)
         }
     }
     return false
+}
+
+/**
+ * 状态格：光标跳到当前行的开头（[forward] = false）或当前行的末尾（[forward] = true）。
+ * 按换行符算「编辑框里的自然行」；单行输入框就是整段开头/末尾。
+ */
+internal fun BrailleIME.moveCursorToLineBoundary(forward: Boolean): Boolean {
+    val len = mCurrentText.length
+    val newPos: Int = if (forward) {
+        val index = mCurrentText.indexOf('\n', mSelectionEnd.coerceAtMost(len))
+        if (index >= 0) index else len
+    } else {
+        var index = -1
+        if (mSelectionStart > 0) {
+            index = mCurrentText.lastIndexOf('\n',
+                    (mSelectionStart - 1).coerceAtMost(len - 1))
+        }
+        if (index >= 0) index + 1 else 0
+    }
+    val ic = getCurrentInputConnection() ?: return false
+    cancelComposingText()
+    return emitFeedbackOnFailure(setCursor(ic, newPos),
+            FeedbackManager.TYPE_COMMAND_FAILED)
 }
 
 /**

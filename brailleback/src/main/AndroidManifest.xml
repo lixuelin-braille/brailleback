@@ -334,6 +334,13 @@
         android:theme="@style/BraillebackSettingsTheme"
         android:exported="false" />
 
+    <!-- 蓝牙数字小键盘六键测试：从设备与稳定性自检进入，不占用主屏入口数量。 -->
+    <activity
+        android:name=".compose.KeypadTestComposeActivity"
+        android:label="@string/keypad_test_title"
+        android:theme="@style/BraillebackSettingsTheme"
+        android:exported="false" />
+
     <!-- 盲文导出设置：格式/版面/拆分/内容/批量五组，导出流程只读这一份默认值。 -->
     <activity
         android:name=".export.ExportSettingsComposeActivity"

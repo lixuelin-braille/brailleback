@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keypad_test_title">蓝牙小键盘测试</string>
+    <string name="keypad_test_entry">蓝牙小键盘测试</string>
+    <string name="keypad_test_purpose">用途：测试普通蓝牙数字小键盘能否同时识别六个点键，当作盲文键盘使用。</string>
+    <string name="keypad_test_intro">用途：测试普通蓝牙数字小键盘能否同时识别六个点键，当作盲文六键键盘使用。请先打开小键盘的数字锁定键，然后同时按住 7、4、1、9、6、3 六个键，全部松开后听结果。也可以单独按减号、数字 0 和回车。</string>
+    <string name="keypad_test_instruction">请同时按住六个点键：左列 7、4、1，右列 9、6、3</string>
+    <string name="keypad_test_held">当前已识别：%1$s</string>
+    <string name="keypad_test_none">无</string>
+    <string name="keypad_test_count">六个点键已识别：%1$d / 6</string>
+    <string name="keypad_test_last">本次结果：%1$s</string>
+    <string name="keypad_test_best">最好成绩：%1$s</string>
+    <string name="keypad_test_no_record">还没有测试</string>
+    <string name="keypad_test_best_value">最多同时识别 %1$d / 6 个点键</string>
+    <string name="keypad_test_status_desc">%1$s。%2$s。%3$s。%4$s</string>
+    <string name="keypad_test_pass">测试通过，六个键同时识别正常</string>
+    <string name="keypad_test_all_recognized">六个键全部识别，可以松开</string>
+    <string name="keypad_test_fail">本次最多同时识别到 %1$d 个点键，缺少：%2$s</string>
+    <string name="keypad_test_single">单独识别到按键：%1$s</string>
+    <string name="keypad_test_reset">清空记录</string>
+    <string name="keypad_test_reset_done">记录已清空，请重新同时按住六个键</string>
+    <string name="keypad_test_key_minus">减号</string>
+    <string name="keypad_test_key_zero">数字0</string>
+    <string name="keypad_test_key_enter">回车</string>
+    <string name="keypad_test_key_plus">加号</string>
+    <string name="keypad_test_key_star">星号</string>
+    <string name="keypad_test_key_slash">斜杠</string>
+    <string name="keypad_test_key_dot">小数点</string>
+    <string name="keypad_test_key_numlock">NumLock</string>
+    <string name="keypad_test_key_dpad_up">方向键上</string>
+    <string name="keypad_test_key_dpad_down">方向键下</string>
+    <string name="keypad_test_key_dpad_left">方向键左</string>
+    <string name="keypad_test_key_dpad_right">方向键右</string>
+    <string name="keypad_test_key_home">Home</string>
+    <string name="keypad_test_key_end">End</string>
+    <string name="keypad_test_key_page_up">PageUp</string>
+    <string name="keypad_test_key_page_down">PageDown</string>
+    <string name="keypad_test_key_insert">Insert</string>
+    <string name="keypad_test_key_delete">Delete</string>
+    <string name="keypad_test_numlock_hint">提示：如果按数字键却识别成方向键、Home 或 End，说明小键盘的 NumLock 没开。</string>
+</resources>

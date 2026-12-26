@@ -78,9 +78,12 @@ class DriverThread(
     private val STALL_WARN_MILLIS = 2000L
 
     /**
-     * 链路停滞判定：连续写失败 3 次，或有待写内容却 10 秒没成功写过一次，就认定这条
-     * 连接已死，报 onDriverFailed 让服务走既有退避重连。11-13 记的「USB 写超时后只能
-     * 拔插」就是缺这一步——写不进去时连接状态还挂着，刷新永远停在上一次内容。
+     * 链路停滞判定：连续写失败 3 次，或有待写内容从进入队列起等了 10 秒仍未写成功，
+     * 就认定这条连接已死，报 onDriverFailed 让服务走既有退避重连。11-13 记的「USB 写超时
+     * 后只能拔插」就是缺这一步——写不进去时连接状态还挂着，刷新永远停在上一次内容。
+     *
+     * 计时只看当前这一帧的起等时刻，不能看「上次成功写入」：屏空闲一会儿再翻页时，
+     * 上次成功会显得很旧，新帧刚入队几毫秒就会被误判成死链。
      */
     private val stallPolicy = LinkStallPolicy()
 
@@ -92,8 +95,15 @@ class DriverThread(
     /** 存活计数只允许减一次，避免重复 stop 把计数减成负数。 */
     private val stopAccounted = AtomicBoolean(false)
 
-    /** 最近一次成功写入的时刻（uptime），停滞判定的基准。 */
+    /** 最近一次成功写入的时刻（uptime），只用于诊断日志，不再作死链判定的基准。 */
     @Volatile private var lastSuccessAt = SystemClock.uptimeMillis()
+
+    /**
+     * 当前这帧待写内容的起等时刻（uptime，0 表示没有待写工作）。
+     * 从 writeBuffer 第一次非空时记下，直到缓冲清空且不在写调用中才清零。
+     * 同一帧写调用卡住时它一直保留，所以能准确算出「这一帧等了多久」。
+     */
+    @Volatile private var pendingSinceAt = 0L
 
     /**
      * 是否正卡在一次原生写调用里。写入口先把 writeBuffer 取空再调底层，
@@ -114,7 +124,7 @@ class DriverThread(
     @Volatile private var statLastDigest = 0
     @Volatile private var statReads = 0
     @Volatile private var statLastReadMs = 0L
-    @Volatile private var lastExecutedAt = SystemClock.uptimeMillis()
+    // 最近一次成功写入的时间不再用于空闲判定，死链只看待写帧与连续失败。
     /** 上一轮遥测指纹与最近一次主动上报时刻，用于变化门控与空闲心跳。 */
     @Volatile private var statLastKey = ""
     @Volatile private var statLastBeatUptime = 0L
@@ -153,34 +163,42 @@ class DriverThread(
                 statLastKey = telemetryKey
                 statLastBeatUptime = now
             }
-            val idle = SystemClock.uptimeMillis() - lastExecutedAt
             // requested - executed 会把被合并掉的帧（只保留最新一帧）永久算成「还在等」，
             // 空闲时这个差值不归零，于是停 10 秒就被误判成死链。真正待写的工作只有
             // 「缓冲里还有一帧」或「写调用正卡在底层没返回」这两类。
-            val hasPendingWork = synchronized(this) { writeBuffer != null } || writeInFlight
+            val (hasPendingWork, pendingSince) = synchronized(this) {
+                (writeBuffer != null || writeInFlight) to pendingSinceAt
+            }
             val pending = if (hasPendingWork) maxOf(1, requested - statExecuted) else 0
-            if (pending > 0 && idle > STALL_WARN_MILLIS) {
+            val pendingAge = if (hasPendingWork && pendingSince > 0L) {
+                now - pendingSince
+            } else {
+                0L
+            }
+            if (pending > 0 && pendingAge > STALL_WARN_MILLIS) {
                 LogUtils.w(this@DriverThread,
                     "window refresh stalled: %d request(s) waiting, " +
-                        "last write %dms ago",
-                    pending, idle)
+                        "oldest pending for %dms",
+                    pending, pendingAge)
             }
-            // 警告之外还要动作：停太久或连续失败，就判定链路已死，交给服务断链重连。
+            // 警告之外还要动作：同一帧等太久或连续失败，就判定链路已死，交给服务断链重连。
             if (stallPolicy.shouldEscalate(
-                    SystemClock.uptimeMillis(), lastSuccessAt,
-                    pending > 0, consecutiveWriteFailures)) {
+                    now, pendingSince,
+                    hasPendingWork, consecutiveWriteFailures)) {
                 if (driverFailureNotified.compareAndSet(false, true)) {
                     LogUtils.event("DriverThread",
-                        "link-dead pending=%d lastSuccessAgo=%dms failures=%d",
+                        "link-dead pending=%d pendingAge=%dms lastSuccessAgo=%dms failures=%d",
                         pending,
-                        SystemClock.uptimeMillis() - lastSuccessAt,
+                        pendingAge,
+                        now - lastSuccessAt,
                         consecutiveWriteFailures)
                     LogUtils.e(this@DriverThread,
                         "link declared dead: %d request(s) waiting, " +
-                            "last success %dms ago, %d consecutive failure(s); " +
-                            "asking the service to reconnect",
+                            "oldest pending %dms, last success %dms ago, " +
+                            "%d consecutive failure(s); asking the service to reconnect",
                         pending,
-                        SystemClock.uptimeMillis() - lastSuccessAt,
+                        pendingAge,
+                        now - lastSuccessAt,
                         consecutiveWriteFailures)
                     try {
                         initListener.onDriverFailed()
@@ -280,6 +298,11 @@ class DriverThread(
     fun writeWindow(pattern: ByteArray) {
         statRequested.incrementAndGet()
         synchronized(this) {
+            // 只在「从空闲转入待写」时记起等时刻；已有帧在等或正在写调用中，
+            // 保留最早的时刻，这样合并帧不会把等待时间重置掉。
+            if (writeBuffer == null && !writeInFlight) {
+                pendingSinceAt = SystemClock.uptimeMillis()
+            }
             writeBuffer = pattern
         }
         // Only the newest window matters. Coalescing keeps a slow driver from
@@ -352,7 +375,14 @@ class DriverThread(
         val ok = try {
             mBrlttyWrapper.writeWindow(buffer)
         } finally {
-            writeInFlight = false
+            synchronized(this) {
+                writeInFlight = false
+                // 这一帧已经写完；如果等待期间没有新帧进来，待写状态结束。
+                // 若已有新帧在缓冲里，则保留它继承的 pendingSinceAt（等待时间不能重算）。
+                if (writeBuffer == null) {
+                    pendingSinceAt = 0L
+                }
+            }
         }
         val elapsed = SystemClock.uptimeMillis() - startedAt
         statExecuted += 1
@@ -370,7 +400,6 @@ class DriverThread(
         statLastElapsedMs = elapsed
         statLastCells = buffer.size
         statLastDigest = buffer.contentHashCode()
-        lastExecutedAt = startedAt
         return true
     }
 

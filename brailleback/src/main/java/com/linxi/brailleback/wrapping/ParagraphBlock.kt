@@ -182,7 +182,13 @@ object ParagraphBlock {
         focusable: Boolean,
         visible: Boolean
     ): Boolean {
-        val parentText = AccessibilityNodeInfoUtils.getNodeText(node) ?: return false
+        val parentText = AccessibilityNodeInfoUtils.getNodeText(node)
+        val duplicateChild = parentText != null &&
+            hasDuplicateChildText(node, parentText)
+        // 晨光阅读等原生阅读器：可聚焦的 LinearLayout 自己没文字，整段
+        // 文字放在子 TextView 里，并且多段作为 ListView 的同构兄弟重复出现。
+        val readingChild = parentText == null &&
+            hasReadingChildText(node, screenWidthPx)
         return isParagraphContainerShape(
             className = className,
             contentLength = contentLength,
@@ -190,8 +196,59 @@ object ParagraphBlock {
             screenWidthPx = screenWidthPx,
             focusable = focusable,
             visible = visible,
-            hasDuplicateChildText = hasDuplicateChildText(node, parentText)
+            hasDuplicateChildText = duplicateChild || readingChild
         )
+    }
+
+    /** 子节点是不是一整段阅读正文（长文本、整屏宽、通常带换行）。 */
+    fun isReadingChildText(
+        className: String?,
+        text: CharSequence?,
+        widthPx: Int,
+        screenWidthPx: Int
+    ): Boolean {
+        if (className != TEXT_VIEW_CLASS && className != VIEW_CLASS) {
+            return false
+        }
+        if (text == null) {
+            return false
+        }
+        val trimmed = text.trim()
+        if (trimmed.length < MIN_TEXT_LENGTH) {
+            return false
+        }
+        if (!text.contains('\n') && trimmed.length < 24) {
+            return false
+        }
+        if (screenWidthPx <= 0 || widthPx <= 0) {
+            return false
+        }
+        return widthPx >= screenWidthPx * MIN_WIDTH_RATIO
+    }
+
+    private fun hasReadingChildText(
+        node: AccessibilityNodeInfoCompat,
+        screenWidthPx: Int
+    ): Boolean {
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            try {
+                val bounds = Rect()
+                child.getBoundsInScreen(bounds)
+                if (isReadingChildText(
+                        className = child.className?.toString(),
+                        text = AccessibilityNodeInfoUtils.getNodeText(child),
+                        widthPx = bounds.width(),
+                        screenWidthPx = screenWidthPx
+                    )
+                ) {
+                    return true
+                }
+            } finally {
+                child.recycle()
+            }
+        }
+        return false
     }
 
     private fun hasDuplicateChildText(

@@ -49,6 +49,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -90,6 +92,10 @@ class DeviceSelfCheckComposeActivity : AppCompatActivity() {
                     groups = groups,
                     refreshLabel = getString(R.string.device_selfcheck_refresh),
                     onRefresh = { refresh() },
+                    keypadTestLabel = getString(R.string.keypad_test_entry),
+                    onKeypadTest = {
+                        startActivity(Intent(this, KeypadTestComposeActivity::class.java))
+                    },
                     openHint = getString(R.string.device_selfcheck_open_hint),
                     onOpen = { id -> open(id) },
                     modifier = Modifier.padding(padding),
@@ -309,10 +315,13 @@ internal fun DeviceSelfCheckScreen(
     groups: List<DeviceCheckGroup>,
     refreshLabel: String,
     onRefresh: () -> Unit,
+    keypadTestLabel: String,
+    onKeypadTest: () -> Unit,
     openHint: String,
     onOpen: (DeviceCheckId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val keypadTestDescription = stringResource(R.string.keypad_test_purpose)
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         item(key = "refresh") {
             Button(
@@ -321,6 +330,23 @@ internal fun DeviceSelfCheckScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) { Text(refreshLabel) }
+        }
+        item(key = "keypad_test") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onKeypadTest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(keypadTestLabel) }
+                Text(
+                    text = keypadTestDescription,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp),
+                )
+            }
         }
         groups.forEach { group ->
             settingsSectionHeader(group.label)
@@ -343,7 +369,11 @@ internal fun DeviceSelfCheckScreen(
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Text(text = row.readText, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = row.readText,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
             }
         }

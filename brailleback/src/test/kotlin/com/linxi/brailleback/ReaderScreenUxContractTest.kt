@@ -93,16 +93,21 @@ class ReaderScreenUxContractTest {
     }
 
     @Test
-    fun `翻译没完成时导出被拦下并说明原因`() {
+    fun `汉字书打开不自动翻译，导出时按需翻译`() {
+        val loader = source("ReaderFileLoader.kt")
+        val textBranch = loader.substringAfter("BrailleFileDecoder.ContentKind.TEXT -> {")
+            .substringBefore("BrailleFileDecoder.ContentKind.ASCII -> {")
+        assertTrue("打开汉字书仍会自动翻译", !textBranch.contains("startTranslation("))
+        assertTrue("打开汉字书没有铺原文流", textBranch.contains("showSourceText("))
         val activity = source("BrailleReaderActivity.kt")
         val exportBlock = activity.substringAfter("private fun showExportMenu() {")
             .substringBefore("// 标题与说明都按")
-        assertTrue("导出没有拦未翻译的原文流",
+        assertTrue("导出没有检查未翻译的原文流",
             exportBlock.contains("mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated"))
-        assertTrue("没说明「正在翻译」", exportBlock.contains(
+        assertTrue("导出时没有按需启动翻译",
+            exportBlock.contains("startTranslation("))
+        assertTrue("没说明「正在翻译，翻完导出」", exportBlock.contains(
             "braille_reader_export_wait_translate"))
-        assertTrue("没说明「翻译没就绪」", exportBlock.contains(
-            "braille_reader_export_need_translate"))
         assertTrue("翻译完没接着打开导出（mPendingExport 未落地）",
             activity.contains("if (mPendingExport)"))
     }

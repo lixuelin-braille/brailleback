@@ -87,6 +87,32 @@ class EbookTextExtractorTest {
     }
 
     @Test
+    fun `epub 读取 OPF 中的 dc title 作为书名`() {
+        val opfWithTitle = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf"
+                xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+              <metadata><dc:title>红星照耀中国</dc:title></metadata>
+              <manifest>
+                <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine><itemref idref="c1"/></spine>
+            </package>
+        """.trimIndent()
+        val book = zip(
+            "META-INF/container.xml" to container("OEBPS/content.opf"),
+            "OEBPS/content.opf" to opfWithTitle,
+            "OEBPS/ch1.xhtml" to "<html><body><p>图书在版编目（CIP）数据</p></body></html>",
+        )
+
+        val result = EbookTextExtractor.extract(book, "book.epub")
+
+        assertTrue(result is EbookTextExtractor.Result.Success)
+        assertEquals("红星照耀中国",
+            (result as EbookTextExtractor.Result.Success).metadataTitle)
+    }
+
+    @Test
     fun `html 去标签并保留断行与实体`() {
         val html = "<html><body><p>第一行<br>第二行&nbsp;尾</p></body></html>"
 
@@ -184,6 +210,29 @@ class EbookTextExtractorTest {
         assertTrue("br 未断行: $text", text.contains("尾\n换行"))
         assertTrue("实体未解码: $text", text.contains("第三段&尾"))
         assertTrue("段间未断行: $text", text.contains("第一段\n第二段"))
+    }
+
+    @Test
+    fun `docx 读取 core properties 中的标题作为书名`() {
+        val body = "<w:p><w:r><w:t>正文</w:t></w:r></w:p>"
+        val core = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <cp:coreProperties
+                xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+                xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <dc:title>康复 笔记 &amp; 练习</dc:title>
+            </cp:coreProperties>
+        """.trimIndent()
+        val docx = zip(
+            "word/document.xml" to wordXml(body),
+            "docProps/core.xml" to core,
+        )
+
+        val result = EbookTextExtractor.extract(docx, "report.docx")
+
+        assertTrue(result is EbookTextExtractor.Result.Success)
+        assertEquals("康复 笔记 & 练习",
+            (result as EbookTextExtractor.Result.Success).metadataTitle)
     }
 
     @Test

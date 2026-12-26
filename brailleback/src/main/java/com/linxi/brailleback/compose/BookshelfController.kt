@@ -50,6 +50,7 @@ import com.linxi.brailleback.bookshelf.BookProgress
 import com.linxi.brailleback.bookshelf.DocTitles
 import com.linxi.brailleback.bookshelf.ProgressView
 import com.linxi.brailleback.bookshelf.TitleSource
+import com.linxi.brailleback.bookshelf.showsKindLabelOnShelfCard
 import com.linxi.brailleback.bookshelf.titleSourceWins
 import com.linxi.brailleback.ocr.OcrCache
 import com.linxi.brailleback.readProgressOffsets
@@ -175,7 +176,7 @@ internal class BookshelfController(
      *
      * 卡片的每个字都只从这张表取——类型判定交给 `bookshelf/BookKinds`（记住的通道
      * 优先、扩展名粗分兜底），名称归一交给 `bookshelf/BookNames`，进度换算交给
-     * `bookshelf/BookProgress`（≥200 方念方数，短书念百分比，0 偏移念「未读」）。
+     * `bookshelf/BookProgress`（有效进度统一报百分比，未读/读完单独报，0 偏移念「未读」）。
      * 这里不再有第二套判断。
      */
     private fun bookInfoOf(book: ShelfBook): BookInfo {
@@ -201,14 +202,23 @@ internal class BookshelfController(
     private fun cardOf(book: ShelfBook): BookshelfEntry {
         val info = bookInfoOf(book)
         val name = info.displayName.ifEmpty { untitled(info.ext) }
-        val kindLabel = kindLabel(info.kind)
+        val kindLabel = if (info.kind.showsKindLabelOnShelfCard()) kindLabel(info.kind) else ""
         val progressLabel = progressLabel(info.progress)
         val timeLabel = if (info.openedAt > 0) relativeTime(info.openedAt) else ""
-        val description = if (timeLabel.isNotEmpty()) activity.getString(
-            R.string.bookshelf_item_desc_progress, name, kindLabel, progressLabel, timeLabel,
-        ) else activity.getString(
-            R.string.bookshelf_item_desc_no_time_progress, name, kindLabel, progressLabel,
-        )
+        val description = when {
+            kindLabel.isNotEmpty() && timeLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_progress, name, kindLabel, progressLabel, timeLabel,
+            )
+            kindLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_no_time_progress, name, kindLabel, progressLabel,
+            )
+            timeLabel.isNotEmpty() -> activity.getString(
+                R.string.bookshelf_item_desc_progress_no_kind, name, progressLabel, timeLabel,
+            )
+            else -> activity.getString(
+                R.string.bookshelf_item_desc_no_time_progress_no_kind, name, progressLabel,
+            )
+        }
         val meta = listOf(kindLabel, progressLabel, timeLabel)
             .filter { it.isNotEmpty() }
             .joinToString(activity.getString(R.string.bookshelf_meta_separator))
@@ -229,7 +239,7 @@ internal class BookshelfController(
     private fun relativeTime(openedAt: Long): String = DateUtils.getRelativeTimeSpanString(
         openedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
-    /** 类型标签：四类，读屏念的与视觉副行的是同一份文案。 */
+    /** 类型标签：四类，读屏念的与视觉副行的是同一份文案。筛选里普通文档仍显示。 */
     private fun kindLabel(kind: BookKind): String = when (kind) {
         BookKind.MUSIC -> activity.getString(R.string.bookshelf_kind_music)
         BookKind.MATH -> activity.getString(R.string.bookshelf_kind_math)
@@ -237,14 +247,12 @@ internal class BookshelfController(
         BookKind.DOCUMENT -> activity.getString(R.string.bookshelf_kind_document)
     }
 
-    /** 进度文案：未读 / 已读 12% / 已读 340/1200 方 / 已读完。 */
+    /** 进度文案：未读 / 已读 12% / 已读完（统一报百分比，不报方数）。 */
     private fun progressLabel(view: ProgressView): String = when (view) {
         ProgressView.Unread -> activity.getString(R.string.bookshelf_progress_unread)
         ProgressView.Finished -> activity.getString(R.string.bookshelf_progress_done)
         is ProgressView.Percent ->
             activity.getString(R.string.bookshelf_progress_percent, view.percent)
-        is ProgressView.Cells ->
-            activity.getString(R.string.bookshelf_progress_cells, view.read, view.total)
     }
 
     /** 一次性收集好的文案，让 Screen 不依赖 Context。 */
@@ -355,11 +363,10 @@ internal class BookshelfController(
         }
 
         /**
-         * 长按条目 = 进多选并选上这一本。
+         * 长按条目 = 进入批量多选并把这一本选上（12-12 原逻辑）。
          *
-         * 以前长按弹「打开/重命名/重识别/删除」菜单；改成多选入口后，那些单本动作
-         * 移到多选工具栏的「更多操作」里——长按一下就能连着勾几本，比先点「批量导出」
-         * 再找书快得多。
+         * 进入多选后长按只切换勾选，避免把「批量选书」误当成「打开单本菜单」；
+         * 单本操作从底部「更多操作」进入居中对话框。
          */
         override fun onEnterSelection(entry: BookshelfEntry) {
             if (!selecting) {
@@ -845,6 +852,26 @@ internal class BookshelfController(
         /** 标题来源读回枚举；认不出来的按 [TitleSource.NONE]（等价「没记」）。 */
         private fun titleSourceOf(text: String): TitleSource =
             TitleSource.entries.firstOrNull { it.name == text } ?: TitleSource.NONE
+
+        /**
+         * 去掉扫描 PDF 早期留在书架里的临时 OCR 文本。
+         *
+         * 这些 `ocr-cache/pdf-ocr-时间戳.txt` 只是交给阅读器的中转文件，不是用户导入的书；
+         * 现在正文归到原 PDF 名下，旧的重复条目顺手清掉（`ocr-shelf/` 里用户主动存的
+         * 识字文本不匹配这个路径，不会被误删）。
+         */
+        fun removeTemporaryPdfOcrEntries(context: Activity) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+            val list = decode(prefs.getStringSet(KEY_BOOKS, null))
+            val kept = list.filterNot { isTemporaryPdfOcrUri(it.uri) }
+            if (kept.size != list.size) {
+                prefs.edit().putStringSet(KEY_BOOKS, encode(kept)).apply()
+            }
+        }
+
+        /** 只认缓存目录里的 `pdf-ocr-*.txt` 中转文件，不碰用户主动存的书。 */
+        internal fun isTemporaryPdfOcrUri(uri: String): Boolean =
+            uri.contains("/ocr-cache/pdf-ocr-") && uri.endsWith(".txt")
 
         /**
          * 记录一本打开过的书进书架（阅读器解码/翻译成功后调用）。

@@ -67,6 +67,8 @@ internal data class ReaderLabels(
 internal data class ReaderUiState(
     val readerText: String = "",
     val focusSegments: List<ReaderSegment> = emptyList(),
+    /** 汉字原文/翻译回显：每段开头补两格空白（点显器由 BrailleBack 翻译这段文字时也带上）。 */
+    val indentParagraphs: Boolean = false,
     val fontSizeSp: Int = 18,
     /** 有没有可读内容。没有时不摆一排停用按钮，只留提示与字号。 */
     val hasContent: Boolean = false,

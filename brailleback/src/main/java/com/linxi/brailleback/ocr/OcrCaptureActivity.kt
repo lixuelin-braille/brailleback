@@ -50,7 +50,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -123,10 +122,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                             text = status,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics {
-                                    liveRegion = LiveRegionMode.Polite
-                                    contentDescription = status
-                                },
+                                .semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
 
@@ -141,8 +137,7 @@ internal class OcrCaptureActivity : AppCompatActivity() {
                             Text(
                                 text = s.text,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { contentDescription = s.text },
+                                    .fillMaxWidth(),
                             )
                             Button(
                                 onClick = { openInReader(s.text) },
