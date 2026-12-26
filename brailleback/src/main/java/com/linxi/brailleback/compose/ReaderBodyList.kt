@@ -33,7 +33,35 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
+import com.linxi.brailleback.ReaderSegment
 import kotlinx.coroutines.flow.distinctUntilChanged
+
+/** 一段正文的 Text：段首缩进与焦点节点属性统一在这里，正文列表逐项调用。 */
+@Composable
+private fun BodySegmentText(
+    index: Int,
+    segment: ReaderSegment,
+    uiState: ReaderUiState,
+    firstItemFocus: FocusRequester,
+) {
+    val indent = uiState.indentParagraphs && segment.isParagraphStart
+    Text(
+        text = paragraphIndentPrefix(segment.text, indent) +
+            paragraphIndentBody(segment.text, indent),
+        style = MaterialTheme.typography.bodyLarge,
+        fontSize = uiState.fontSizeSp.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${com.linxi.brailleback.ReaderFocusBridge.TAG_PREFIX}$index")
+            .then(
+                if (index == 0) {
+                    Modifier.focusRequester(firstItemFocus).focusable()
+                } else {
+                    Modifier
+                }
+            ),
+    )
+}
 
 /** 续装判定的快照三元组：首可见下标、末可见下标、列表总项数。 */
 internal data class AppendScrollState(
@@ -185,27 +213,7 @@ internal fun ReaderBodyList(
                     // key 用下标：窗口是「往后续」的，已有项的下标不会变，
                     // 续装或整窗重铺时列表都能把滚动位置按项对齐。
                     itemsIndexed(segments, key = { index, _ -> index }) { index, segment ->
-                        Text(
-                            text = paragraphIndentPrefix(
-                                segment.text,
-                                uiState.indentParagraphs && segment.isParagraphStart
-                            ) + paragraphIndentBody(
-                                segment.text,
-                                uiState.indentParagraphs && segment.isParagraphStart
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontSize = uiState.fontSizeSp.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("${com.linxi.brailleback.ReaderFocusBridge.TAG_PREFIX}$index")
-                                .then(
-                                    if (index == 0) {
-                                        Modifier.focusRequester(firstItemFocus).focusable()
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                        )
+                        BodySegmentText(index, segment, uiState, firstItemFocus)
                     }
                 }
             }

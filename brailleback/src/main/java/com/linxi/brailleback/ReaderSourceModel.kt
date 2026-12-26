@@ -154,47 +154,61 @@ object ReaderSourceModel {
     ): List<Int> {
         if (focusSegments.isEmpty()) return emptyList()
         if (stream == null || kind != ReaderSourceKind.TEXT) {
-            return focusSegments.indices.map { offset }
+            return List(focusSegments.size) { offset }
         }
         // 原文流（无跨度）的字符与屏显一一对应，换行符都算在内。
-        val plain = isPlainTextDisplay(displayText, stream, offset, count)
-        if (plain) {
-            val out = ArrayList<Int>(focusSegments.size)
-            var lineStart = 0
-            var i = 0
-            while (i <= displayText.length && out.size < focusSegments.size) {
-                val nl = displayText.indexOf('\n', i)
-                val end = if (nl < 0) displayText.length else nl
-                if (end > i && displayText.substring(i, end).isNotBlank()) {
-                    out.add(offset + lineStart)
-                }
-                if (nl < 0) break
-                i = nl + 1
-                lineStart = i
-            }
-            while (out.size < focusSegments.size) out.add(offset)
-            return out
+        return if (isPlainTextDisplay(displayText, stream, offset, count)) {
+            plainTextFocusOffsets(displayText, focusSegments.size, offset)
+        } else {
+            // 翻译流：流里每行对应屏幕上一段；扫描窗口内非空行的起点。
+            streamFocusOffsets(stream, focusSegments.size, offset, count)
         }
-        // 翻译流：流里每行对应屏幕上一段；扫描窗口内非空行的起点。
-        val out = ArrayList<Int>(focusSegments.size)
+    }
+
+    private fun plainTextFocusOffsets(
+        displayText: String,
+        targetSize: Int,
+        offset: Int,
+    ): List<Int> {
+        val out = ArrayList<Int>(targetSize)
+        var lineStart = 0
+        var i = 0
+        while (i <= displayText.length && out.size < targetSize) {
+            val nl = displayText.indexOf('\n', i)
+            val end = if (nl < 0) displayText.length else nl
+            if (end > i && displayText.substring(i, end).isNotBlank()) {
+                out.add(offset + lineStart)
+            }
+            if (nl < 0) break
+            i = nl + 1
+            lineStart = i
+        }
+        while (out.size < targetSize) out.add(offset)
+        return out
+    }
+
+    private fun streamFocusOffsets(
+        stream: CharSequence,
+        targetSize: Int,
+        offset: Int,
+        count: Int,
+    ): List<Int> {
+        val out = ArrayList<Int>(targetSize)
         val from = offset.coerceIn(0, stream.length)
         val to = min(from + count.coerceAtLeast(1), stream.length)
         var i = from
-        while (i <= to && out.size < focusSegments.size) {
+        while (i <= to && out.size < targetSize) {
             var j = i
             var blank = true
             while (j < to && stream[j] != '\n') {
-                val c = stream[j]
-                if (c != ' ' && c != '\t' && c != '\r' && c != '\u00A0' && c != '\u2800') {
-                    blank = false
-                }
+                if (stream[j] !in SEGMENT_BLANK_CHARS) blank = false
                 j++
             }
             if (!blank && j > i) out.add(i)
             if (j >= to) break
             i = j + 1
         }
-        while (out.size < focusSegments.size) out.add(offset)
+        while (out.size < targetSize) out.add(offset)
         return out
     }
 
@@ -238,6 +252,8 @@ object ReaderSourceModel {
 
     /** 相邻源字被跳过的最大补齐长度；超过视为跳转（换段/换章），不硬补。 */
     private const val MAX_GAP_CHARS = 200
+
+    private val SEGMENT_BLANK_CHARS = setOf(' ', '\t', '\r', '\u00A0', '\u2800')
 
     /**
      * 紧凑逐格表版还原：[stream] 非 null 时 [offset] 是流内字符位置，否则按格序号。

@@ -169,15 +169,15 @@ internal object PdfOcrPages {
         return line[1].isDigit() || line[1] in "零一二三四五六七八九十百千"
     }
 
+    /** 项目符号页首不并入上一句。 */
+    private const val PAGE_BREAK_MARKERS = "·•●-—*"
+
     /** 上一页最后一段没收尾（不是句号/问号等），下一页第一段就是同一句的后半截。 */
     private fun shouldMergeAcrossPage(previousTail: String, nextFirst: String): Boolean {
         val previous = previousTail.trimEnd()
         val next = nextFirst.trimStart()
         if (previous.isEmpty() || next.isEmpty()) return false
-        if (next.startsWith("·") || next.startsWith("•") || next.startsWith("●") ||
-            next.startsWith("-") || next.startsWith("—") || next.startsWith("*")) {
-            return false
-        }
+        if (next.first() in PAGE_BREAK_MARKERS) return false
         return !endsSentence(previous)
     }
 

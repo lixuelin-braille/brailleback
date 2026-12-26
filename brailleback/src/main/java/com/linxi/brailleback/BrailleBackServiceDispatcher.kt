@@ -171,6 +171,8 @@ internal fun BrailleBackService.handleGlobalCommands(event: BrailleInputEvent): 
 }
 
 /** K2+第 40 格：已经在本盲文软件里（书架/设置等任何页面）就静默忽略，否则把本软件调到前台。 */
+@Suppress("TooGenericExceptionCaught", "SwallowedException")
+// 无障碍窗口节点与启动 Activity 都跨系统边界，可能抛出多种运行时异常；失败按「无当前包 / 启动失败」处理。
 internal fun BrailleBackService.openBrailleAppIfNeeded(): Boolean {
     val activePackage = try {
         windows.firstOrNull {

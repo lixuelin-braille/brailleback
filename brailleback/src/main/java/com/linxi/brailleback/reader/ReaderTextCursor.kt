@@ -104,12 +104,12 @@ object ReaderTextCursor {
     /** 从 [lineStart] 所在非空段往上走到本段第一行行首。 */
     private fun paragraphStartOfLine(stream: CharSequence, lineStart: Int): Int {
         var start = lineStart
-        while (true) {
-            val prev = prevLineStart(stream, start)
-            if (prev < 0) break
+        var prev = prevLineStart(stream, start)
+        while (prev >= 0) {
             val prevEnd = lineEnd(stream, prev)
             if (isBlankLine(stream, prev, prevEnd)) break
             start = prev
+            prev = prevLineStart(stream, start)
         }
         return start
     }

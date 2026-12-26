@@ -281,20 +281,11 @@ abstract class WrapStrategy {
         } else {
             content.isParagraphIndent()
         }
-        fun cellForStart(start: Int): Int {
-            var cell = if (start < textToCell.size) textToCell[start] else numCells
-            if (startMarker && cell >= 2 && numCells >= cell
-                && translation.cells[cell - 1] == 0.toByte()
-                && translation.cells[cell - 2] == 0.toByte()
-            ) {
-                cell -= 2
-            }
-            return cell
-        }
         mParagraphStarts.add(0)
         var last = 0
         for (start in starts) {
-            val cell = cellForStart(start)
+            val cell = adjustedStartCell(
+                start, textToCell, numCells, translation.cells, startMarker)
             if (cell > last) {
                 mParagraphStarts.add(cell)
                 last = cell
@@ -316,9 +307,7 @@ abstract class WrapStrategy {
         }
         var i = 0
         while (i < text.length) {
-            while (i < text.length && (text[i] == '\n' || text[i] == '\r')) {
-                i++
-            }
+            i = skipLineBreaks(text, i)
             if (i >= text.length) {
                 break
             }
@@ -326,25 +315,11 @@ abstract class WrapStrategy {
             while (i < text.length && text[i] != '\n' && text[i] != '\r') {
                 i++
             }
-            var lineEnd = i
-            while (lineEnd > lineStart
-                && (text[lineEnd - 1].isWhitespace() || text[lineEnd - 1] == '\u200b')
-            ) {
-                lineEnd--
-            }
-            if (lineEnd <= lineStart) {
-                continue
-            }
-            var startCell = if (lineStart < textToCell.size) textToCell[lineStart] else numCells
-            if (startMarker && startCell >= 2 && numCells >= startCell
-                && translation.cells[startCell - 1] == 0.toByte()
-                && translation.cells[startCell - 2] == 0.toByte()
-            ) {
-                startCell -= 2
-            }
-            val endCell = if (lineEnd < textToCell.size) textToCell[lineEnd] else numCells
-            if (endCell > startCell) {
-                mTextLines.add(TextLine(startCell, endCell))
+            val lineEnd = trimLineEnd(text, lineStart, i)
+            val line = adjustedTextLine(
+                lineStart, lineEnd, textToCell, numCells, translation.cells, startMarker)
+            if (line != null) {
+                mTextLines.add(TextLine(line.first, line.second))
             }
         }
     }
@@ -367,14 +342,9 @@ abstract class WrapStrategy {
             // 整页几乎只有单换行时按单换行分段）。断点落在段首首字对应的
             // 盲文格；若前面已有两个空方标记，则把断点前移两个格，让新屏
             // 开头先显示两个空格。
-            for (start in ParagraphIndent.findStarts(text)) {
-                var cell = if (start < textToCell.size) textToCell[start] else numCells
-                if (startMarker && cell >= 2 && numCells >= cell
-                    && translation.cells[cell - 1] == 0.toByte()
-                    && translation.cells[cell - 2] == 0.toByte()
-                ) {
-                    cell -= 2
-                }
+            val cells = paragraphSplitCells(
+                text, textToCell, numCells, translation.cells, startMarker)
+            for (cell in cells) {
                 mSplitPoints.append(cell, SPLIT_POINT)
             }
             return
@@ -383,66 +353,12 @@ abstract class WrapStrategy {
         if (!content.isSplitParagraphs()) {
             return
         }
-        // 非段落阅读（原行为）：每个 \n 后跳到下一段首个实字再设断点。
-        // 跨 App 文本的 "\n \n" 等写法会在相邻两个断点间夹出纯空白碎片行，
-        // 因此一次跳过整串空白，避免重复设点。
-        var i = 0
-        while (i < text.length - 1) {
-            if (text[i] != '\n') {
-                i++
-                continue
-            }
-            var j = i + 1
-            while (j < text.length
-                && (text[j].isWhitespace() || text[j] == '\u200b')
-            ) {
-                j++
-            }
-            if (j < text.length) {
-                val cell = if (j < textToCell.size) textToCell[j] else numCells
-                mSplitPoints.append(cell, SPLIT_POINT)
-                i = j + 1
-            } else {
-                break
-            }
+        for (cell in newlineSplitCells(text, textToCell, numCells)) {
+            mSplitPoints.append(cell, SPLIT_POINT)
         }
     }
 
     protected abstract fun calculateBreakPoints()
-
-    private fun findPointIndex(points: SparseIntArray, displayPosition: Int): Int {
-        var index = points.indexOfKey(displayPosition)
-        if (index >= 0) {
-            // Exact match.
-            return index
-        }
-        // One's complement gives index where the element would be inserted
-        // in sorted order.
-        index = index.inv()
-        return if (index > 0) index - 1 else -1
-    }
-
-    private fun findLeftLimit(points: SparseIntArray, end: Int): Int {
-        val index = findPointIndex(points, end)
-        if (index >= 0) {
-            val limit = points.keyAt(index)
-            if (limit < end) {
-                return limit
-            }
-            if (index > 0) {
-                return points.keyAt(index - 1)
-            }
-        }
-        return 0
-    }
-
-    private fun findRightLimit(points: SparseIntArray, start: Int): Int {
-        val index = findPointIndex(points, start) + 1
-        if (index >= points.size()) {
-            return mTranslation?.cells?.size ?: 0
-        }
-        return points.keyAt(index)
-    }
 
     fun getDisplayStart(): Int {
         return Math.max(0, mDisplayStart)
@@ -602,7 +518,7 @@ abstract class WrapStrategy {
         val translation = mTranslation ?: return start
         val displayLimit = start + mDisplayWidth
 
-        val splitLimit = findRightLimit(mSplitPoints, start)
+        val splitLimit = findRightLimit(mSplitPoints, start, translation.cells.size)
         if (splitLimit <= displayLimit) {
             return splitLimit
         }
@@ -721,7 +637,7 @@ abstract class WrapStrategy {
             return splitLimit
         }
 
-        val breakLimit = findRightLimit(mBreakPoints, displayLimit - 1)
+        val breakLimit = findRightLimit(mBreakPoints, displayLimit - 1, translation.cells.size)
         if (breakLimit < e) {
             // Extend the breakLimit until it reaches a character that is not a
             // removable break (whitespace padding is not OK at the start).
@@ -858,4 +774,130 @@ abstract class WrapStrategy {
         }
         return isClosingPunctuation(text[textPos])
     }
+}
+
+/** 段首文字对应的盲文格；开启段首空方标记时，若前两格为空方则把断点前移两格。 */
+private fun adjustedStartCell(
+    start: Int,
+    textToCell: IntArray,
+    numCells: Int,
+    cells: ByteArray,
+    startMarker: Boolean,
+): Int {
+    val cell = if (start < textToCell.size) textToCell[start] else numCells
+    if (!startMarker) return cell
+    if (cell < 2 || numCells < cell) return cell
+    if (cells[cell - 1] != 0.toByte() || cells[cell - 2] != 0.toByte()) return cell
+    return cell - 2
+}
+
+private fun skipLineBreaks(text: CharSequence, start: Int): Int {
+    var i = start
+    while (i < text.length && (text[i] == '\n' || text[i] == '\r')) {
+        i++
+    }
+    return i
+}
+
+private fun trimLineEnd(text: CharSequence, lineStart: Int, lineEnd: Int): Int {
+    var end = lineEnd
+    while (end > lineStart
+        && (text[end - 1].isWhitespace() || text[end - 1] == '\u200b')
+    ) {
+        end--
+    }
+    return end
+}
+
+private fun adjustedTextLine(
+    lineStart: Int,
+    lineEnd: Int,
+    textToCell: IntArray,
+    numCells: Int,
+    cells: ByteArray,
+    startMarker: Boolean,
+): Pair<Int, Int>? {
+    if (lineEnd <= lineStart) return null
+    val startCell = adjustedStartCell(lineStart, textToCell, numCells, cells, startMarker)
+    val endCell = if (lineEnd < textToCell.size) textToCell[lineEnd] else numCells
+    return if (endCell > startCell) startCell to endCell else null
+}
+
+private fun paragraphSplitCells(
+    text: CharSequence,
+    textToCell: IntArray,
+    numCells: Int,
+    cells: ByteArray,
+    startMarker: Boolean,
+): List<Int> {
+    val result = ArrayList<Int>()
+    for (start in ParagraphIndent.findStarts(text)) {
+        result.add(adjustedStartCell(start, textToCell, numCells, cells, startMarker))
+    }
+    return result
+}
+
+/** 非段落阅读（原行为）：每个换行后跳到下一段首个实字再设断点。 */
+private fun newlineSplitCells(
+    text: CharSequence,
+    textToCell: IntArray,
+    numCells: Int,
+): List<Int> {
+    // 跨 App 文本的 "\n \n" 等写法会在相邻两个断点间夹出纯空白碎片行，
+    // 因此一次跳过整串空白，避免重复设点。
+    val result = ArrayList<Int>()
+    var i = 0
+    while (i < text.length - 1) {
+        if (text[i] == '\n') {
+            var j = i + 1
+            while (j < text.length
+                && (text[j].isWhitespace() || text[j] == '\u200b')
+            ) {
+                j++
+            }
+            if (j >= text.length) {
+                i = text.length
+            } else {
+                result.add(if (j < textToCell.size) textToCell[j] else numCells)
+                i = j + 1
+            }
+        } else {
+            i++
+        }
+    }
+    return result
+}
+
+private fun findPointIndex(points: SparseIntArray, displayPosition: Int): Int {
+    var index = points.indexOfKey(displayPosition)
+    if (index >= 0) {
+        // Exact match.
+        return index
+    }
+    // One's complement gives index where the element would be inserted
+    // in sorted order.
+    index = index.inv()
+    return if (index > 0) index - 1 else -1
+}
+
+private fun findLeftLimit(points: SparseIntArray, end: Int): Int {
+    val index = findPointIndex(points, end)
+    if (index >= 0) {
+        val limit = points.keyAt(index)
+        if (limit < end) {
+            return limit
+        }
+        if (index > 0) {
+            return points.keyAt(index - 1)
+        }
+    }
+    return 0
+}
+
+private fun findRightLimit(points: SparseIntArray, start: Int, fallback: Int): Int {
+    val index = findPointIndex(points, start) + 1
+    if (index >= points.size()) {
+        return fallback
+    }
+    return points.keyAt(index)
 }

@@ -136,43 +136,11 @@ object ParagraphIndent {
         val edits = ArrayList<IndentEdit>(starts.size)
         var lastAnchor = -1
         for (start in starts) {
-            var effectiveStart = start
-            if (text != null) {
-                while (effectiveStart < text.length &&
-                    isIndentSpace(text[effectiveStart])
-                ) {
-                    effectiveStart++
-                }
-                if (effectiveStart >= text.length) continue
+            val edit = buildIndentEdit(start, text, textToCell, cells)
+            if (edit != null && edit.rangeEnd != lastAnchor) {
+                lastAnchor = edit.rangeEnd
+                edits.add(edit)
             }
-            val anchor = (if (effectiveStart < textToCell.size) {
-                textToCell[effectiveStart]
-            } else {
-                cells.size
-            }).coerceIn(0, cells.size)
-            if (anchor == lastAnchor) continue
-            lastAnchor = anchor
-            var spaceTextStart = effectiveStart
-            while (spaceTextStart > 0 && text != null &&
-                isParagraphGapChar(text[spaceTextStart - 1])
-            ) {
-                spaceTextStart--
-            }
-            val candidateStart = if (spaceTextStart < effectiveStart &&
-                spaceTextStart < textToCell.size
-            ) {
-                textToCell[spaceTextStart].coerceIn(0, anchor)
-            } else {
-                anchor
-            }
-            // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向
-            // 上一字符的实字格；只有候选区间全是空方才真的把它们合并掉。
-            val rangeStart = if ((candidateStart until anchor).all { cells[it] == 0.toByte() }) {
-                candidateStart
-            } else {
-                anchor
-            }
-            edits.add(IndentEdit(rangeStart, anchor, effectiveStart))
         }
         if (edits.isEmpty()) {
             return translation
@@ -233,6 +201,48 @@ object ParagraphIndent {
         val newCursor = normalizeCursor(translation.cursorPosition, edits)
 
         return TranslationResult(newCells, newTextToCell, newCellToText, newCursor)
+    }
+
+    /** 为单个段首计算要替换的空白格区间；段尾之外或重复锚点由调用方忽略。 */
+    private fun buildIndentEdit(
+        start: Int,
+        text: CharSequence?,
+        textToCell: IntArray,
+        cells: ByteArray,
+    ): IndentEdit? {
+        var effectiveStart = start
+        if (text != null) {
+            while (effectiveStart < text.length && isIndentSpace(text[effectiveStart])) {
+                effectiveStart++
+            }
+            if (effectiveStart >= text.length) return null
+        }
+        val anchor = (if (effectiveStart < textToCell.size) {
+            textToCell[effectiveStart]
+        } else {
+            cells.size
+        }).coerceIn(0, cells.size)
+        var spaceTextStart = effectiveStart
+        while (spaceTextStart > 0 && text != null &&
+            isParagraphGapChar(text[spaceTextStart - 1])
+        ) {
+            spaceTextStart--
+        }
+        val candidateStart = if (spaceTextStart < effectiveStart &&
+            spaceTextStart < textToCell.size
+        ) {
+            textToCell[spaceTextStart].coerceIn(0, anchor)
+        } else {
+            anchor
+        }
+        // 合成测试里换行可能只占 0 方，此时 textToCell[换行] 会指向
+        // 上一字符的实字格；只有候选区间全是空方才真的把它们合并掉。
+        val rangeStart = if ((candidateStart until anchor).all { cells[it] == 0.toByte() }) {
+            candidateStart
+        } else {
+            anchor
+        }
+        return IndentEdit(rangeStart, anchor, effectiveStart)
     }
 
     private fun normalizeCursor(oldCursor: Int, edits: List<IndentEdit>): Int {

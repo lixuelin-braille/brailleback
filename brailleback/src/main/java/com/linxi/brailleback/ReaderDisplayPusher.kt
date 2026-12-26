@@ -8,6 +8,7 @@
 package com.linxi.brailleback
 
 import android.util.Log
+import com.googlecode.eyesfree.braille.display.DisplayClient
 import com.googlecode.eyesfree.utils.LogUtils
 
     /**
@@ -22,57 +23,8 @@ internal fun BrailleReaderActivity.sendToDisplay() {
             releaseDisplay()
             return
         }
-        // 明眼原文（翻译尚未就绪时的兜底流）不是点位，发过去只会是乱码。
-        // 此时屏上内容由服务按阅读器焦点节点铺显；只有之前确实独占着才交还，
-        // 避免每次刷新都触发一次「交还 → 延迟重画」。
         if (mSourceKind == ReaderSourceKind.TEXT && !mIsTranslated) {
-            BrailleBackService.setReaderRawMode(true)
-            val rawOffset = if (mFindPreviewAt >= 0) mFindPreviewAt else mOffset
-            val includeIndent = mFindPreviewAt < 0
-            val render = rawScreenRender(rawOffset, includeIndent)
-            if (render == null) {
-                // 翻译器还没就绪的兜底：仍交给服务翻译送显（此时没有本地光标叠加）。
-                if (holdingDisplay) {
-                    releaseDisplay()
-                }
-                if (mFindPreviewAt >= 0) {
-                    displayRawPreview(mFindPreviewAt)
-                } else {
-                    displayRawAt(mOffset)
-                }
-                return
-            }
-            val len = render.translation.cells.size
-            val brailleText = BrailleFileDecoder.cellsToUnicodeText(
-                render.translation.cells)
-            val cursorCell = if (mFindPreviewAt < 0 && mCursorEnabled &&
-                mCursorBlinkOn && mCursorCell in 0 until len
-            ) {
-                mCursorCell
-            } else {
-                -1
-            }
-            if (rawOffset == lastSentOffset && brailleText == lastSentCells &&
-                cursorCell == lastSentCursor
-            ) {
-                return
-            }
-            lastSentOffset = rawOffset
-            lastSentCells = brailleText
-            lastSentCursor = cursorCell
-            holdDisplay()
-            Log.d(BrailleReaderActivity.LOG_TAG,
-                "send raw: from=$rawOffset len=$len display=$mDisplayCells cursor=$cursorCell")
-            LogUtils.event(BrailleReaderActivity.LOG_TAG,
-                "reader-send-raw from=%d len=%d preview=%s cursor=%d",
-                rawOffset, len, mFindPreviewAt >= 0, cursorCell)
-            val patterns = render.translation.cells.copyOf()
-            if (cursorCell >= 0) {
-                patterns[cursorCell] =
-                    (patterns[cursorCell].toInt() or CURSOR_DOTS_MASK).toByte()
-            }
-            val map = IntArray(len) { it }
-            display.displayDots(patterns, brailleText, map)
+            sendRawContentToDisplay(display)
             return
         }
         BrailleBackService.setReaderRawMode(false)
@@ -121,8 +73,60 @@ internal fun BrailleReaderActivity.sendToDisplay() {
         display.displayDots(patterns, cells, map)
     }
 
+    /** 明眼原文（翻译尚未就绪时的兜底流）不是点位，直接发过去只会是乱码。 */
+    private fun BrailleReaderActivity.sendRawContentToDisplay(display: DisplayClient) {
+        // 此时屏上内容由服务按阅读器焦点节点铺显；只有之前确实独占着才交还，
+        // 避免每次刷新都触发一次「交还 → 延迟重画」。
+        BrailleBackService.setReaderRawMode(true)
+        val rawOffset = if (mFindPreviewAt >= 0) mFindPreviewAt else mOffset
+        val includeIndent = mFindPreviewAt < 0
+        val render = rawScreenRender(rawOffset, includeIndent)
+        if (render == null) {
+            // 翻译器还没就绪的兜底：仍交给服务翻译送显（此时没有本地光标叠加）。
+            if (holdingDisplay) {
+                releaseDisplay()
+            }
+            if (mFindPreviewAt >= 0) {
+                displayRawPreview(mFindPreviewAt)
+            } else {
+                displayRawAt(mOffset)
+            }
+            return
+        }
+        val len = render.translation.cells.size
+        val brailleText = BrailleFileDecoder.cellsToUnicodeText(render.translation.cells)
+        val cursorCell = if (mFindPreviewAt < 0 && mCursorEnabled &&
+            mCursorBlinkOn && mCursorCell in 0 until len
+        ) {
+            mCursorCell
+        } else {
+            -1
+        }
+        if (rawOffset == lastSentOffset && brailleText == lastSentCells &&
+            cursorCell == lastSentCursor
+        ) {
+            return
+        }
+        lastSentOffset = rawOffset
+        lastSentCells = brailleText
+        lastSentCursor = cursorCell
+        holdDisplay()
+        Log.d(BrailleReaderActivity.LOG_TAG,
+            "send raw: from=$rawOffset len=$len display=$mDisplayCells cursor=$cursorCell")
+        LogUtils.event(BrailleReaderActivity.LOG_TAG,
+            "reader-send-raw from=%d len=%d preview=%s cursor=%d",
+            rawOffset, len, mFindPreviewAt >= 0, cursorCell)
+        val patterns = render.translation.cells.copyOf()
+        if (cursorCell >= 0) {
+            patterns[cursorCell] =
+                (patterns[cursorCell].toInt() or CURSOR_DOTS_MASK).toByte()
+        }
+        val map = IntArray(len) { it }
+        display.displayDots(patterns, brailleText, map)
+    }
+
     /**
- * 未翻译原文的查找命中预览：从命中偏移开始取一屏原文交给服务翻译送显。
+     * 未翻译原文的查找命中预览：从命中偏移开始取一屏原文交给服务翻译送显。
  * 屏幕宽就是点显器一屏的方数，不换行。
  */
 internal fun BrailleReaderActivity.displayRawPreview(offset: Int) {

@@ -22,6 +22,9 @@ import androidx.compose.runtime.Composable
  *
  * 全部复用 SettingsComponents 的组件底座，不另写 Row / contentDescription。
  */
+// 参数来自调用方提升的整屏状态；三段路由的 item 必须留在本函数内，
+// 仓库的源码契约测试会逐段核对设置项、行类型与层级。
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun BrailleDisplayScreen(
     labels: BrailleDisplayLabels,

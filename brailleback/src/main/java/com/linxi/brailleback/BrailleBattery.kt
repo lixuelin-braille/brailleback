@@ -27,6 +27,8 @@ internal object BrailleBattery {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    // 系统电池广播在个别 ROM 上注册失败会抛运行时异常，失败时继续走 BatteryManager 兜底。
     fun nowText(context: Context): String {
         val intent = try {
             context.registerReceiver(

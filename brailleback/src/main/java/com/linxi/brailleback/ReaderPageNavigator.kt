@@ -340,38 +340,7 @@ internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0)
     if (mConnected) {
         holdDisplay()
     }
-    // 查找框打开时，点显器自带键盘的按键先给输入框用（点位/退格/回车）。
-    if (handleFindDisplayKey(command, argument)) return
-    // 报时键在阅读页随时可用（连弹窗开着也认），盲文显示几秒自动恢复。
-    if (command == BrailleInputEvent.CMD_SHOW_TIME) {
-        showTimeOnDisplay()
-        return
-    }
-    // K1+第 2 个主定位键：看手机电量，同样随时可用，盲文显示几秒自动恢复。
-    if (command == BrailleInputEvent.CMD_SHOW_BATTERY) {
-        showBatteryOnDisplay()
-        return
-    }
-    // K1+第 1 个主定位键：只开关阅读器里的 7、8 点光标闪烁，弹窗开着也能关。
-    if (command == BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS) {
-        toggleReaderCursorDots()
-        return
-    }
-    // 弹窗开着时，除「查找结果里按确定」外，正文按键一律不碰正文。
-    // 以前按暂停/恢复或翻页键会顺手把弹窗后面的正文挪走，看着像自己跳了。
-    if (readerDialog != null) {
-        val dialog = readerDialog
-        if (dialog is ReaderDialog.FindHits &&
-            command == BrailleInputEvent.CMD_KEY_ENTER) {
-            onFindGoPicked()
-        }
-        return
-    }
-    // 定位键：光标就地跳到按下的那一方，不动阅读位置、不翻页。
-    if (command == BrailleInputEvent.CMD_ROUTE) {
-        routeCursorTo(argument)
-        return
-    }
+    if (handleDisplayShortcutKeys(command, argument)) return
     // 一旦用正文按键走开，查找钉住的那个标记就不再代表当前内容。
     mCursorPinned = false
     val action = ReaderDisplayKey.resolve(command)
@@ -399,6 +368,41 @@ internal fun BrailleReaderActivity.onDisplayKey(command: Int, argument: Int = 0)
         ReaderDisplayAction.TOGGLE_CURSOR_DOTS -> toggleReaderCursorDots()
         ReaderDisplayAction.NONE -> return
     }
+}
+
+/** 查找框、报时报电量、光标开关、弹窗和定位键等不翻正文的按键；返回 true 表示已消费。 */
+private fun BrailleReaderActivity.handleDisplayShortcutKeys(
+    command: Int,
+    argument: Int,
+): Boolean {
+    // 查找框打开时，点显器自带键盘的按键先给输入框用（点位/退格/回车）。
+    if (handleFindDisplayKey(command, argument)) return true
+    var handled = true
+    when (command) {
+        // 报时键在阅读页随时可用（连弹窗开着也认），盲文显示几秒自动恢复。
+        BrailleInputEvent.CMD_SHOW_TIME -> showTimeOnDisplay()
+        // K1+第 2 个主定位键：看手机电量，同样随时可用，盲文显示几秒自动恢复。
+        BrailleInputEvent.CMD_SHOW_BATTERY -> showBatteryOnDisplay()
+        // K1+第 1 个主定位键：只开关阅读器里的 7、8 点光标闪烁，弹窗开着也能关。
+        BrailleInputEvent.CMD_TOGGLE_CURSOR_DOTS -> toggleReaderCursorDots()
+        else -> handled = false
+    }
+    if (handled) return true
+    // 弹窗开着时，除「查找结果里按确定」外，正文按键一律不碰正文。
+    // 以前按暂停/恢复或翻页键会顺手把弹窗后面的正文挪走，看着像自己跳了。
+    val dialog = readerDialog
+    if (dialog != null) {
+        if (dialog is ReaderDialog.FindHits && command == BrailleInputEvent.CMD_KEY_ENTER) {
+            onFindGoPicked()
+        }
+        return true
+    }
+    // 定位键：光标就地跳到按下的那一方，不动阅读位置、不翻页。
+    if (command == BrailleInputEvent.CMD_ROUTE) {
+        routeCursorTo(argument)
+        return true
+    }
+    return false
 }
 
     /**

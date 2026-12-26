@@ -17,6 +17,7 @@ package com.linxi.brailleback
 
 import android.net.Uri
 import android.util.Log
+import com.googlecode.eyesfree.braille.translate.BrailleTranslator
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.ocr.OcrEngine
 import com.linxi.brailleback.ocr.PDF_OCR_EXTRA_NEXT_PAGE
@@ -197,11 +198,8 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
         else -> "\n\n"
     }
     if (text.isBlank()) {
-        if (pageStarts.isNotEmpty()) {
-            val base = mSourceText.length + sep.length
-            mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { base + pageStarts[it] }
-        }
         // 这一批整批没字（全空白页）：页起点已记下，断点已前进，接着认下一批。
+        appendPdfPageStarts(pageStarts, mSourceText.length + sep.length)
         pumpPdfFeed()
         return
     }
@@ -209,17 +207,7 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
     val base = mSourceText.length
     val textBase = base + sep.length
     if (!mIsTranslated) {
-        // 汉字书按原文直接读，不经过盲文翻译：新批次直接接到原文流尾部，接着认下一批。
-        if (pageStarts.isNotEmpty()) {
-            mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { textBase + pageStarts[it] }
-        }
-        appendSourceText(delta)
-        appendPlainTextStream(delta)
-        mAnnouncedEnd = false
-        Log.i(BrailleReaderActivity.LOG_TAG,
-            "pdf feed appended source: +${delta.length} total=${mSourceText.length} " +
-                "next=${mPdfFeed?.nextPage}")
-        pumpPdfFeed()
+        appendPdfRawBatch(delta, textBase, pageStarts)
         return
     }
     val translator = mTranslatorManager.getTranslator()
@@ -229,10 +217,42 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
         return
     }
     // 这一批在全书原文里的起点：逐段翻译给的是「批内下标」，直接追进表会全指到书开头。
-    if (pageStarts.isNotEmpty()) {
-        mPdfPageStarts = mPdfPageStarts + IntArray(pageStarts.size) { textBase + pageStarts[it] }
-    }
+    appendPdfPageStarts(pageStarts, textBase)
     appendSourceText(delta)
+    startPdfBatchTranslation(feed, translator, delta, base)
+}
+
+/** 记录一批 OCR 页在全书原文里的起点；没有起点时什么也不做。 */
+private fun BrailleReaderActivity.appendPdfPageStarts(pageStarts: IntArray, base: Int) {
+    if (pageStarts.isNotEmpty()) {
+        mPdfPageStarts = mPdfPageStarts +
+            IntArray(pageStarts.size) { base + pageStarts[it] }
+    }
+}
+
+/** 汉字书按原文直接读：新批次直接接到原文流尾部，接着认下一批。 */
+private fun BrailleReaderActivity.appendPdfRawBatch(
+    delta: String,
+    textBase: Int,
+    pageStarts: IntArray,
+) {
+    appendPdfPageStarts(pageStarts, textBase)
+    appendSourceText(delta)
+    appendPlainTextStream(delta)
+    mAnnouncedEnd = false
+    Log.i(BrailleReaderActivity.LOG_TAG,
+        "pdf feed appended source: +${delta.length} total=${mSourceText.length} " +
+            "next=${mPdfFeed?.nextPage}")
+    pumpPdfFeed()
+}
+
+/** 后台翻译这一批并追加到盲文流；批量之间不并发追加。 */
+private fun BrailleReaderActivity.startPdfBatchTranslation(
+    feed: PdfFeed,
+    translator: BrailleTranslator,
+    delta: String,
+    base: Int,
+) {
     mAnnouncedEnd = false
     mCancelTranslate = false
     mPdfFeedTranslating = true
@@ -248,27 +268,36 @@ private fun BrailleReaderActivity.applyPdfFeedResult(
             },
             onChunk = { chunk ->
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) {
-                        mPdfFeedTranslating = false
-                        return@runOnUiThread
-                    }
-                    if (chunk.text.isNotEmpty()) {
-                        appendBrailleStream(chunk.text, shiftCells(chunk.cellPositions, base))
-                    }
-                    if (chunk.done) {
-                        // 这一批才落完，下一批接着来：两批的流尾不能交错。
-                        mPdfFeedTranslating = false
-                        val stopped = mCancelTranslate
-                        mCancelTranslate = false
-                        if (!stopped && chunk.failedAtParagraph == 0) {
-                            ReaderTranslationCache.markScannedPrefix(
-                                this, cacheUri, cacheTable, mSourceText)
-                        }
-                        pumpPdfFeed()
-                    }
+                    onPdfTranslationChunk(chunk, base, cacheUri, cacheTable)
                 }
             })
     }, "pdf-feed-translate").start()
+}
+
+/** 一批译文的分片回流：追加盲文流，全部落完后推进下一批。 */
+private fun BrailleReaderActivity.onPdfTranslationChunk(
+    chunk: TranslatedChunk,
+    base: Int,
+    cacheUri: Uri,
+    cacheTable: String,
+) {
+    if (isFinishing || isDestroyed) {
+        mPdfFeedTranslating = false
+        return
+    }
+    if (chunk.text.isNotEmpty()) {
+        appendBrailleStream(chunk.text, shiftCells(chunk.cellPositions, base))
+    }
+    if (chunk.done) {
+        // 这一批才落完，下一批接着来：两批的流尾不能交错。
+        mPdfFeedTranslating = false
+        val stopped = mCancelTranslate
+        mCancelTranslate = false
+        if (!stopped && chunk.failedAtParagraph == 0) {
+            ReaderTranslationCache.markScannedPrefix(this, cacheUri, cacheTable, mSourceText)
+        }
+        pumpPdfFeed()
+    }
 }
 
 /** 把一批的批内源下标抬成全书下标；-1 保留为无映射。 */

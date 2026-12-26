@@ -124,7 +124,7 @@ class DriverThread(
     @Volatile private var statLastDigest = 0
     @Volatile private var statReads = 0
     @Volatile private var statLastReadMs = 0L
-    @Volatile private var lastExecutedAt = SystemClock.uptimeMillis()
+    // 最近一次成功写入的时间不再用于空闲判定，死链只看待写帧与连续失败。
     /** 上一轮遥测指纹与最近一次主动上报时刻，用于变化门控与空闲心跳。 */
     @Volatile private var statLastKey = ""
     @Volatile private var statLastBeatUptime = 0L
@@ -163,7 +163,6 @@ class DriverThread(
                 statLastKey = telemetryKey
                 statLastBeatUptime = now
             }
-            val idle = now - lastExecutedAt
             // requested - executed 会把被合并掉的帧（只保留最新一帧）永久算成「还在等」，
             // 空闲时这个差值不归零，于是停 10 秒就被误判成死链。真正待写的工作只有
             // 「缓冲里还有一帧」或「写调用正卡在底层没返回」这两类。
@@ -401,7 +400,6 @@ class DriverThread(
         statLastElapsedMs = elapsed
         statLastCells = buffer.size
         statLastDigest = buffer.contentHashCode()
-        lastExecutedAt = startedAt
         return true
     }
 

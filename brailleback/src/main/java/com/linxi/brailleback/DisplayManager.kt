@@ -345,6 +345,9 @@ class DisplayManager(
         callbackHandler.onConnectionStateChanged(state)
     }
 
+    // CONTRIBUTING 4.2 将 DisplayManager 内部逻辑列为禁改区：这里是按键分发汇聚点，
+    // 守卫顺序与 when 分支顺序直接决定按键手感，不为 detekt 拆散而改变优先级。
+    @Suppress("CyclomaticComplexMethod")
     override fun onInputEvent(event: BrailleInputEvent) {
         // 应用内界面独占期间不处理按键：设备按键是广播的，另一份已经在
         // 那边处理过，这里再跑一次会重复翻页甚至误触控件。

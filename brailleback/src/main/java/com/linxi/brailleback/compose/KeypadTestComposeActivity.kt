@@ -189,9 +189,11 @@ class KeypadTestComposeActivity : AppCompatActivity() {
         window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
-    private fun mapKey(keyCode: Int): MappedKey? {
+    private fun mapKey(keyCode: Int): MappedKey? =
+        mapDotKey(keyCode) ?: mapOtherKey(keyCode)
+
+    private fun mapDotKey(keyCode: Int): MappedKey? {
         fun dot(label: String) = MappedKey(label, label)
-        fun other(labelRes: Int) = MappedKey(getString(labelRes), null)
         return when (keyCode) {
             KeyEvent.KEYCODE_NUMPAD_7, KeyEvent.KEYCODE_7 -> dot("7")
             KeyEvent.KEYCODE_NUMPAD_4, KeyEvent.KEYCODE_4 -> dot("4")
@@ -199,6 +201,13 @@ class KeypadTestComposeActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_NUMPAD_9, KeyEvent.KEYCODE_9 -> dot("9")
             KeyEvent.KEYCODE_NUMPAD_6, KeyEvent.KEYCODE_6 -> dot("6")
             KeyEvent.KEYCODE_NUMPAD_3, KeyEvent.KEYCODE_3 -> dot("3")
+            else -> null
+        }
+    }
+
+    private fun mapOtherKey(keyCode: Int): MappedKey? {
+        fun other(labelRes: Int) = MappedKey(getString(labelRes), null)
+        return when (keyCode) {
             KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_MINUS ->
                 other(R.string.keypad_test_key_minus)
             KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_0 ->

@@ -377,6 +377,7 @@ internal fun FindHitsDialog(
  * - 两个按钮放在同一排，滑到输入框后面就是「确定」「取消」。
  * 点显器自带键盘仍通过输入框自己的回调写入，不受软键盘影响。
  */
+@Suppress("LongParameterList") // 输入弹窗外壳直接接收文案与回调，参数数量反映共用界面契约。
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ReaderInputDialog(
