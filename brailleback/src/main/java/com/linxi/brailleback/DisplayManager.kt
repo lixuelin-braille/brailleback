@@ -141,6 +141,19 @@ class DisplayManager(
      */
     internal var cursorPositionToTranslate = 0
 
+    /**
+     * 微信读书向上翻页后，等下一次内容落地时把盲文落到上一页最后一屏。
+     * 由默认导航模式在横向翻页手势/滚动落定前设置；截止时间防止失败时污染后续页面。
+     */
+    @Volatile
+    internal var pendingWeChatPrevEndUntil = 0L
+
+    /**
+     * 服务侧临时屏尾定位光标（绝对盲文格下标；-1 表示没有）。
+     * 只画在送显的叠加副本上，不改译文、焦点和位置换算；下次按键或内容刷新即清掉。
+     */
+    internal var ephemeralEndCursorCell = -1
+
     internal var currentTranslationResult: TranslationResult = createEmptyTranslation(null)
     /** Display content without overlays for cursors, focus etc. */
     internal var brailleContent: ByteArray = ByteArray(0)
@@ -379,9 +392,19 @@ class DisplayManager(
         // sendMappedEvent 还会对带位置参数的命令做坐标换算，晚一步都会走错分支。
         // 这里是 brltty/JNI 主路径的输入事件汇聚点。
         val effectiveEvent = applyCustomKeyMap(event) ?: return
-        val lineKeysPan = panLineKeyGate.shouldPan(display?.displayProperties,
-                // 正文可编辑且输入法展开时，K1/K3 归输入法用于光标与候选词。
-                currentContent.isEditable() && context.imeNavigationMode?.isImeOpen() == true)
+        clearEphemeralEndCursorIfNeeded(effectiveEvent.command)
+        // 正文可编辑且输入法展开时，K1/K3 归输入法用于光标与候选词。
+        val editingWithIme =
+            currentContent.isEditable() && context.imeNavigationMode?.isImeOpen() == true
+        // 微信读书里不再按机型/键名限制：任何点显器的标准上一行/下一行都能翻屏。
+        // 其他应用仍沿用原机型判定（PanLineKeyGate），避免改动别的软件里的习惯。
+        val weChatLinePan = shouldPanWeChatLineKey(
+            currentContent.contentPackageName()
+                ?: context.rootInActiveWindow?.packageName?.toString(),
+            editingWithIme)
+        val metecLineKeysPan =
+            panLineKeyGate.shouldPan(display?.displayProperties, editingWithIme)
+        val lineKeysPan = metecLineKeysPan || weChatLinePan
         // We're called from within the handler thread, so we forward
         // the call only if we are going to invoke the user's callback.
         when (effectiveEvent.command) {
@@ -404,13 +427,13 @@ class DisplayManager(
             // K1+K3 / K1+K2+K3 跳当前这一页内容的开头/结尾。
             // 只在本地当前内容里平移，不翻页、不跳整本书。
             BrailleInputEvent.CMD_NAV_TOP ->
-                if (lineKeysPan && wrapStrategy.panToContentStart()) {
+                if (metecLineKeysPan && wrapStrategy.panToContentStart()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
                 }
             BrailleInputEvent.CMD_NAV_BOTTOM ->
-                if (lineKeysPan && wrapStrategy.panToContentEnd()) {
+                if (metecLineKeysPan && wrapStrategy.panToContentEnd()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
@@ -420,13 +443,13 @@ class DisplayManager(
             // 交给导航模式就会跳不完整；只有当前内容没有多段结构、
             // 或已经到首/尾段时才交回导航模式兜底。
             BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
-                if (lineKeysPan && panToPreviousParagraph()) {
+                if (metecLineKeysPan && panToPreviousParagraph()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
                 }
             BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
-                if (lineKeysPan && panToNextParagraph()) {
+                if (metecLineKeysPan && panToNextParagraph()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
@@ -434,13 +457,13 @@ class DisplayManager(
             // 状态键行首/行尾：本地按原文换行切出的逻辑行跳转，
             // 不依赖阅读 App 是否实现无障碍行首/行尾动作。
             BrailleInputEvent.CMD_NAV_LINE_START ->
-                if (lineKeysPan && panToLineStart()) {
+                if (metecLineKeysPan && panToLineStart()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
                 }
             BrailleInputEvent.CMD_NAV_LINE_END ->
-                if (lineKeysPan && panToLineEnd()) {
+                if (metecLineKeysPan && panToLineEnd()) {
                     updateDisplayedContent()
                 } else {
                     sendMappedEvent(effectiveEvent)
@@ -583,7 +606,9 @@ class DisplayManager(
                 callbackHandler.recycleContent(content)
                 return
             }
+            val showPrevPageEnd = consumeWeChatPrevPageEndFor(content)
             refreshGate.markPending(fingerprint)
+            ephemeralEndCursorCell = -1
             val oldContent = currentContent
             currentContent = content
             updateWrapStrategy()
@@ -622,7 +647,16 @@ class DisplayManager(
                     "Unknown pan strategy: %d", content.getPanStrategy())
             }
             val cursorPosition = markCursor()
-            if (panPosition >= 0) {
+            if (showPrevPageEnd) {
+                // 微信读书向上翻页后，用户要的是上一页的最后一屏，不是页首。
+                // 铺到页尾后再按同一套「排满停末字、没满停字后空方」规则放定位光标。
+                wrapStrategy.panToContentEnd()
+                ephemeralEndCursorCell = screenEndCursorCell(
+                    brailleContent,
+                    wrapStrategy.getDisplayStart(),
+                    wrapStrategy.getDisplayEnd(),
+                    getNumTextCells())
+            } else if (panPosition >= 0) {
                 wrapStrategy.panTo(panPosition, false)
             } else {
                 wrapStrategy.panTo(cursorPosition, true)
@@ -642,6 +676,7 @@ class DisplayManager(
 
         private fun handleRetranslate() {
             stats.onRetranslate()
+            ephemeralEndCursorCell = -1
             val oldTextPosition =
                 displayToTextPosition(
                     currentTranslationResult, cursorPositionToTranslate,
@@ -721,6 +756,13 @@ class DisplayManager(
         if (displayEnd < displayStart) {
             return
         }
+        val standardLength = displayEnd - displayStart
+        val ephemeral = ephemeralEndCursorCell
+        val appendEphemeral = ephemeral == displayEnd &&
+            ephemeral >= displayStart &&
+            standardLength < getNumTextCells()
+        val extraCell = if (appendEphemeral) 1 else 0
+        val totalLength = standardLength + extraCell
 
         // Compute equivalent text and mapping.
         val brailleToTextPositions = currentTranslationResult.brailleToTextPositions
@@ -743,9 +785,8 @@ class DisplayManager(
             textRight = textLeft
         }
         val newText = StringBuilder(contentText.subSequence(textLeft, textRight))
-        val trimmedBrailleToTextPositions =
-                IntArray(displayEnd - displayStart)
-        for (i in trimmedBrailleToTextPositions.indices) {
+        val trimmedBrailleToTextPositions = IntArray(totalLength)
+        for (i in 0 until standardLength) {
             if (displayStart + i < brailleToTextPositions.size) {
                 trimmedBrailleToTextPositions[i] =
                         brailleToTextPositions[displayStart + i] - textLeft
@@ -754,18 +795,35 @@ class DisplayManager(
                 newText.append(' ')
             }
         }
+        if (extraCell == 1) {
+            trimmedBrailleToTextPositions[standardLength] = newText.length
+            newText.append(' ')
+        }
 
         // Store all data needed by refresh().
-        displayedBraille = brailleContent.copyOfRange(displayStart, displayEnd)
-        displayedOverlaidBraille =
-            if (brailleContent !== overlaidBrailleContent) {
-                overlaidBrailleContent.copyOfRange(displayStart, displayEnd)
-            } else {
-                displayedBraille
-            }
+        val displayedBase = ByteArray(totalLength)
+        if (standardLength > 0) {
+            System.arraycopy(brailleContent, displayStart, displayedBase, 0, standardLength)
+        }
+        val displayedOverlaid = ByteArray(totalLength)
+        if (brailleContent !== overlaidBrailleContent) {
+            System.arraycopy(
+                overlaidBrailleContent, displayStart, displayedOverlaid, 0, standardLength)
+        } else {
+            System.arraycopy(displayedBase, 0, displayedOverlaid, 0, totalLength)
+        }
+        var ephemeralVisible = false
+        val ephemeralLocal = ephemeral - displayStart
+        if (ephemeral >= displayStart && ephemeralLocal < totalLength && cursorDotsEnabled) {
+            displayedOverlaid[ephemeralLocal] =
+                CursorOverlay.cell(displayedOverlaid[ephemeralLocal], eightDotBrailleSelected)
+            ephemeralVisible = true
+        }
+        displayedBraille = displayedBase
+        displayedOverlaidBraille = displayedOverlaid
         displayedText = newText.toString()
         displayedBrailleToTextPositions = trimmedBrailleToTextPositions
-        blinkNeeded = blinkNeeded()
+        blinkNeeded = blinkNeeded() || ephemeralVisible
 
         refresh()
     }

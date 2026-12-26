@@ -151,6 +151,7 @@ internal fun DefaultNavigationMode.dispatchPageTurnGesture(
         override fun onCancelled(gestureDescription: GestureDescription) {
             if (token == mScrollSequence) {
                 mScrollUpdatePending = false
+                mPrevPageEndOnNextScroll = false
             }
             containerCopy.recycle()
             previousCopy.recycle()

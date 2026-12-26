@@ -21,6 +21,60 @@ internal data class RawPageEndTarget(
 )
 
 /**
+ * 原文逐屏翻页的前后历史：原路返回时严格回到刚才那一屏的起点。
+ *
+ * 前进和后退各自按「不超过 42 方」重算时，前进未排满留下的余量会让后退多带一两个字
+ * （例如 9522 前进到 9537，后退却算回 9521）。记下真正走过的起点，K1/K3 一来一回
+ * 就能一屏不差地原路返回；其他跳转（目录、书签、查找、读屏滑动）会清空这份历史。
+ */
+internal class RawScreenHistory(private val maxDepth: Int = 128) {
+    private val back = ArrayDeque<Int>()
+    private val ahead = ArrayDeque<Int>()
+
+    fun clear() {
+        back.clear()
+        ahead.clear()
+    }
+
+    fun move(from: Int, delta: Int, next: (Int) -> Int, previous: (Int) -> Int): Int {
+        if (delta >= 0) {
+            while (ahead.isNotEmpty() && ahead.last() <= from) ahead.removeLast()
+            if (ahead.isNotEmpty()) {
+                val target = ahead.removeLast()
+                pushBack(from)
+                return target
+            }
+            val target = next(from)
+            if (target > from) pushBack(from)
+            return target
+        }
+        while (back.isNotEmpty() && back.last() >= from) back.removeLast()
+        if (back.isNotEmpty()) {
+            val target = back.removeLast()
+            pushAhead(from)
+            return target
+        }
+        val target = previous(from)
+        if (target < from) pushAhead(from)
+        return target
+    }
+
+    private fun pushBack(value: Int) {
+        if (back.isEmpty() || back.last() != value) {
+            back.addLast(value)
+            if (back.size > maxDepth) back.removeFirst()
+        }
+    }
+
+    private fun pushAhead(value: Int) {
+        if (ahead.isEmpty() || ahead.last() != value) {
+            ahead.addLast(value)
+            if (ahead.size > maxDepth) ahead.removeFirst()
+        }
+    }
+}
+
+/**
  * 未翻译原文（汉字直显）模式下的屏幕切分。
  *
  * 原文流里存的是汉字，点显器上显示的是翻译后的盲文方；一个汉字通常占 2~3 方。
@@ -337,6 +391,41 @@ internal data class RawScreenRender(
     val slice: RawScreenText,
     val translation: TranslationResult,
 )
+
+/**
+ * 原文一屏末尾的定位光标落点：放在最后一个正文字符后面的空方；整屏排满时
+ * 没有更后面的空格可停，就停在最后一个字占的末方上（摸起来仍是屏尾）。
+ *
+ * 屏内还有尾随空方时优先用它；本屏译出来不足 [displayCells] 方时，落到这一屏
+ * 文字之后追加的空方（索引等于格数，由送显时补一个空方来承载光标）。
+ */
+internal fun rawEndCursorCell(render: RawScreenRender, displayCells: Int): Int {
+    val count = render.translation.cells.size
+    if (count <= 0) return -1
+    val text = render.slice.text
+    val lastContent = text.indexOfLast { !it.isWhitespace() }
+    var lastContentCell = -1
+    if (lastContent >= 0) {
+        val map = render.translation.brailleToTextPositions
+        for (cell in count - 1 downTo 0) {
+            val at = map.getOrNull(cell) ?: -1
+            if (at in 0..lastContent) {
+                val ch = text.getOrNull(at)
+                if (ch != null && !ch.isWhitespace()) {
+                    lastContentCell = cell
+                    break
+                }
+            }
+        }
+    }
+    if (lastContentCell < 0) lastContentCell = count - 1
+    val next = lastContentCell + 1
+    return when {
+        next < count -> next
+        count < displayCells -> count
+        else -> lastContentCell
+    }
+}
 
 private fun BrailleReaderActivity.rawDisplayAnchor(offset: Int): Int {
     if (mStream.isEmpty()) return 0

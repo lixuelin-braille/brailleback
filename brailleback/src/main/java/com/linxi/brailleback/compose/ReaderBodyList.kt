@@ -224,7 +224,22 @@ internal fun ReaderBodyList(
         // 这里只看滚动结果，不主动改列表位置，免得跟手指抢。
         val segmentCount = uiState.focusSegments.size
         val appendGate = remember { AppendGate() }
-        LaunchedEffect(segmentCount) {
+        // 列表重建/程序回顶后的第一次快照只是同步现状，不能当作用户滚动去改阅读位置；
+        // 否则 K1/K3 刚设好新一屏，约 50ms 后又被窗口首段起点拉回去。
+        val lastNotifiedTop = remember { intArrayOf(-1) }
+        val lastHandledScrollToken = remember { intArrayOf(Int.MIN_VALUE) }
+        LaunchedEffect(segmentCount, scrollState.scrollToken) {
+            if (scrollState.scrollToken != lastHandledScrollToken[0]) {
+                // 显式换页/跳行/换字号：列表回到顶部（滚屏自己引起的页号变化不带这个 token）。
+                listState.scrollToItem(0)
+                // 硬件键跳段/跳行后，把输入焦点也拉回第一项；
+                // 读屏若跟随焦点，就会从新位置第一段开始读，而不是停在旧段落上。
+                if (uiState.focusSegments.isNotEmpty()) {
+                    runCatching { firstItemFocus.requestFocus() }
+                }
+                lastHandledScrollToken[0] = scrollState.scrollToken
+            }
+            var initialSnapshot = true
             snapshotFlow {
                 val info = listState.layoutInfo
                 val visible = info.visibleItemsInfo
@@ -237,7 +252,13 @@ internal fun ReaderBodyList(
                 .collect { state ->
                     if (uiState.focusSegments.isEmpty()) return@collect
                     appendGate.observeTotal(state.total)
-                    onTopSegment(state.firstIndex)
+                    if (initialSnapshot) {
+                        initialSnapshot = false
+                        lastNotifiedTop[0] = state.firstIndex
+                    } else if (state.firstIndex != lastNotifiedTop[0]) {
+                        lastNotifiedTop[0] = state.firstIndex
+                        onTopSegment(state.firstIndex)
+                    }
                     if (appendGate.nearEnd(state.lastIndex, state.total)) {
                         when {
                             appendGate.canAppend(state.lastIndex, state.total) -> {
@@ -251,14 +272,5 @@ internal fun ReaderBodyList(
                         }
                     }
                 }
-        }
-        // 显式换页/跳行/换字号：列表回到顶部（滚屏自己引起的页号变化不带这个 token）。
-        LaunchedEffect(scrollState.scrollToken) {
-            listState.scrollToItem(0)
-            // 硬件键跳段/跳行后，把输入焦点也拉回第一项；
-            // 读屏若跟随焦点，就会从新位置第一段开始读，而不是停在旧段落上。
-            if (uiState.focusSegments.isNotEmpty()) {
-                runCatching { firstItemFocus.requestFocus() }
-            }
         }
 }

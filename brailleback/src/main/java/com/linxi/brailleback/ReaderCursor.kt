@@ -120,6 +120,23 @@ internal fun BrailleReaderActivity.putRawCursorAtSourceOffset(sourceOffset: Int)
 }
 
 /**
+ * 原文模式 K1 翻回上一屏后，把定位光标放到这一屏最后一个字后面。
+ *
+ * 本屏没排满 42 方时落在文字后面追加的空方；正好排满时停在最后一个字的末方上。
+ * 只挪 7、8 点光标，不改阅读位置，也不把续读进度记到屏尾。
+ */
+internal fun BrailleReaderActivity.putRawCursorAtScreenEnd() {
+    if (!mCursorEnabled || !mConnected) return
+    val render = rawScreenRender(mOffset) ?: return
+    val target = rawEndCursorCell(render, mDisplayCells.coerceAtLeast(1))
+    if (target < 0) return
+    mCursorCell = target
+    mCursorBlinkOn = true
+    sendToDisplay()
+    restartCursorBlink()
+}
+
+/**
  * 查找跳转专用：把命中那一方（屏首）点亮 7、8 点并钉住。
  * 跟随全局「显示光标点」开关：开关关着时一律不显示，开着时跳过去才钉一下。
  */

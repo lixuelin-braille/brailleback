@@ -85,6 +85,7 @@ internal fun BrailleReaderActivity.onScreenTextMetrics(charsPerLine: Int, linesP
             return
         }
         // 页单位变了：重建页表，但阅读位置与点显器推送位置都不动。
+        mRawScreenHistory.clear()
         rebuildPageOffsets(keepPosition = true)
         showPage()
     }
@@ -135,6 +136,7 @@ internal fun BrailleReaderActivity.rebuildPageOffsets(keepPosition: Boolean = fa
         Log.d(BrailleReaderActivity.LOG_TAG, "page table: unit=$unit pages=${mPageOffsets.size} " +
             "connected=$mConnected displayCells=$mDisplayCells keep=$keep")
         if (mPageOffsets.isNotEmpty() && !keep) {
+            mRawScreenHistory.clear()
             mOffset = mPageOffsets[currentUnit()]
         }
     }
@@ -159,6 +161,7 @@ internal fun BrailleReaderActivity.rebuildPageOffsetsIncremental(keepPosition: B
         Log.d(BrailleReaderActivity.LOG_TAG, "page table: unit=$unit pages=${mPageOffsets.size} " +
             "connected=$mConnected displayCells=$mDisplayCells keep=$keep")
         if (mPageOffsets.isNotEmpty() && !keep) {
+            mRawScreenHistory.clear()
             mOffset = mPageOffsets[currentUnit()]
         }
     }
@@ -172,6 +175,7 @@ internal fun BrailleReaderActivity.advance(delta: Int) {
     /** 跳到第 [unit] 屏（0 基）。起点取自页表，故不会把字切成两半。 */
 internal fun BrailleReaderActivity.gotoUnit(unit: Int) {
         if (mPageOffsets.isEmpty()) return
+        mRawScreenHistory.clear()
         mOffset = mPageOffsets[unit.coerceIn(0, mPageOffsets.size - 1)]
         // 用户明确换页：正文列表回顶，从这一页第一段开始。
         showPage(resetScroll = true)
@@ -194,8 +198,10 @@ internal fun BrailleReaderActivity.moveLine(delta: Int) {
         // 往后用 prevOffset（把目标位置对齐到词首）。
         // 未翻译原文模式特殊：流里是汉字，一屏按译后的盲文格数算（约 17 字而非 42 字），
         // 不能直接用 42 个原文汉字当步长，否则会跳过大段内容。
+        if (!rawText) mRawScreenHistory.clear()
         mOffset = if (rawText) {
-            if (delta >= 0) rawNextStart(mOffset) else rawPreviousStart(mOffset)
+            // 记下真正走过的屏起点，K1 原路退回时不会因重新凑 42 方而差几个字。
+            mRawScreenHistory.move(mOffset, delta, ::rawNextStart, ::rawPreviousStart)
         } else if (delta >= 0) {
             BrailleFileDecoder.nextOffset(mStream, mOffset, step)
         } else {
@@ -205,6 +211,10 @@ internal fun BrailleReaderActivity.moveLine(delta: Int) {
             "raw=$rawText offset=$beforeOffset -> $mOffset")
         // 逐行是「整屏上移一行」：窗口从新的视口首行重铺，列表跟着回顶。
         showPage(resetScroll = true, announcePagePosition = false)
+        if (rawText && delta < 0) {
+            // K1 翻回上一屏后，把定位光标停在这一屏最后一个字后面（排满则停末字）。
+            putRawCursorAtScreenEnd()
+        }
     }
 
     /**
@@ -240,6 +250,7 @@ internal fun BrailleReaderActivity.moveParagraphFromKey(delta: Int) {
                 else R.string.braille_reader_at_start))
             return
         }
+        mRawScreenHistory.clear()
         mOffset = target.coerceIn(0, maxOffset())
         if (mOffset != before) {
             showPage(resetScroll = true)
@@ -285,6 +296,7 @@ internal fun BrailleReaderActivity.jumpCurrentPage(toEnd: Boolean) {
                 ReaderTextCursor.pageEndViewStart(mStream, pageStart, pageEnd, window)
             }
         }
+        mRawScreenHistory.clear()
         mOffset = target.coerceIn(0, maxOffset())
         showPage(resetScroll = true)
         if (toEnd) {
@@ -320,6 +332,7 @@ internal fun BrailleReaderActivity.jumpLineBoundary(toStart: Boolean) {
         } else {
             ReaderTextCursor.lineEndViewStart(mStream, mOffset, cells)
         }
+        mRawScreenHistory.clear()
         mOffset = target.coerceIn(0, maxOffset())
         showPage(resetScroll = true)
         if (!toStart) {
@@ -507,6 +520,7 @@ internal fun BrailleReaderActivity.onTopSegment(index: Int) {
         if (unit == currentUnit() && target == mOffset) return
         // 只有往回退到倒数第二页之前才解除到头播报；往前滑贴在末尾的几页之间不复位。
         if (shouldReenableEndAnnounce(unit, currentUnit(), totalUnits())) mAnnouncedEnd = false
+        mRawScreenHistory.clear()
         mOffset = target
         // 滚屏换了阅读位置：之前定位光标记的续读点不再代表当前内容。
         mRoutedCursorOffset = -1
@@ -528,6 +542,7 @@ internal fun BrailleReaderActivity.onAccessibilitySegment(index: Int) {
         val target = seg.offset.coerceIn(0, maxOf(0, maxOffset()))
         if (seg.pageIndex == currentUnit() && target == mOffset) return
         if (shouldReenableEndAnnounce(seg.pageIndex, currentUnit(), totalUnits())) mAnnouncedEnd = false
+        mRawScreenHistory.clear()
         mOffset = target
         // 读屏焦点已把阅读位置挪到新段，旧的定位光标续读点作废。
         mRoutedCursorOffset = -1

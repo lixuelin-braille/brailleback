@@ -115,6 +115,9 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 当前阅读位置（字符偏移）。 */
     internal var mOffset = 0
 
+    /** 原文 K1/K3 逐屏来回的起点历史：原路返回时严格回到刚才那一屏。 */
+    internal val mRawScreenHistory = RawScreenHistory()
+
     /**
      * 定位光标：只在阅读器里生效，别处仍按作者原样。
      * [mCursorCell] 是光标在本屏第几方（0 基），[mCursorBlinkOn] 控制 7、8 点这半拍亮不亮。
@@ -731,6 +734,7 @@ Log.i(LOG_TAG, "点显器方数 $cells 超过单行最宽" +
         // 页表步进单位变了必须重建，但只换「翻页的格子」，不移动当前阅读位置。
         if ((mConnected != wasConnected || mDisplayCells != oldDisplayCells)
                 && mStream.isNotEmpty()) {
+            mRawScreenHistory.clear()
             rebuildPageOffsets(keepPosition = true)
         }
         runOnUiThread {
@@ -876,6 +880,7 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
                 mCellSpans = null
                 mIsTranslated = false
                 mPageOffsets = intArrayOf()
+                mRawScreenHistory.clear()
                 mOffset = 0
                 rebuildPageOffsets()
                 showPage()

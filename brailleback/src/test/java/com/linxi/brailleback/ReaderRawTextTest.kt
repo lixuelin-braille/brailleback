@@ -1,5 +1,6 @@
 package com.linxi.brailleback
 
+import com.googlecode.eyesfree.braille.translate.TranslationResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -143,4 +144,74 @@ class ReaderRawTextTest {
         assertEquals(0, ReaderRawText.previousStart("", 0, 42, noPrefix, cellsPerTextChar))
         assertEquals("", ReaderRawText.displayText("", 0, 42, noPrefix, cellsPerTextChar))
     }
+
+    @Test
+    fun rawScreenHistory_backReturnsExactPreviousStart() {
+        val next: (Int) -> Int = { from ->
+            when (from) {
+                9522 -> 9537
+                9537 -> 9555
+                else -> from + 15
+            }
+        }
+        // 独立重算的 previousStart 会把 9537 退回 9521，比刚才实际起点多带一个字。
+        val previous: (Int) -> Int = { from -> if (from == 9537) 9521 else maxOf(0, from - 15) }
+        val history = RawScreenHistory()
+        assertEquals(9537, history.move(9522, 1, next, previous))
+        assertEquals(9522, history.move(9537, -1, next, previous))
+        assertEquals(9537, history.move(9522, 1, next, previous))
+        assertEquals(9555, history.move(9537, 1, next, previous))
+        assertEquals(9537, history.move(9555, -1, next, previous))
+        assertEquals(9522, history.move(9537, -1, next, previous))
+    }
+
+    @Test
+    fun rawScreenHistory_fallbackBackThenForwardReturnsToOriginalStart() {
+        val next: (Int) -> Int = { from -> from + 15 }
+        // 故意让独立回退偏早，确认第一次回退后 K3 仍按记录回到原来那一屏。
+        val previous: (Int) -> Int = { from -> maxOf(0, from - 30) }
+        val history = RawScreenHistory()
+        assertEquals(30, history.move(60, -1, next, previous))
+        assertEquals(60, history.move(30, 1, next, previous))
+    }
+
+    @Test
+    fun rawScreenHistory_clearDropsStaleRoute() {
+        val next: (Int) -> Int = { from -> from + 15 }
+        val previous: (Int) -> Int = { from -> maxOf(0, from - 16) }
+        val history = RawScreenHistory()
+        assertEquals(15, history.move(0, 1, next, previous))
+        history.clear()
+        // 清理后按普通重算（15 - 16 → 0），不能再退回清理前的 0 记录之外。
+        assertEquals(0, history.move(15, -1, next, previous))
+    }
+
+    @Test
+    fun rawEndCursorCell_fullScreenStopsOnLastChar() {
+        val render = rawRender("一二", cellCount = 42, map = IntArray(42) { it / 21 })
+        assertEquals(41, rawEndCursorCell(render, displayCells = 42))
+    }
+
+    @Test
+    fun rawEndCursorCell_notFullStopsOnBlankCellAfterText() {
+        val render = rawRender("一二", cellCount = 40, map = IntArray(40) { minOf(it / 20, 1) })
+        assertEquals(40, rawEndCursorCell(render, displayCells = 42))
+    }
+
+    @Test
+    fun rawEndCursorCell_trailingBlankInsideScreenUsedFirst() {
+        val render = rawRender("一二  ", cellCount = 42, map = IntArray(42) { minOf(it / 10, 3) })
+        assertEquals(20, rawEndCursorCell(render, displayCells = 42))
+    }
+
+    private fun rawRender(text: String, cellCount: Int, map: IntArray): RawScreenRender =
+        RawScreenRender(
+            slice = RawScreenText(text = text, bodyStart = 0, prefixLength = 0),
+            translation = TranslationResult(
+                cells = ByteArray(cellCount),
+                textToBraillePositions = IntArray(0),
+                brailleToTextPositions = map,
+                cursorPosition = -1,
+            ),
+        )
 }

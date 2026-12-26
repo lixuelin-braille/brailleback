@@ -49,8 +49,14 @@ internal fun DefaultNavigationMode.onPanLeftOverflowInternal(content: Content): 
         }
 
         // Check if we need to scroll.
-        if (autoScrollItem(currentNode,
-                        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+        // 微信读书正文一页就是一个节点；按上一行翻到页首时，要的是把这
+        // 一页滚回上一页，不能再被页面里/预加载页面的焦点检查拦住。
+        val weChatReading = content.contentPackageName() == WECHAT_READING_PACKAGE
+            && !content.isEditable()
+        if (autoScrollItem(
+                currentNode,
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                ignoreFocusableAhead = weChatReading)) {
             return true
         }
         if (tryHorizontalPageTurn(currentNode, false)) {

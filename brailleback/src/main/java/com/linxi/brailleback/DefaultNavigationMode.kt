@@ -130,6 +130,12 @@ internal class DefaultNavigationMode(
     private var mPendingBackwardScroll = false
 
     /**
+     * 这次向左溢出是不是微信读书里的翻上一页：是的话，滚动/横向翻页落定后
+     * 要让显示层直接铺到上一页最后一屏，并把临时定位光标放到屏尾。
+     */
+    internal var mPrevPageEndOnNextScroll = false
+
+    /**
      * 最近一次滚动的方向：true 表示往上滚。
      *
      * 逻辑焦点滚出视口后要挑一个可见项接上，这时必须挑与滚动方向同一端的
@@ -160,9 +166,20 @@ internal class DefaultNavigationMode(
     internal var mScrollUpdatePending = false
 
     override fun onPanLeftOverflow(content: Content): Boolean {
-        return mFeedbackManager.emitOnFailure(
+        val sequenceBefore = mScrollSequence
+        // 微信读书向上翻页后，落点应是上一页最后一屏（屏尾定位光标由显示层补）。
+        // 只有微信读书正文启用；其他应用仍沿用原来的溢出行为。
+        val packageName = content.contentPackageName()
+        mPrevPageEndOnNextScroll =
+            packageName == WECHAT_READING_PACKAGE && !content.isEditable()
+        val handled = mFeedbackManager.emitOnFailure(
                 onPanLeftOverflowInternal(content),
                 FeedbackManager.TYPE_NAVIGATE_OUT_OF_BOUNDS)
+        // 没走滚动/翻页手势（或 overflow 没处理成功）时，把标记撤掉，避免误用到后续滚动。
+        if (!handled || mScrollSequence == sequenceBefore) {
+            mPrevPageEndOnNextScroll = false
+        }
+        return handled
     }
 
     override fun onPanRightOverflow(content: Content): Boolean {

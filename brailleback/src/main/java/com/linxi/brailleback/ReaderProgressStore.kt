@@ -223,6 +223,7 @@ internal fun BrailleReaderActivity.restoreProgress() {
         } catch (e: Exception) {
             // 文件已被删除或权限失效：清空进度，回落到提示态
             mStream = ""
+            mRawScreenHistory.clear()
             mOffset = 0
             mPageOffsets = intArrayOf()
             mPageUnit = -1

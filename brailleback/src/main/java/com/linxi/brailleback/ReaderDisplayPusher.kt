@@ -95,8 +95,16 @@ internal fun BrailleReaderActivity.sendToDisplay() {
         }
         val len = render.translation.cells.size
         val brailleText = BrailleFileDecoder.cellsToUnicodeText(render.translation.cells)
+        // K1 回来时若要把光标停在最后一个字后面的空方，这一格不在译文里：
+        // 送显时在文字末尾补一个空方专门承载 7、8 点，其余内容一格不动。
+        val displayWidth = mDisplayCells.coerceAtLeast(len)
+        val span = if (mFindPreviewAt < 0 && mCursorCell == len && len < displayWidth) {
+            len + 1
+        } else {
+            len
+        }
         val cursorCell = if (mFindPreviewAt < 0 && mCursorEnabled &&
-            mCursorBlinkOn && mCursorCell in 0 until len
+            mCursorBlinkOn && mCursorCell in 0 until span
         ) {
             mCursorCell
         } else {
@@ -116,12 +124,12 @@ internal fun BrailleReaderActivity.sendToDisplay() {
         LogUtils.event(BrailleReaderActivity.LOG_TAG,
             "reader-send-raw from=%d len=%d preview=%s cursor=%d",
             rawOffset, len, mFindPreviewAt >= 0, cursorCell)
-        val patterns = render.translation.cells.copyOf()
+        val patterns = render.translation.cells.copyOf(span)
         if (cursorCell >= 0) {
             patterns[cursorCell] =
                 (patterns[cursorCell].toInt() or CURSOR_DOTS_MASK).toByte()
         }
-        val map = IntArray(len) { it }
+        val map = IntArray(span) { it }
         display.displayDots(patterns, brailleText, map)
     }
 

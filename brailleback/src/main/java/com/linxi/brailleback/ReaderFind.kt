@@ -500,6 +500,7 @@ private fun BrailleReaderActivity.goToFindHit(
         announce(getString(R.string.braille_reader_find_not_ready))
         return
     }
+    mRawScreenHistory.clear()
     mOffset = offset.coerceIn(0, maxOffset())
     // 进去就把结果列表收掉：留着它，点显器的翻行键会先被弹窗挡掉，
     // 正文按了没反应，看着就像卡住、抖动。

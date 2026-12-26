@@ -44,6 +44,7 @@ internal fun BrailleReaderActivity.togglePreserveLayout() {
         loadBytes(uri, resetPosition = false)
     } else {
         mPreserveLayout = next
+        mRawScreenHistory.clear()
         rebuildPageOffsets()
         showPage()
     }

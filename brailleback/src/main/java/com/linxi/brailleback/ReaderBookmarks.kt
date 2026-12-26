@@ -140,6 +140,7 @@ internal fun BrailleReaderActivity.removeBookmark(offset: Int) {
     /** 跳到书签位置：落到该位置所在那一串盲文的词首，不劈字。 */
 internal fun BrailleReaderActivity.jumpToOffset(offset: Int) {
         if (mStream.isEmpty()) return
+        mRawScreenHistory.clear()
         mOffset = BrailleFileDecoder.wordStartAtOrBefore(
             mStream, offset.coerceIn(0, maxOffset()))
         showPage()
@@ -222,6 +223,7 @@ internal fun BrailleReaderActivity.moveToPageLine(index: Int) {
         val target = mPageLineStarts[i]
         if (target == mOffset) return
         Log.i(BrailleReaderActivity.LOG_TAG, "page line: -> $i offset=${mOffset} -> $target")
+        mRawScreenHistory.clear()
         mOffset = target
         sendToDisplay()
         showPage(resetScroll = true)

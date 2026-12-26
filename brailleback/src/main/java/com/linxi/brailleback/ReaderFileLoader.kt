@@ -668,6 +668,7 @@ val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         val shelfUri = mProgressKeyUri ?: uri.toString()
         BookshelfActivity.recordRecent(this, shelfUri,
             name ?: uri.lastPathSegment ?: "file")
+        mRawScreenHistory.clear()
         if (effectiveTarget != null) {
             mOffset = effectiveTarget.coerceIn(0, maxOffset())
         } else if (resetPosition) {

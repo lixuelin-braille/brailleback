@@ -133,6 +133,7 @@ internal fun BrailleReaderActivity.restorePendingOffsetIfReached() {
         Log.d(BrailleReaderActivity.LOG_TAG, "restore pending: target=$target stream=${mStream.length}")
         mPendingRestoreOffset = null
         val resolved = resolveProgressOffset(mStream, target, savedProgressAnchor())
+        mRawScreenHistory.clear()
         mOffset = resolved.coerceIn(0, maxOffset())
         rebuildPageOffsets(keepPosition = true)
         mOffset = resolved.coerceIn(0, maxOffset())
