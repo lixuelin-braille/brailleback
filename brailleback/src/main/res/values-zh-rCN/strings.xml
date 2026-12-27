@@ -192,6 +192,11 @@
     <string name="braille_reader_next_page">"下一页"</string>
     <string name="braille_reader_toc_title">"目录"</string>
     <string name="braille_reader_toc_group_item">"%1$s，共 %2$d 章"</string>
+    <string name="braille_reader_toc_group_headings">"%1$s，下面有 %2$d 个标题"</string>
+    <string name="braille_reader_toc_collapsed">"已折叠"</string>
+    <string name="braille_reader_toc_expanded">"已展开"</string>
+    <string name="braille_reader_toc_expand">"展开"</string>
+    <string name="braille_reader_toc_collapse">"折叠"</string>
     <string name="braille_reader_toc_back_to_volumes">"返回卷目录"</string>
     <string name="braille_reader_toc_head">"开头"</string>
     <string name="braille_reader_toc_item">"第%1$d-%2$d页"</string>

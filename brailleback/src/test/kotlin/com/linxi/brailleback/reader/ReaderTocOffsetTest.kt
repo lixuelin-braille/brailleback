@@ -6,6 +6,10 @@
 
 package com.linxi.brailleback.reader
 
+import com.linxi.brailleback.DocumentFormat
+import com.linxi.brailleback.HeadingBlock
+import com.linxi.brailleback.ParagraphBlock
+import com.linxi.brailleback.StructuredDocument
 import com.linxi.brailleback.chapterTextOffsets
 import com.linxi.brailleback.currentChapterForOffset
 import org.junit.Assert.assertEquals
@@ -39,6 +43,30 @@ class ReaderTocOffsetTest {
         assertEquals(text.lastIndexOf("第1章 标题"), offsets[0])
         assertEquals(text.lastIndexOf("第2章 标题"), offsets[1])
         assertEquals(text.lastIndexOf("第3章 标题"), offsets[2])
+    }
+
+    @Test
+    fun mapsStructuredHeadingsWithoutCellTable() {
+        val doc = StructuredDocument(
+            DocumentFormat.EPUB,
+            listOf(
+                HeadingBlock(1, "第一篇 探寻红色中国"),
+                ParagraphBlock("正文一"),
+                HeadingBlock(2, "一些未获解答的问题"),
+                ParagraphBlock("正文二"),
+                HeadingBlock(2, "去西安的慢车"),
+                ParagraphBlock("正文三"),
+            ),
+        )
+        val rendered = doc.render()
+        val chapters = ReaderChapters.detect(rendered.text, layout = rendered.layout)
+        val offsets = chapterTextOffsets(rendered.text, chapters, rendered.text.length - 1)
+
+        assertEquals(listOf("第一篇 探寻红色中国", "一些未获解答的问题", "去西安的慢车"),
+            chapters.map { it.title })
+        assertEquals(rendered.text.indexOf("第一篇 探寻红色中国"), offsets[0])
+        assertEquals(rendered.text.indexOf("一些未获解答的问题"), offsets[1])
+        assertEquals(rendered.text.indexOf("去西安的慢车"), offsets[2])
     }
 
     @Test

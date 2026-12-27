@@ -11,6 +11,7 @@
 package com.linxi.brailleback.ocr
 
 import com.linxi.brailleback.PdfParagraphs
+import com.linxi.brailleback.reader.ReaderChapters
 
 /** 拼好的正文 + 每个输入页在正文里的起点（无字页取下一处有字页的起点）。 */
 internal data class PdfOcrText(
@@ -126,12 +127,32 @@ internal object PdfOcrPages {
             lines[0] = lines[0] + " " + lines[1]
             lines.removeAt(1)
         }
+        mergeHuiHeadingLines(lines)
         return PdfParagraphs.rebuild(lines.joinToString("\n"))
     }
 
-    /** 书页自己的印刷页码：独占一行的 1–4 位数字；页首只认 2–4 位，免得误删章节号。 */
+    /** 把单独一行的「第X回」（容忍 OCR 插空格）和紧接的回目并成同一行。 */
+    private fun mergeHuiHeadingLines(lines: MutableList<String>) {
+        var i = 0
+        while (i + 1 < lines.size) {
+            val merged = ReaderChapters.mergeHuiHeadingLine(lines[i], lines[i + 1])
+            if (merged == null) {
+                i++
+            } else {
+                lines[i] = merged
+                lines.removeAt(i + 1)
+            }
+        }
+    }
+
+    /**
+     * 书页自己的印刷页码：独占一行的 1–4 位数字，或前言/目录常用的罗马数字（如 xxxiii）。
+     * 页首只认 2 位以上的数字，免得误删单数字章节号。
+     */
     private fun isPrintedPageNumber(line: String, atEnd: Boolean): Boolean {
-        if (line.isEmpty() || line.length > 4 || line.any { !it.isDigit() }) return false
+        if (line.isEmpty() || line.length > 4 || line.any { !it.isDigit() }) {
+            return line.length in 2..8 && line.all { it in "ivxlcdm" }
+        }
         return atEnd || line.length >= 2
     }
 
@@ -165,12 +186,22 @@ internal object PdfOcrPages {
     }
 
     private fun looksLikeChapterHeading(line: String): Boolean {
-        if (!line.startsWith("第") || line.length < 2) return false
-        return line[1].isDigit() || line[1] in "零一二三四五六七八九十百千"
+        if (!line.startsWith("第")) return false
+        var at = 1
+        while (at < line.length && line[at].isWhitespace()) at++
+        if (at >= line.length) return false
+        return line[at].isDigit() || line[at] in "零〇一二三四五六七八九十百千万两"
     }
 
     /** 项目符号页首不并入上一句。 */
     private const val PAGE_BREAK_MARKERS = "·•●-—*"
+
+    /** 下一页开头就是章节标题时，不能当上一页的续句粘过去；OCR 在编号里插空格也算。 */
+    private val CHAPTER_START = Regex(
+        "^\\s*第\\s*[0-9０-９零〇一二三四五六七八九十百千万两]" +
+            "(?:\\s*[0-9０-９零〇一二三四五六七八九十百千万两])*\\s*" +
+            "(?:[章节回话幕场课讲卷部篇集编辑册季]|单元|部分)",
+    )
 
     /** 上一页最后一段没收尾（不是句号/问号等），下一页第一段就是同一句的后半截。 */
     private fun shouldMergeAcrossPage(previousTail: String, nextFirst: String): Boolean {
@@ -178,6 +209,7 @@ internal object PdfOcrPages {
         val next = nextFirst.trimStart()
         if (previous.isEmpty() || next.isEmpty()) return false
         if (next.first() in PAGE_BREAK_MARKERS) return false
+        if (CHAPTER_START.containsMatchIn(next)) return false
         return !endsSentence(previous)
     }
 

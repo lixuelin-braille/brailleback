@@ -11,6 +11,7 @@
 package com.linxi.brailleback.compose
 
 import com.linxi.brailleback.ReaderSegment
+import com.linxi.brailleback.TocTreeRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -131,6 +132,17 @@ internal sealed interface ReaderDialog {
         val title: String,
         val labels: List<String>,
         val groupIndexes: List<Int>,
+        val focusIndex: Int = -1,
+    ) : ReaderDialog
+
+    /**
+     * 可折叠目录：篇标题默认折叠，双击展开 / 折叠，双击小标题跳正文。
+     * [expandedGroups] 记录当前展开的篇；[rows] 是当前实际显示的扁平行。
+     */
+    data class TocTree(
+        val title: String,
+        val rows: List<TocTreeRow>,
+        val expandedGroups: Set<Int> = emptySet(),
         val focusIndex: Int = -1,
     ) : ReaderDialog
 
@@ -493,6 +505,7 @@ private fun ReaderDialogHost(
     when (dialog) {
         null -> Unit
         is ReaderDialog.Toc, is ReaderDialog.TocVolumes,
+        is ReaderDialog.TocTree,
         is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters,
         is ReaderDialog.Loading -> TocDialogHost(dialog, labels, actions)
         is ReaderDialog.DeleteBookmark, is ReaderDialog.ClearAllBookmarks,
@@ -526,6 +539,15 @@ private fun TocDialogHost(
     val spec = when (dialog) {
         is ReaderDialog.Toc -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.TocVolumes -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
+        is ReaderDialog.TocTree -> ListDialogSpec(
+            dialog.title,
+            dialog.rows.map { it.label },
+            labels.cancel,
+            stateDescriptions = dialog.rows.map { it.state },
+            clickLabels = dialog.rows.map { it.clickLabel },
+            focusIndex = dialog.focusIndex,
+            confirmLabel = labels.tocJump,
+        )
         is ReaderDialog.TocChapters -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.TocBlocks -> tocSpec(dialog.title, dialog.labels, dialog.focusIndex, labels)
         is ReaderDialog.Loading -> {

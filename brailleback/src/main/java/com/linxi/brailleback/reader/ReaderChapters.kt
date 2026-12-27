@@ -76,10 +76,39 @@ object ReaderChapters {
     private val PAGE_NUMBER_LINE = Regex(
         "^[0-9０-９ivxlcdmIVXLCDM\\s\\-—.．、,，]+$")
 
-    /** 章节标题：第X章/节/回/话/幕/场/课/讲，以及卷一级的第X卷/部/篇/集/编/辑/册/单元/季/部分。 */
-    private val NUMBERED = Regex(
-        "^\\s*第[0-9０-９零〇一二三四五六七八九十百千万两]+\\s*" +
-            "([章节回话幕场课讲卷部篇集编辑册季]|单元|部分)")
+    /** 中文章节编号用到的数字字符（含全角数字）。 */
+    private const val NUMBER_CHARS = "0-9０-９零〇一二三四五六七八九十百千万两"
+
+    /**
+     * 章节标题：第X章/节/回/话/幕/场/课/讲，以及卷一级的第X卷/部/篇/集/编/辑/册/单元/季/部分。
+     *
+     * OCR 扫描件常在「第 / 数 / 单位」之间插空格（例如「第 四 回」），
+     * 这里允许编号内部带空白；真正的标题显示前再由 [normalizeChapterNumberSpacing] 收紧。
+     */
+    private const val NUMBERED_PATTERN =
+        "第\\s*[$NUMBER_CHARS](?:\\s*[$NUMBER_CHARS])*\\s*" +
+            "([章节回话幕场课讲卷部篇集编辑册季]|单元|部分)"
+
+    /** 把标题开头的「第 四 回」收紧成「第四回」，保留后面的回目与空白。 */
+    private val CHAPTER_NUMBER_PREFIX = Regex(
+        "^\\s*第\\s*([$NUMBER_CHARS](?:\\s*[$NUMBER_CHARS])*)\\s*" +
+            "([章节回话幕场课讲卷部篇集编辑册季]|单元|部分)",
+    )
+
+    private val NUMBERED = Regex("^\\s*$NUMBERED_PATTERN")
+
+    /** 只在标题里找编号段（不要求开头），用来排除把好几回粘成一行的目录页残片。 */
+    private val NUMBERED_ANYWHERE = Regex(NUMBERED_PATTERN)
+
+    /** 只有「第X回」三个字、后面没有回目的裸标题。 */
+    private val BARE_HUI = Regex(
+        "^第[0-9０-９零〇一二三四五六七八九十百千万两]+回$",
+    )
+
+    /** 只剩编号和单位（「第十四回」「第三章」），没有后面的标题文字。 */
+    private val BARE_NUMBERED = Regex(
+        "^第[0-9０-９零〇一二三四五六七八九十百千万两]+(?:[章节回话幕场课讲卷部篇集编辑册季]|单元|部分)$",
+    )
 
     /** 「卷一」「卷二」这种不带「第」的卷标题；后面必须跟空白或分隔符，避免误认「卷起」。 */
     private val VOLUME_PREFIX = Regex(
@@ -176,8 +205,92 @@ object ReaderChapters {
             if (items.size >= MIN_ITEM_CHAPTERS) return items
         }
         val candidates = collectCandidates(text.splitToSequence('\n'))
-        val out = buildChapters(dropTocPageEntries(candidates))
+        val kept = dropTocPageEntries(candidates)
+        val out = buildChapters(withHuiSubtitles(text, kept))
         return if (out.size > MAX_ENTRIES) out.subList(0, MAX_ENTRIES) else out
+    }
+
+    /** 把「第 四 回」「第十四 回」开头的编号收紧成「第四回」「第十四回」。 */
+    internal fun normalizeChapterNumberSpacing(title: String): String {
+        val m = CHAPTER_NUMBER_PREFIX.find(title) ?: return title
+        val number = m.groupValues[1].replace(Regex("\\s+"), "")
+        val unit = m.groupValues[2]
+        return title.substring(0, m.range.first) + "第" + number + unit +
+            title.substring(m.range.last + 1)
+    }
+
+    /** 回目里 OCR 带出来的注码（①、②…）不进目录，正文原文仍保留。 */
+    private val HUI_HEADING_PREFIX = Regex("^第[$NUMBER_CHARS]+回(?:\\s|$)")
+
+    private fun tocHeadingTitle(raw: String): String {
+        val normalized = normalizeChapterNumberSpacing(raw)
+        if (!HUI_HEADING_PREFIX.containsMatchIn(normalized)) return normalized
+        return normalized.replace(Regex("[①-⑳]"), "").replace(Regex("\\s+"), " ").trim()
+    }
+
+    /**
+     * 扫描 PDF 的正文清理：单独一行的「第X回」（允许 OCR 插空格）紧跟回目时，
+     * 拼回同一行，正文和目录都从「第X回 回目」这一整行起读。
+     */
+    internal fun mergeHuiHeadingLine(heading: String, nextLine: String): String? {
+        val normalized = normalizeChapterNumberSpacing(heading.trim())
+        if (!BARE_HUI.matches(normalized)) return null
+        val subtitle = nextLine.trim().replace(Regex("\\s+"), " ")
+        if (!isHuiSubtitle(subtitle)) return null
+        return "$normalized $subtitle"
+    }
+
+    /** 正文里单独一行的「第X回」后面紧跟回目时，把回目拼进目录标题。 */
+    private fun withHuiSubtitles(text: String, candidates: List<Candidate>): List<Candidate> =
+        candidates.map { c ->
+            val normalized = normalizeChapterNumberSpacing(c.title)
+            if (!isBareHuiHeading(normalized)) {
+                if (normalized == c.title) c else {
+                    c.copy(title = normalized, key = normalizeForCompare(normalized))
+                }
+            } else {
+                val subtitle = huiSubtitleAfter(text, c.startChar)
+                if (subtitle == null) {
+                    if (normalized == c.title) c else {
+                        c.copy(title = normalized, key = normalizeForCompare(normalized))
+                    }
+                } else {
+                    val title = normalized + " " + subtitle
+                    c.copy(title = title, key = normalizeForCompare(title))
+                }
+            }
+        }
+
+    private fun isBareHuiHeading(title: String): Boolean =
+        BARE_HUI.matches(title.replace(Regex("\\s+"), ""))
+
+    private fun huiSubtitleAfter(text: String, headingStart: Int): String? {
+        var end = text.indexOf('\n', headingStart)
+        if (end < 0) return null
+        while (end < text.length) {
+            val start = end + 1
+            val nextEnd = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val line = text.substring(start, nextEnd).trim()
+            if (line.isNotEmpty()) return cleanHuiSubtitle(line)
+            end = nextEnd
+        }
+        return null
+    }
+
+    private fun cleanHuiSubtitle(line: String): String? {
+        val cleaned = line
+            .replace(Regex("[①-⑳]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (isHuiSubtitle(cleaned)) cleaned else null
+    }
+
+    private fun isHuiSubtitle(text: String): Boolean {
+        val checked = text.trim()
+        if (checked.length !in 6..40) return false
+        if (checked.last() in "。！？；，：…!?;:,") return false
+        if (NUMBERED.containsMatchIn(checked) || isNonHeading(checked)) return false
+        return true
     }
 
     /** 真实标题转目录：同级扁平，多级时最高一级当卷、其余当章。 */
@@ -212,7 +325,7 @@ object ReaderChapters {
     }
 
     private fun normalizeTitle(raw: String): String =
-        raw.replace(Regex("\\s+"), " ").trim()
+        tocHeadingTitle(raw.replace(Regex("\\s+"), " ").trim())
 
     /**
      * 题号目录：只给「题目文档 / 试卷」这种一份题单用（`1.`、`2．`、`一、`）。
@@ -289,12 +402,13 @@ object ReaderChapters {
         val rawTitle = line.trim().trim('\r')
         if (rawTitle.isEmpty()) return null
         val markdownHashes = MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(1)?.length
-        val title = if (markdownHashes != null) {
+        val title = tocHeadingTitle(if (markdownHashes != null) {
             MARKDOWN_HEADING.find(rawTitle)?.groupValues?.get(2)?.trim().orEmpty()
         } else {
             rawTitle
-        }
+        })
         if (title.isEmpty() || title.length > MAX_TITLE_CHARS) return null
+        if (NUMBERED_ANYWHERE.findAll(title).count() > 1) return null
         val level = headingLevel(title) ?: markdownLevel(title, markdownHashes) ?: return null
         return Candidate(title, normalizeForCompare(title), start, level, lineIndex)
     }
@@ -379,17 +493,23 @@ object ReaderChapters {
                 j++
             }
             if (j - i + 1 >= TOC_RUN_MIN) {
-                val lastInside = HashMap<String, Int>()
-                for (k in i..j) lastInside[candidates[k].key] = k
-                for (k in i..j) {
-                    val key = candidates[k].key
-                    val last = lastByTitle[key] ?: k
-                    if (last > j) {
-                        // 正文里还有同一条：目录页这条不要。
-                        drop.add(k)
-                    } else if ((lastInside[key] ?: k) > k) {
-                        // 目录页内部重复：只留最后一条。
-                        drop.add(k)
+                // OCR 目录页常只留下「第十四回」「第十五回」这种光秃秃的回数、每行一条；
+                // 正文没识别到对应章节时不能拿它们充数（点了只会跳回目录页本身）。
+                if ((i..j).all { isBareNumberedHeading(candidates[it].title) }) {
+                    for (k in i..j) drop.add(k)
+                } else {
+                    val lastInside = HashMap<String, Int>()
+                    for (k in i..j) lastInside[candidates[k].key] = k
+                    for (k in i..j) {
+                        val key = candidates[k].key
+                        val last = lastByTitle[key] ?: k
+                        if (last > j) {
+                            // 正文里还有同一条：目录页这条不要。
+                            drop.add(k)
+                        } else if ((lastInside[key] ?: k) > k) {
+                            // 目录页内部重复：只留最后一条。
+                            drop.add(k)
+                        }
                     }
                 }
             }
@@ -445,6 +565,8 @@ object ReaderChapters {
         NUMBERED.containsMatchIn(title) || VOLUME_PREFIX.containsMatchIn(title) ||
             ENGLISH_NUMBERED.containsMatchIn(title)
 
+    private fun isAppendixTitle(title: String): Boolean = APPENDIX_TITLE.containsMatchIn(title)
+
     private fun isNonHeading(title: String): Boolean {
         val lower = title.lowercase()
         val key = normalizeForCompare(title)
@@ -453,9 +575,24 @@ object ReaderChapters {
         }
     }
 
+    /** 光秃秃的「第十四回」这类标题（只有回数，没有回目）。 */
+    private fun isBareNumberedHeading(title: String): Boolean =
+        BARE_NUMBERED.matches(title.replace(Regex("\\s+"), ""))
+
     /** Markdown / 目录页去重用：去掉空白、标点和大小写差异。 */
     private fun normalizeForCompare(title: String): String =
         title.lowercase().replace(TITLE_NOISE, "")
+
+    /**
+     * 卷名够不够叫附录：附一、附二、附录、附记这类。附录排在最后一卷之后出现时，
+     * 要单独成组，不能继续算进最后一卷的标题数里。
+     */
+    private val APPENDIX_TITLE = Regex(
+        "^\\s*附(?:录|记|篇)?(?:[一二三四五六七八九十0-9]+)?(?:[：:、.．\\s]|$)",
+    )
+
+    /** 附录组的固定名；只有各卷本身没叫附录、且附录接在章后面时才用它。 */
+    private const val APPENDIX_GROUP_TITLE = "附录"
 
     /**
      * 把章节列表按卷分组，供「先选卷、再选章」的两级目录用。
@@ -481,7 +618,15 @@ object ReaderChapters {
             var j = start
             while (j < chapters.size && chapters[j].level != LEVEL_VOLUME) j++
             val count = j - start
-            if (count > 0) out.add(TocGroup(chapters[i].title, start, count))
+            if (count > 0) {
+                val appendixAt = (start until j).firstOrNull { isAppendixTitle(chapters[it].title) }
+                if (appendixAt != null && appendixAt > start) {
+                    out.add(TocGroup(chapters[i].title, start, appendixAt - start))
+                    out.add(TocGroup(APPENDIX_GROUP_TITLE, appendixAt, j - appendixAt))
+                } else {
+                    out.add(TocGroup(chapters[i].title, start, count))
+                }
+            }
             i = j
         }
         return if (out.size > 1) out else emptyList()

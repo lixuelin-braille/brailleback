@@ -139,6 +139,26 @@ class ReaderChaptersLevelTest {
     }
 
     @Test
+    fun appendicesAfterLastVolumeBecomeTheirOwnGroup() {
+        val chapters = listOf(
+            ReaderChapters.Chapter("第一篇 正文", 0, ReaderChapters.LEVEL_VOLUME),
+            ReaderChapters.Chapter("第一章 开端", 10),
+            ReaderChapters.Chapter("第二章 发展", 20),
+            ReaderChapters.Chapter("附一：译后记", 30),
+            ReaderChapters.Chapter("附二：作者年表", 40),
+        )
+
+        val groups = ReaderChapters.group(chapters)
+
+        assertEquals(2, groups.size)
+        assertEquals("第一篇 正文", groups[0].title)
+        assertEquals(2, groups[0].count)
+        assertEquals("附录", groups[1].title)
+        assertEquals(3, groups[1].startIndex)
+        assertEquals(2, groups[1].count)
+    }
+
+    @Test
     fun detectStillDedupesAndKeepsHundredsOfEntries() {
         val dup = chaptersOf("第一章 落难\n第一章 落难\n正文")
         assertEquals(1, dup.size)

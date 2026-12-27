@@ -299,7 +299,7 @@ internal object ReaderTranslationCache {
  * [fingerprint] 由 [ReaderTranslationCache] 查 SAF 得到，拿不到时是 unknown。
  */
 internal object TranslationCacheKey {
-    const val PIPELINE_VERSION = "extract-5"
+    const val PIPELINE_VERSION = "extract-6"
 
     fun fingerprint(size: Long?, mtime: Long?): String =
         if (size == null && mtime == null) "stat=unknown" else "size=$size;mtime=$mtime"

@@ -152,6 +152,33 @@ class PdfOcrPagesTest {
     }
 
     @Test
+    fun `roman page number is removed and next chapter heading is not glued to previous page`() {
+        val text = PdfOcrPages.join(
+            listOf(
+                0 to "目录\nxxxiii",
+                1 to "第一回\n说楔子敷陈大义\n话说周进在省城要看贡院。",
+            ),
+        )
+
+        assertFalse(text.contains("xxxiii"))
+        assertTrue(text.contains("\n\n第一回"))
+        assertFalse(text.contains("xxxiii第一回"))
+    }
+
+    @Test
+    fun `next page starting with chapter heading stays separate even if previous page did not end a sentence`() {
+        val text = PdfOcrPages.join(
+            listOf(
+                0 to "上一页最后一句没有标点",
+                1 to "第二回\n王孝廉村学识同科\n正文开始。",
+            ),
+        )
+
+        assertFalse(text.contains("没有标点第二回"))
+        assertTrue(text.contains("\n\n第二回"))
+    }
+
+    @Test
     fun `single digit chapter number merges into next line`() {
         val text = PdfOcrPages.join(listOf(0 to "1\n封阳县虽为县，却无县的实力。"))
 
@@ -195,6 +222,20 @@ class PdfOcrPagesTest {
 
         assertFalse(running.contains("请一岁表细记"))
         assertTrue(running.contains("封阳县虽为县"))
+    }
+
+    @Test
+    fun `hui heading and subtitle are joined on one line and spaces in number are cleaned`() {
+        val text = PdfOcrPages.join(
+            listOf(
+                0 to "第 三 回\n周学道校士拔真才① 胡屠户行凶闹捷报\n话说周进在省城要看贡院。",
+                1 to "第 四 回\n荐亡斋和尚吃官司① 打秋风乡绅遭横事②\n话说老太太吩咐道。",
+            ),
+        )
+
+        assertTrue(text.contains("第三回 周学道校士拔真才① 胡屠户行凶闹捷报"))
+        assertTrue(text.contains("第四回 荐亡斋和尚吃官司① 打秋风乡绅遭横事②"))
+        assertFalse(text.contains("第 四 回"))
     }
 
     @Test

@@ -29,6 +29,38 @@ private var tocDetectJob: Job? = null
 /** 目录检测请求序号：后台结果回来时与当前序号比对，防止旧请求覆盖新目录。 */
 private var tocDetectToken: Int = 0
 
+/** 可折叠目录的占位：groupIndex >= 0 是篇标题，否则是 chapterIndex 指向的小标题。 */
+internal data class TocTreeSlot(val groupIndex: Int, val chapterIndex: Int)
+
+/** 目录里实际显示的一行：篇标题带折叠状态与双击动作文案，小标题直接跳正文。 */
+internal data class TocTreeRow(
+    val label: String,
+    val state: String,
+    val clickLabel: String,
+    val groupIndex: Int,
+    val target: Int,
+)
+
+/**
+ * 默认只铺每个篇标题；展开的篇在原位置插入它下面的小标题。
+ * 保持原始顺序，其他篇仍折叠，展开一篇不会把整本目录铺开。
+ */
+internal fun tocTreeSlots(
+    groups: List<ReaderChapters.TocGroup>,
+    expandedGroups: Set<Int>,
+): List<TocTreeSlot> {
+    val out = ArrayList<TocTreeSlot>()
+    groups.forEachIndexed { groupIndex, group ->
+        out += TocTreeSlot(groupIndex, -1)
+        if (groupIndex !in expandedGroups) return@forEachIndexed
+        val end = group.startIndex + group.count
+        for (chapter in group.startIndex until end) {
+            out += TocTreeSlot(-1, chapter)
+        }
+    }
+    return out
+}
+
     /**
      * 目录：优先按书自己的章节标题（「第X章」「序言」「尾声」…）列，识别不到才按页分组。
      *
@@ -45,7 +77,9 @@ internal fun BrailleReaderActivity.showToc() {
         return
     }
     val table = mCellSpans as? CellPositionSource
-    if (mSourceKind == ReaderSourceKind.TEXT && table != null) {
+    if (mSourceKind == ReaderSourceKind.TEXT) {
+        // 原文模式没有逐格源表，但原文流本身就是可读文本，章节目标可按标题定位；
+        // 纯盲文/ASCII 文件没有明眼原文，仍走下面的按页分组兜底。
         // 章节检测在后台跑，大书要等几秒：先弹只读占位并播报「正在识别」，
         // 免得盲人以为点了没反应。关闭弹窗会取消检测。
         readerDialog = ReaderDialog.Loading(
@@ -62,7 +96,7 @@ internal fun BrailleReaderActivity.showToc() {
  * 后台跑章节检测：进入前拍快照（原文、题号开关），后台算完回主线程落地。
  * 重复打开目录取消上一次任务；页面销毁、换书或结果过期后，旧回调直接丢弃。
  */
-private fun BrailleReaderActivity.scheduleTocDetect(table: CellPositionSource) {
+private fun BrailleReaderActivity.scheduleTocDetect(table: CellPositionSource?) {
     val sourceText = mSourceText
     val itemNumbering = mMathBook
     val layout = mDocumentLayout
@@ -99,7 +133,7 @@ internal fun BrailleReaderActivity.cancelTocDetect() {
 /** 后台检测结果回到主线程后落地：映射流偏移、分组 / 分块、弹目录（口径与原同步流程一致）。 */
 private fun BrailleReaderActivity.applyTocChapters(
     chapters: List<ReaderChapters.Chapter>,
-    table: CellPositionSource,
+    table: CellPositionSource?,
 ) {
     if (chapters.size < 2) {
         showPageGroupedToc(table, fallback = true)
@@ -121,10 +155,17 @@ private fun BrailleReaderActivity.applyTocChapters(
     mTocBackDialog = null
     mTocJumpBackDialog = null
     if (mTocGroups.size > 1) {
-        showVolumeList(currentChapter)
-        Log.d(BrailleReaderActivity.LOG_TAG,
-            "toc: volumes=${mTocGroups.size} chapters=${chapters.size} " +
-                "focus=${groupIndexForChapter(mTocGroups, currentChapter)}")
+        if (chapters.size <= ReaderChapters.DEFAULT_BLOCK_SIZE) {
+            showCollapsibleToc()
+            Log.d(BrailleReaderActivity.LOG_TAG,
+                "toc: tree groups=${mTocGroups.size} chapters=${chapters.size} " +
+                    "focus=${groupIndexForChapter(mTocGroups, currentChapter)}")
+        } else {
+            showVolumeList(currentChapter)
+            Log.d(BrailleReaderActivity.LOG_TAG,
+                "toc: volumes=${mTocGroups.size} chapters=${chapters.size} " +
+                    "focus=${groupIndexForChapter(mTocGroups, currentChapter)}")
+        }
         return
     }
     if (chapters.size > ReaderChapters.DEFAULT_BLOCK_SIZE) {
@@ -155,6 +196,65 @@ private fun BrailleReaderActivity.showVolumeList(currentChapter: Int) {
             volumeLabels(),
             mTocGroups.indices.toList(),
             focusIndex = currentVolume)
+    }
+
+    /**
+     * 可折叠目录：默认全部折叠，双击篇标题展开 / 折叠，双击小标题跳正文。
+     * 展开 / 折叠后焦点仍落在刚操作的那一篇，读屏接着念新的「已展开 / 已折叠」。
+     */
+    private fun BrailleReaderActivity.showCollapsibleToc(
+        expandedGroups: Set<Int> = emptySet(),
+        focusGroupIndex: Int = -1,
+    ) {
+        mTocBackDialog = null
+        val currentChapter = currentChapterIndex(mTocChapters)
+        val currentVolume = groupIndexForChapter(mTocGroups, currentChapter)
+        val rows = tocTreeSlots(mTocGroups, expandedGroups).map { slot ->
+            if (slot.groupIndex >= 0) {
+                val group = mTocGroups[slot.groupIndex]
+                val isExpanded = slot.groupIndex in expandedGroups
+                val stateRes = if (isExpanded) {
+                    R.string.braille_reader_toc_expanded
+                } else {
+                    R.string.braille_reader_toc_collapsed
+                }
+                val clickRes = if (isExpanded) {
+                    R.string.braille_reader_toc_collapse
+                } else {
+                    R.string.braille_reader_toc_expand
+                }
+                TocTreeRow(
+                    label = getString(R.string.braille_reader_toc_group_headings,
+                        volumeTitle(group), group.count) +
+                        currentSuffixIf(slot.groupIndex == currentVolume),
+                    state = getString(stateRes),
+                    clickLabel = getString(clickRes),
+                    groupIndex = slot.groupIndex,
+                    target = -1,
+                )
+            } else {
+                val chapter = slot.chapterIndex
+                TocTreeRow(
+                    label = mTocChapters[chapter].title +
+                        currentSuffixIf(chapter == currentChapter),
+                    state = "",
+                    clickLabel = "",
+                    groupIndex = -1,
+                    target = mTocTargets.getOrElse(chapter) { -1 },
+                )
+            }
+        }
+        val focus = if (focusGroupIndex >= 0) {
+            rows.indexOfFirst { it.groupIndex == focusGroupIndex }
+        } else {
+            rows.indexOfFirst { it.groupIndex == currentVolume }
+        }
+        readerDialog = ReaderDialog.TocTree(
+            getString(R.string.braille_reader_toc_title),
+            rows,
+            expandedGroups = expandedGroups,
+            focusIndex = focus,
+        )
     }
 
     /** 没有卷、但章数超过一块：先铺「第1-200章」这种块目录。 */
@@ -252,12 +352,7 @@ internal fun BrailleReaderActivity.openVolumeChapters(groupIndex: Int) {
         val end = (group.startIndex + group.count).coerceAtMost(
             min(mTocChapters.size, mTocTargets.size))
         if (group.startIndex !in 0 until end) return
-        val table = mCellSpans as? CellPositionSource
-        val currentChapter = if (table != null) {
-            currentChapterIndex(mTocChapters)
-        } else {
-            -1
-        }
+        val currentChapter = currentChapterIndex(mTocChapters)
         val back = ReaderDialog.TocVolumes(
             getString(R.string.braille_reader_toc_title),
             volumeLabels(),
@@ -299,12 +394,7 @@ internal fun BrailleReaderActivity.openBlockChapters(blockIndex: Int) {
         val back = blocksDialog.copy(
             focusIndex = blockIndex + if (blocksDialog.volumeIndex >= 0) 1 else 0)
         mTocBackDialog = back
-        val table = mCellSpans as? CellPositionSource
-        val currentChapter = if (table != null) {
-            currentChapterIndex(mTocChapters)
-        } else {
-            -1
-        }
+        val currentChapter = currentChapterIndex(mTocChapters)
         showChapterList(
             block.startIndex, end, block.title, currentChapter,
             back, getString(R.string.braille_reader_toc_back_to_blocks))
@@ -359,8 +449,7 @@ internal fun BrailleReaderActivity.backToVolumeList(volumeIndex: Int) {
 
     /** 卷列表每条朗读文本；当前阅读所在卷带「，当前」。 */
 internal fun BrailleReaderActivity.volumeLabels(): List<String> {
-        val table = mCellSpans as? CellPositionSource
-        val chapter = if (table != null) currentChapterIndex(mTocChapters) else -1
+        val chapter = currentChapterIndex(mTocChapters)
         val current = groupIndexForChapter(mTocGroups, chapter)
         return mTocGroups.mapIndexed { index, group ->
             volumeLabel(group) + currentSuffixIf(index == current)
@@ -373,11 +462,12 @@ internal fun BrailleReaderActivity.volumeLabels(): List<String> {
      */
 internal fun BrailleReaderActivity.mapChaptersToStream(
         chapters: List<ReaderChapters.Chapter>,
-        table: CellPositionSource,
+        table: CellPositionSource?,
     ): List<Int> {
         // 可读文本的阅读流是汉字/字母，不是盲文码位。老逻辑只数 0x2800 段，
         // 一本中文书会一格都数不到，所有章节都落到文末。先按标题在流里找。
-        if (!hasBrailleCells()) return mapChaptersByText(chapters)
+        // 原文模式没有逐格源表，也直接走标题定位。
+        if (table == null || !hasBrailleCells()) return mapChaptersByText(chapters)
 
         val targets = ArrayList<Int>(chapters.size)
         var chapter = 0
@@ -523,6 +613,7 @@ internal fun BrailleReaderActivity.onTocPicked(which: Int) {
                 val groupIndex = dialog.groupIndexes.getOrNull(which) ?: return
                 openVolumeChapters(groupIndex)
             }
+            is ReaderDialog.TocTree -> onTocTreePicked(dialog, which)
             is ReaderDialog.TocBlocks -> {
                 val blockIndex = dialog.groupIndexes.getOrNull(which) ?: return
                 if (blockIndex == ReaderDialog.TOC_BACK) {
@@ -544,16 +635,34 @@ internal fun BrailleReaderActivity.onTocPicked(which: Int) {
         }
     }
 
+    /** 可折叠目录：点篇标题就展开 / 折叠，点小标题就跳正文。 */
+    private fun BrailleReaderActivity.onTocTreePicked(
+        dialog: ReaderDialog.TocTree,
+        which: Int,
+    ) {
+        val row = dialog.rows.getOrNull(which) ?: return
+        if (row.groupIndex >= 0) {
+            val next = if (row.groupIndex in dialog.expandedGroups) {
+                dialog.expandedGroups - row.groupIndex
+            } else {
+                dialog.expandedGroups + row.groupIndex
+            }
+            showCollapsibleToc(next, row.groupIndex)
+        } else {
+            readerDialog = null
+            if (row.target >= 0) jumpToOffset(row.target)
+        }
+    }
+
     /** 打开「跳到第几章」输入框，记住原来的目录，取消时恢复。 */
 internal fun BrailleReaderActivity.showTocJumpDialog() {
         val current = readerDialog
-        if (current !is ReaderDialog.Toc &&
-            current !is ReaderDialog.TocVolumes &&
-            current !is ReaderDialog.TocBlocks &&
-            current !is ReaderDialog.TocChapters
-        ) {
-            return
+        val isToc = when (current) {
+            is ReaderDialog.Toc, is ReaderDialog.TocVolumes, is ReaderDialog.TocTree,
+            is ReaderDialog.TocBlocks, is ReaderDialog.TocChapters -> true
+            else -> false
         }
+        if (!isToc) return
         mTocJumpBackDialog = current
         readerDialog = ReaderDialog.TocJump(
             getString(R.string.braille_reader_toc_jump_title),
@@ -578,12 +687,7 @@ internal fun BrailleReaderActivity.onTocJumpConfirmed(raw: String) {
             notifyUser(R.string.braille_reader_toc_jump_invalid, Toast.LENGTH_SHORT)
             return
         }
-        val table = mCellSpans as? CellPositionSource
-        val currentChapter = if (table != null) {
-            currentChapterIndex(mTocChapters)
-        } else {
-            -1
-        }
+        val currentChapter = currentChapterIndex(mTocChapters)
         val allMatches = mTocChapters.indices.filter {
             ReaderChapterNumbers.parseChapterNumber(mTocChapters[it].title) == number
         }
@@ -614,12 +718,7 @@ internal fun BrailleReaderActivity.onTocJumpConfirmed(raw: String) {
         number: Int,
         matches: List<Int>,
     ) {
-        val table = mCellSpans as? CellPositionSource
-        val currentChapter = if (table != null) {
-            currentChapterIndex(mTocChapters)
-        } else {
-            -1
-        }
+        val currentChapter = currentChapterIndex(mTocChapters)
         val labels = matches.map { index ->
             val chapter = mTocChapters[index].title
             val volume = groupIndexForChapter(mTocGroups, index)

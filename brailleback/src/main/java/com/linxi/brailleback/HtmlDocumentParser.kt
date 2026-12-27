@@ -278,7 +278,10 @@ object HtmlDocumentParser {
         }
 
         private fun emitHeading(element: Element, level: Int) {
-            val text = normalizeInline(inlineOf(element))
+            // 标题里已有正文文字时，忽略配图 alt（不少 EPUB 用装饰图 alt 占位，如 "wx"）；
+            // 只有整条标题都靠图片表达、没有文字时，才退回用 alt 兜底。
+            val text = normalizeInline(inlineOf(element, skipImageAlt = true))
+                .ifEmpty { normalizeInline(inlineOf(element)) }
             if (text.isNotEmpty()) blocks += HeadingBlock(level, text)
         }
 
@@ -383,9 +386,15 @@ object HtmlDocumentParser {
             return false
         }
 
-        private fun inlineOf(element: Element, skipLists: Boolean = false): String {
+        private fun inlineOf(
+            element: Element,
+            skipLists: Boolean = false,
+            skipImageAlt: Boolean = false,
+        ): String {
             val out = StringBuilder()
-            for (child in element.children) appendInline(child, out, skipLists)
+            for (child in element.children) {
+                appendInline(child, out, skipLists, skipImageAlt)
+            }
             return out.toString()
         }
 
@@ -408,6 +417,7 @@ object HtmlDocumentParser {
             node: Any,
             out: StringBuilder,
             skipLists: Boolean = false,
+            skipImageAlt: Boolean = false,
         ) {
             when (node) {
                 is TextNode -> out.append(node.text)
@@ -420,14 +430,15 @@ object HtmlDocumentParser {
                     }
                     if (node.tag == "img") {
                         // alt 文本作为图注并入正文；alt 为空不生成噪声。
-                        val alt = node.attrs["alt"].orEmpty().trim()
+                        // 标题内有真实文字时不并入装饰图 alt，留空格避免前后文粘连。
+                        val alt = if (skipImageAlt) "" else node.attrs["alt"].orEmpty().trim()
                         // 无论有无 alt 都留一个空格占位，避免前后文粘在一起。
                         out.append(if (alt.isEmpty()) " " else alt)
                         return
                     }
                     val blockInside = node.tag in BLOCK_TAGS && node.tag != "br"
                     if (blockInside) out.append(' ')
-                    for (child in node.children) appendInline(child, out, skipLists)
+                    for (child in node.children) appendInline(child, out, skipLists, skipImageAlt)
                     if (blockInside) out.append(' ')
                 }
             }

@@ -159,7 +159,8 @@ internal fun BrailleReaderActivity.jumpToOffset(offset: Int) {
         mRawScreenHistory.clear()
         mOffset = BrailleFileDecoder.wordStartAtOrBefore(
             mStream, offset.coerceIn(0, maxOffset()))
-        showPage()
+        // 目录/书签跳转从落点这个字直接起屏，不按附近行首回退，标题行不会丢。
+        showPage(viewportAtOffset = true)
     }
 
 internal fun BrailleReaderActivity.offsetLabel(offset: Int): String =

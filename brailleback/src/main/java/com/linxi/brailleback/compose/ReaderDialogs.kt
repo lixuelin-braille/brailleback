@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,10 @@ internal data class ListDialogSpec(
     val focusIndex: Int = -1,
     /** 目录里的附加按钮（例如「跳到第几章」）；为空则不摆按钮。 */
     val confirmLabel: String = "",
+    /** 行级状态（如「已折叠 / 已展开」）；读屏念条目名后再补一句，不拼进标题。 */
+    val stateDescriptions: List<String> = emptyList(),
+    /** 行级点击动作文案（如「展开 / 折叠」）；空串沿用读屏默认的「激活」。 */
+    val clickLabels: List<String> = emptyList(),
 )
 
 @Composable
@@ -90,6 +95,8 @@ internal fun ListDialog(
     val rowSelectable = spec.rowSelectable
     val focusIndex = spec.focusIndex
     val confirmLabel = spec.confirmLabel
+    val stateDescriptions = spec.stateDescriptions
+    val clickLabels = spec.clickLabels
 
     // 两级目录返回上一级时要把焦点放回刚才那一卷：读屏用户逐条滑着听，
     // 列表重开却落回第一条，就等于每返回一次都要从头再听一遍。
@@ -131,9 +138,14 @@ internal fun ListDialog(
                 }
                 labels.forEachIndexed { index, label ->
                     val description = descriptions.getOrNull(index).orEmpty()
+                    val state = stateDescriptions.getOrNull(index).orEmpty()
+                    val clickLabel = clickLabels.getOrNull(index).orEmpty()
                     // 只读清单不挂点击：不产出「按了没反应」的按钮语义。
                     val click = if (rowSelectable) {
-                        Modifier.combinedClickable(onClick = { onPick(index) })
+                        Modifier.combinedClickable(
+                            onClickLabel = clickLabel.ifEmpty { null },
+                            onClick = { onPick(index) },
+                        )
                     } else {
                         Modifier
                     }
@@ -143,7 +155,9 @@ internal fun ListDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(requesters[index])
-                            .semantics(mergeDescendants = true) {}
+                            .semantics(mergeDescendants = true) {
+                                if (state.isNotEmpty()) stateDescription = state
+                            }
                             .then(click)
                             .padding(vertical = 12.dp),
                     ) {

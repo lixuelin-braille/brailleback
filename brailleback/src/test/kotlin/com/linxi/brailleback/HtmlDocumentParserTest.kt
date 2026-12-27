@@ -73,6 +73,27 @@ class HtmlDocumentParserTest {
     }
 
     @Test
+    fun headingIgnoresDecorativeImageAltWhenRealTextExists() {
+        val doc = HtmlDocumentParser.parse(
+            """
+            <h2><img alt="wx" src="Image00059.jpg" />
+             红军旅伴</h2>
+            """.trimIndent(),
+        )
+        val heading = doc.blocks.filterIsInstance<HeadingBlock>().single()
+        assertEquals("红军旅伴", heading.text)
+    }
+
+    @Test
+    fun headingFallsBackToImageAltWhenThereIsNoText() {
+        val doc = HtmlDocumentParser.parse(
+            """<h2><img alt="第一章 出发" src="cover.jpg" /></h2>""",
+        )
+        val heading = doc.blocks.filterIsInstance<HeadingBlock>().single()
+        assertEquals("第一章 出发", heading.text)
+    }
+
+    @Test
     fun simpleTableStaysRowBasedAndComplexTableLinearizes() {
         val doc = HtmlDocumentParser.parse(sample)
         val tables = doc.blocks.filterIsInstance<TableBlock>()

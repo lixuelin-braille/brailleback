@@ -68,6 +68,56 @@ class ReaderChaptersTest {
     }
 
     @Test
+    fun `bare chapter number runs from ocr toc page are dropped even before body is scanned`() {
+        val text = "目录\n第十四 回\n第十五回\n第十六回\n第十七回\n第十八回"
+        assertTrue(ReaderChapters.detect(text).isEmpty())
+    }
+
+    @Test
+    fun `bare hui heading takes next line as chapter subtitle`() {
+        val text = "第三回\n周学道校士拔真才① 胡屠户行凶闹捷报\n话说周进在省城要看贡院。"
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(1, chapters.size)
+        assertEquals("第三回 周学道校士拔真才 胡屠户行凶闹捷报", chapters[0].title)
+        assertEquals(0, chapters[0].startChar)
+    }
+
+    @Test
+    fun `ocr spaces inside chapter number are tolerated and normalized`() {
+        val text = "第 三 回\n周学道校士拔真才① 胡屠户行凶闹捷报\n正文。\n\n" +
+            "第 四 回\n荐亡斋和尚吃官司① 打秋风乡绅遭横事②\n话说老太太吩咐道。\n\n" +
+            "第 五 回\n王秀才议立偏房 严监生疾终正寝\n正文。"
+
+        val chapters = ReaderChapters.detect(text)
+
+        assertEquals(
+            listOf(
+                "第三回 周学道校士拔真才 胡屠户行凶闹捷报",
+                "第四回 荐亡斋和尚吃官司 打秋风乡绅遭横事",
+                "第五回 王秀才议立偏房 严监生疾终正寝",
+            ),
+            chapters.map { it.title },
+        )
+        assertEquals("第 四 回".let { text.indexOf(it) }, chapters[1].startChar)
+    }
+
+    @Test
+    fun `already joined hui heading with spaced number is normalized`() {
+        val chapters = ReaderChapters.detect("第 四 回 荐亡斋和尚吃官司 打秋风乡绅遭横事\n正文。")
+
+        assertEquals(1, chapters.size)
+        assertEquals("第四回 荐亡斋和尚吃官司 打秋风乡绅遭横事", chapters[0].title)
+        assertEquals(0, chapters[0].startChar)
+    }
+
+    @Test
+    fun `merged toc line containing multiple chapter numbers is not a heading`() {
+        val text = "第五十五回弹一曲高山流水添四客述往思来第五十六回刘尚书奉旨承祭神宗帝下诏旌贤\n正文"
+        assertTrue(ReaderChapters.detect(text).isEmpty())
+    }
+
+    @Test
     fun detectsEnglishAndVolumeHeadings() {
         val text = "Chapter 1\nBody\nCHAPTER II\nBody\nPart 3\nBody\nPrologue\nBody"
         val chapters = ReaderChapters.detect(text)
