@@ -33,6 +33,47 @@ class ParagraphIndentTest {
     }
 
     @Test
+    fun `crlf blank lines start at text not carriage return`() {
+        val text = "第一段。\r\n\r\n第二段。\r\n\r\n"
+        assertArrayEquals(intArrayOf(8), ParagraphIndent.findStarts(text))
+
+        // 长文本只有单换行时按单换行分段，CRLF 同样只能落在下一行首字。
+        val longText = "甲".repeat(50) + "\r\n" + "乙".repeat(50)
+        assertArrayEquals(intArrayOf(52), ParagraphIndent.findStarts(longText))
+    }
+
+    @Test
+    fun `paragraph navigation skips blank rendered paragraph`() {
+        val text = "第一段。\n\n第二段。\n\n第三段。"
+        val cells = byteArrayOf(1, 1, 1, 1, 0, 0, 0, 0, 0, 3, 3, 3, 3)
+        val textToCell = intArrayOf(
+            0, 1, 2, 3,
+            4, 4,
+            4, 5, 6, 7,
+            8, 8,
+            9, 10, 11, 12,
+        )
+        val translation = TranslationResult(
+            cells = cells,
+            textToBraillePositions = textToCell,
+            brailleToTextPositions = IntArray(cells.size) { 0 },
+            cursorPosition = -1,
+        )
+        val strategy = WordWrapStrategy()
+        strategy.setParagraphMode(true, false)
+        strategy.setContent(
+            Content().setText(text).setSplitParagraphs(true).setParagraphIndent(true),
+            translation,
+            3,
+        )
+
+        assertTrue(strategy.panToNextParagraph())
+        assertEquals(9, strategy.getDisplayStart())
+        assertTrue(strategy.panToPreviousParagraph())
+        assertEquals(0, strategy.getDisplayStart())
+    }
+
+    @Test
     fun `only long reading text enables paragraph layout`() {
         assertFalse(ParagraphIndent.shouldFormat("短\n\n文本"))
         assertFalse(ParagraphIndent.shouldFormat("长".repeat(120)))
@@ -358,6 +399,34 @@ class ParagraphIndentTest {
         assertEquals(12, result.cells.size)
         assertArrayEquals(
             byteArrayOf(0, 0, 1, 1, 1, 1, 0, 0, 2, 2, 2, 2),
+            result.cells
+        )
+    }
+
+    @Test
+    fun `later paragraph start with earlier mapped cell does not overlap edits`() {
+        // 微信读书里个别字符的格位映射会回指；后一段的落点比前一段更靠前时，
+        // 旧实现会把后一条缩进区间叠到前一条上，收尾复制整页时数组越界。
+        val text = "甲".repeat(45) + "\n\n" + "乙".repeat(45) + "\n\n" + "丙".repeat(45)
+        val cells = ByteArray(8) { 1 }
+        val textToCell = IntArray(text.length)
+        for (i in 0 until 45) textToCell[i] = i % 5
+        textToCell[45] = 5
+        textToCell[46] = 5
+        textToCell[47] = 5
+        for (i in 48..91) textToCell[i] = 5
+        textToCell[92] = 4
+        textToCell[93] = 4
+        textToCell[94] = 3
+        val result = ParagraphIndent.apply(
+            text,
+            TranslationResult(cells, textToCell, IntArray(8) { it }, -1)
+        )
+
+        // 后一段落点回指到上一段区间内，只能保留前一条缩进，不能叠写。
+        assertEquals(10, result.cells.size)
+        assertArrayEquals(
+            byteArrayOf(1, 1, 1, 1, 1, 0, 0, 1, 1, 1),
             result.cells
         )
     }

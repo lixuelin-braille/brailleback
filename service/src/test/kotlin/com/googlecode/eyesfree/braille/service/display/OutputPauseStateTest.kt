@@ -68,6 +68,33 @@ class OutputPauseStateTest {
     }
 
     @Test
+    fun `all-zero frame while paused does not replace the readable pause frame`() {
+        val state = OutputPauseState()
+        val shown = byteArrayOf(1, 2, 3, 4)
+        state.display(shown)
+        state.toggle()
+
+        // 暂停期间微信读书可能下发 3 方全零临时帧，不能覆盖暂停前/期间的可读画面。
+        assertTrue(state.display(ByteArray(3)))
+
+        val resumed = state.toggle()
+        assertArrayEquals(shown, resumed.resumeFrame)
+    }
+
+    @Test
+    fun `all-zero frame while paused does not replace a newer frame received while paused`() {
+        val state = OutputPauseState()
+        state.display(byteArrayOf(1, 1))
+        state.toggle()
+        val newer = byteArrayOf(2, 2, 2)
+        state.display(newer)
+        state.display(ByteArray(3))
+
+        val resumed = state.toggle()
+        assertArrayEquals(newer, resumed.resumeFrame)
+    }
+
+    @Test
     fun `reset drops cached frames so reconnect cannot bring back old content`() {
         val state = OutputPauseState()
         state.display(byteArrayOf(1, 2))

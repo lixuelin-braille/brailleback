@@ -398,12 +398,13 @@ class DisplayManager(
             currentContent.isEditable() && context.imeNavigationMode?.isImeOpen() == true
         // 微信读书里不再按机型/键名限制：任何点显器的标准上一行/下一行都能翻屏。
         // 其他应用仍沿用原机型判定（PanLineKeyGate），避免改动别的软件里的习惯。
-        val weChatLinePan = shouldPanWeChatLineKey(
-            currentContent.contentPackageName()
-                ?: context.rootInActiveWindow?.packageName?.toString(),
-            editingWithIme)
+        val currentPackageName = currentContent.contentPackageName()
+            ?: context.rootInActiveWindow?.packageName?.toString()
+        val weChatLinePan = shouldPanWeChatLineKey(currentPackageName, editingWithIme)
         val metecLineKeysPan =
             panLineKeyGate.shouldPan(display?.displayProperties, editingWithIme)
+        val weChatParagraphEdgePageTurn = shouldPageTurnWeChatParagraphEdge(
+            currentPackageName, editingWithIme, metecLineKeysPan)
         val lineKeysPan = metecLineKeysPan || weChatLinePan
         // We're called from within the handler thread, so we forward
         // the call only if we are going to invoke the user's callback.
@@ -445,12 +446,18 @@ class DisplayManager(
             BrailleInputEvent.CMD_NAV_PARAGRAPH_PREVIOUS ->
                 if (metecLineKeysPan && panToPreviousParagraph()) {
                     updateDisplayedContent()
+                } else if (weChatParagraphEdgePageTurn) {
+                    LogUtils.event("DisplayManager", "WeChat paragraph edge: turn previous page")
+                    callbackHandler.onPanLeftOverflow()
                 } else {
                     sendMappedEvent(effectiveEvent)
                 }
             BrailleInputEvent.CMD_NAV_PARAGRAPH_NEXT ->
                 if (metecLineKeysPan && panToNextParagraph()) {
                     updateDisplayedContent()
+                } else if (weChatParagraphEdgePageTurn) {
+                    LogUtils.event("DisplayManager", "WeChat paragraph edge: turn next page")
+                    callbackHandler.onPanRightOverflow()
                 } else {
                     sendMappedEvent(effectiveEvent)
                 }
@@ -1025,11 +1032,12 @@ class DisplayManager(
             } else {
                 displayedBraille
             }
-        if (toDisplay.isEmpty() && stats.lastCells() > 0) {
-            // 空数组会被编码成一整屏空白，点显器先清屏再画，看起来就是闪一下。
-            // 焦点在两个节点之间切换时会短暂下发空内容，此时保持原屏更稳。
-            LogUtils.event("DisplayManager", "empty-frame suppressed cells=%d",
-                stats.lastCells())
+        if (isBlankBrailleFrame(toDisplay) && stats.lastCells() > 0) {
+            // 空数组或全零帧都会被编码成一整屏空白（微信读书会偶发 3 方全零帧），
+            // 点显器先清屏再画，看起来就是闪一下。焦点在两个节点之间切换时会短暂下发空内容，
+            // 此时保持原屏更稳。
+            LogUtils.event("DisplayManager", "empty-frame suppressed incoming=%d cells=%d",
+                toDisplay.size, stats.lastCells())
             stats.onEmpty()
             return
         }
@@ -1092,3 +1100,7 @@ class DisplayManager(
  * 再短容易读到失效节点，再长用户会觉得回到列表后屏是空的。
  */
 internal const val HOST_RELEASE_REFRESH_DELAY_MILLIS = 150L
+
+/** 空数组或全零格都算空白帧：写下去会清掉点显器上已有内容。 */
+internal fun isBlankBrailleFrame(cells: ByteArray): Boolean =
+    cells.isEmpty() || cells.all { it.toInt() == 0 }

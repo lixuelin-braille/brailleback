@@ -59,18 +59,22 @@ object ParagraphIndent {
         val starts = ArrayList<Int>()
         var i = 0
         while (i < text.length) {
-            if (text[i] != '\n') {
+            if (!isLineBreakChar(text[i])) {
                 i++
                 continue
             }
-            var j = i + 1
-            var newlines = 1
+            var j = i
+            var newlines = 0
             while (j < text.length) {
                 val c = text[j]
-                if (c == '\n') {
+                if (isLineBreakChar(c)) {
                     newlines++
+                    // CRLF 是一次换行，不能拆成两次空行，也不能把 \r 当成段首正文。
+                    if (c == '\r' && j + 1 < text.length && text[j + 1] == '\n') {
+                        j++
+                    }
                     j++
-                } else if (c == ' ' || c == '\t' || c == '\u00A0' || c == '\u3000') {
+                } else if (isIndentSpace(c)) {
                     j++
                 } else {
                     break
@@ -79,10 +83,14 @@ object ParagraphIndent {
             if (newlines >= minNewlines && j < text.length) {
                 starts.add(j)
             }
-            i = j
+            i = if (j > i) j else i + 1
         }
         return starts.toIntArray()
     }
+
+    private fun isLineBreakChar(ch: Char): Boolean =
+        ch == '\n' || ch == '\r' || ch == '\u000B' || ch == '\u000C' ||
+            ch == '\u0085' || ch == '\u2028' || ch == '\u2029'
 
     private data class IndentEdit(
         val rangeStart: Int,
@@ -91,7 +99,9 @@ object ParagraphIndent {
     )
 
     private fun isIndentSpace(ch: Char): Boolean =
-        ch == ' ' || ch == '\t' || ch == '\u00A0' || ch == '\u3000'
+        ch == ' ' || ch == '\t' || ch == '\u00A0' || ch == '\u3000' ||
+            ch == '\u200B' || ch == '\uFEFF' || ch == '\u2060' ||
+            (ch.isWhitespace() && !isLineBreakChar(ch))
 
     /**
      * 段落分隔用的换行符（`\n` / `\r`）在 liblouis 表里也会翻成空方。
@@ -207,8 +217,19 @@ object ParagraphIndent {
         var lastAnchor = -1
         for (start in starts) {
             val edit = editForStart(text, start, cells, textToCell, lastAnchor) ?: continue
-            lastAnchor = edit.rangeEnd
-            edits.add(edit)
+            // 字体/翻译映射偶尔回指，后段的锚点可能落到上一条缩进区间里。
+            // 直接叠加会让 apply 的复制位置倒退，收尾时数组越界；这里只保留
+            // 严格向后、且不与上一条重叠的区间，避免整页正文崩溃。
+            if (edit.rangeEnd > lastAnchor) {
+                val rangeStart = maxOf(edit.rangeStart, lastAnchor)
+                val safeEdit = if (rangeStart == edit.rangeStart) {
+                    edit
+                } else {
+                    edit.copy(rangeStart = rangeStart)
+                }
+                lastAnchor = safeEdit.rangeEnd
+                edits.add(safeEdit)
+            }
         }
         return edits
     }

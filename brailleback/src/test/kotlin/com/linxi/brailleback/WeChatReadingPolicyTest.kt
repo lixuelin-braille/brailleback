@@ -24,6 +24,18 @@ class WeChatReadingPolicyTest {
     }
 
     @Test
+    fun paragraphEdgePageTurnsOnlyInWeChatReadingOnMetecLineKeys() {
+        assertTrue(shouldPageTurnWeChatParagraphEdge(
+            WECHAT_READING_PACKAGE, editingWithIme = false, metecLineKeysPan = true))
+        assertFalse(shouldPageTurnWeChatParagraphEdge(
+            WECHAT_READING_PACKAGE, editingWithIme = true, metecLineKeysPan = true))
+        assertFalse(shouldPageTurnWeChatParagraphEdge(
+            WECHAT_READING_PACKAGE, editingWithIme = false, metecLineKeysPan = false))
+        assertFalse(shouldPageTurnWeChatParagraphEdge(
+            "com.tencent.mm", editingWithIme = false, metecLineKeysPan = true))
+    }
+
+    @Test
     fun fullScreenStopsOnLastCharacterForAnyWidth() {
         assertEquals(41, screenEndCursorCell(cells(42), 0, 42, 42))
         assertEquals(23, screenEndCursorCell(cells(24), 0, 24, 24))

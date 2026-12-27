@@ -163,7 +163,10 @@ abstract class WrapStrategy {
         if (!mIsValid || mParagraphStarts.size <= 1) {
             return false
         }
-        val target = mParagraphStarts.firstOrNull { it > mDisplayStart } ?: return false
+        var target = mParagraphStarts.firstOrNull { it > mDisplayStart } ?: return false
+        while (isBlankParagraphAt(target)) {
+            target = mParagraphStarts.firstOrNull { it > target } ?: return false
+        }
         val oldStart = mDisplayStart
         panTo(target, false)
         return mDisplayStart != oldStart
@@ -176,10 +179,31 @@ abstract class WrapStrategy {
         if (!mIsValid || mParagraphStarts.size <= 1) {
             return false
         }
-        val target = mParagraphStarts.lastOrNull { it < mDisplayStart } ?: return false
+        var target = mParagraphStarts.lastOrNull { it < mDisplayStart } ?: return false
+        while (isBlankParagraphAt(target)) {
+            target = mParagraphStarts.lastOrNull { it < target } ?: return false
+        }
         val oldStart = mDisplayStart
         panTo(target, false)
         return mDisplayStart != oldStart
+    }
+
+    /** 段落落点整段是否全空；扫描版 OCR 里的空白段不应停住，直接跳到下一段。 */
+    private fun isBlankParagraphAt(start: Int): Boolean {
+        val cells = mTranslation?.cells ?: return true
+        if (start >= cells.size) {
+            return true
+        }
+        val nextStart = mParagraphStarts.firstOrNull { it > start } ?: cells.size
+        if (nextStart <= start) {
+            return true
+        }
+        for (i in start until nextStart) {
+            if (cells[i].toInt() != 0) {
+                return false
+            }
+        }
+        return true
     }
 
     /** 由 DisplayManager 在读偏好后设置；在 setContent 之前调用。 */

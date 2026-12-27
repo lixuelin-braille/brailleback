@@ -33,7 +33,7 @@ internal class DisplayRefreshStats {
     /** 指纹与上次下发相同，整帧丢弃。 */
     fun onIdentical() = add(IDX_BLOCKED_IDENTICAL)
 
-    /** 计算出的点阵为空且屏上已有内容，保持原屏。 */
+    /** 计算出的点阵为空或全零且屏上已有内容，保持原屏。 */
     fun onEmpty() = add(IDX_BLOCKED_EMPTY)
 
     /** 被前置条件拦下。 */

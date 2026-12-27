@@ -21,6 +21,19 @@ internal fun shouldPanWeChatLineKey(packageName: String?, editingWithIme: Boolea
     return !editingWithIme && packageName == WECHAT_READING_PACKAGE
 }
 
+/**
+ * 微信读书里按段落键已经没有下一/上一段可跳时，是否直接翻下一页/上一页。
+ * 扫描版 PDF 整页没有分段，或本来就到了页内最后/第一段，交给微信读书的
+ * 无障碍段落动作会出现“第一下没反应、第二下才翻页”；直接走翻页手势更稳定。
+ */
+internal fun shouldPageTurnWeChatParagraphEdge(
+    packageName: String?,
+    editingWithIme: Boolean,
+    metecLineKeysPan: Boolean,
+): Boolean {
+    return metecLineKeysPan && shouldPanWeChatLineKey(packageName, editingWithIme)
+}
+
 /** 当前内容所属应用的包名：优先首节点，其次末节点；都没有时返回 null。 */
 internal fun Content.contentPackageName(): String? {
     return getFirstNode()?.packageName?.toString()

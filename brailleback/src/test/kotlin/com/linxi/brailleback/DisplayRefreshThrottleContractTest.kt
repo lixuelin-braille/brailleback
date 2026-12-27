@@ -231,9 +231,12 @@ class DisplayRefreshThrottleContractTest {
     @Test
     fun emptyFrameDoesNotBlankTheDisplay() {
         val body = doRefreshBody()
-        assertTrue("空帧抑制条件缺失",
-            body.contains("toDisplay.isEmpty() && stats.lastCells() > 0"))
-        val guardAt = body.indexOf("if (toDisplay.isEmpty()")
+        assertTrue("空帧或全零帧抑制条件缺失",
+            body.contains("if (isBlankBrailleFrame(toDisplay) && stats.lastCells() > 0)"))
+        assertTrue("空白帧判断必须同时覆盖空数组和全零格",
+            displayManagerSource().contains(
+                "cells.isEmpty() || cells.all { it.toInt() == 0 }"))
+        val guardAt = body.indexOf("if (isBlankBrailleFrame(toDisplay)")
         // 提示闪现的叠加分支在空帧判断之前就调用了 displayDots，正文下发要从空帧判断之后找。
         val dotsAt = body.indexOf("displayDots(", guardAt)
         assertTrue("空帧抑制必须在 displayDots 之前返回", guardAt in 0 until dotsAt)

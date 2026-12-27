@@ -37,6 +37,11 @@ internal class OutputPauseState {
     @Synchronized
     fun display(patterns: ByteArray): Boolean {
         if (mPaused) {
+            // 全零帧（如文字焦点短暂落到空白节点）不能覆盖暂停缓存，
+            // 否则恢复时写回的是空白；先保持在暂停前/暂停期间最后一帧可读画面。
+            if (patterns.isEmpty() || patterns.all { it.toInt() == 0 }) {
+                return true
+            }
             mPausedFrame = patterns.copyOf()
             return true
         }
