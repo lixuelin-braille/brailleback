@@ -300,7 +300,7 @@ internal class BookshelfController(
             enter = activity.getString(R.string.bookshelf_batch_enter),
             selectAll = activity.getString(R.string.bookshelf_batch_select_all),
             start = activity.getString(R.string.bookshelf_batch_start),
-            exit = activity.getString(R.string.bookshelf_batch_exit),
+            delete = activity.getString(R.string.bookshelf_delete),
             titleTemplate = activity.getString(R.string.bookshelf_batch_title),
             selected = activity.getString(R.string.bookshelf_batch_selected),
             unselected = activity.getString(R.string.bookshelf_batch_unselected),
@@ -444,19 +444,43 @@ internal class BookshelfController(
             openInReader(Uri.parse(entry.uri), entry.info?.kind)
         }
 
-        override fun onMenuDelete(entry: BookshelfEntry) {
-            dialog = BookshelfDialog.DeleteConfirm(
-                uri = entry.uri,
-                title = entry.name,
-                message = activity.getString(
-                    R.string.bookshelf_delete_confirm, entry.name),
-            )
+        /**
+         * 多选底栏「删除」：选中 1 本按单本确认，选中多本按本数确认；取消保留选择。
+         * 删除入口独立放在底栏，「更多操作」里不再出现删除。
+         */
+        override fun onBatchDelete() {
+            val picked = entries.filter { it.uri in selected }
+            if (picked.isEmpty()) {
+                announceBatch(activity.getString(R.string.bookshelf_batch_empty))
+                return
+            }
+            dialog = if (picked.size == 1) {
+                val only = picked.single()
+                BookshelfDialog.DeleteConfirm(
+                    uris = listOf(only.uri),
+                    title = only.name,
+                    message = activity.getString(
+                        R.string.bookshelf_delete_confirm, only.name),
+                )
+            } else {
+                BookshelfDialog.DeleteConfirm(
+                    uris = picked.map { it.uri },
+                    title = activity.getString(R.string.bookshelf_batch_delete_title),
+                    message = activity.getString(
+                        R.string.bookshelf_batch_delete_confirm, picked.size),
+                )
+            }
         }
 
         override fun onConfirmDelete() {
             val pending = dialog as? BookshelfDialog.DeleteConfirm
             dialog = null
-            if (pending != null) removeBook(pending.uri)
+            if (pending == null) return
+            when (pending.uris.size) {
+                0 -> Unit
+                1 -> removeBook(pending.uris.single())
+                else -> removeBooks(pending.uris)
+            }
         }
 
         override fun onConfirmRename(newName: String) {
@@ -772,8 +796,21 @@ internal class BookshelfController(
         val books = loadBooks().filterNot { it.uri == uri }
         saveBooks(books)
         BookWordCountStore.remove(activity, uri)
+        resetBatch()
         refreshList()
         notifyUser(activity.getString(R.string.bookshelf_deleted))
+    }
+
+    /** 批量删除选中的书：一次写回书架、逐个清字数缓存，删完退出多选并播报本数。 */
+    private fun removeBooks(uris: List<String>) {
+        val targets = uris.toSet()
+        if (targets.isEmpty()) return
+        val books = loadBooks().filterNot { it.uri in targets }
+        saveBooks(books)
+        targets.forEach { BookWordCountStore.remove(activity, it) }
+        resetBatch()
+        refreshList()
+        notifyUser(activity.getString(R.string.bookshelf_batch_deleted, targets.size))
     }
 
     private fun renameBook(uri: String, newName: String) {

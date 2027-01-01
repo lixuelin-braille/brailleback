@@ -16,6 +16,8 @@
  * 2026-12-26：按用户要求保留 12-12 的批量多选逻辑，只把长按后的四个批量按钮
  * 从列表顶部挪到屏幕底部的横向固定栏；按钮文字缩短为「全选 / 开始导出 / 更多操作 / 退出」，
  * 已选数量仍显示在顶栏。单本菜单仍从「更多操作」进入居中对话框。
+ * 2027-01-01：按用户要求「退出」去掉，改由系统返回键退出多选；「删除」放在
+ * 「更多操作」左边，选中一本或多本都从这里确认后一次删掉，「更多操作」里不再放删除。
  */
 
 package com.linxi.brailleback.compose
@@ -93,7 +95,8 @@ internal data class BatchLabels(
     val enter: String,
     val selectAll: String,
     val start: String,
-    val exit: String,
+    /** 多选底栏右下角「删除」：选一本或多本都走它，不再藏在「更多操作」里。 */
+    val delete: String,
     /** 「已选 %1$d 本」：标题栏念的总数。 */
     val titleTemplate: String,
     val selected: String,
@@ -127,13 +130,18 @@ internal data class FilterOption(val kind: BookKind?, val label: String)
 
 /** 当前要弹的对话框；null 表示没有。状态放在 Activity，因为文案要现算。 */
 internal sealed interface BookshelfDialog {
-    /** 单本菜单：打开 / 重命名 / 重新识别 / 删除。入口是批量多选底栏的「更多操作」，居中对话框弹出。 */
+    /** 单本菜单：打开 / 重命名 / 重新识别。删除已独立到多选底栏的「删除」按钮。 */
     data class Menu(
         val entry: BookshelfEntry,
         val title: String,
     ) : BookshelfDialog
 
-    data class DeleteConfirm(val uri: String, val title: String, val message: String) : BookshelfDialog
+    /** 删除确认：单本带书名，多本带选中的本数；uris 是确认后要一次删掉的书。 */
+    data class DeleteConfirm(
+        val uris: List<String>,
+        val title: String,
+        val message: String,
+    ) : BookshelfDialog
 
     data class Rename(val uri: String, val initialName: String) : BookshelfDialog
 
@@ -159,14 +167,16 @@ internal interface BookshelfActions {
     fun onMenuOpen(entry: BookshelfEntry)
     fun onMenuRename(entry: BookshelfEntry)
     fun onMenuReocr(entry: BookshelfEntry)
-    fun onMenuDelete(entry: BookshelfEntry)
+
+    /** 多选底栏「删除」：选的 1 本或多本都从这里删，先弹确认。 */
+    fun onBatchDelete()
     fun onConfirmDelete()
     fun onConfirmRename(newName: String)
     fun onBatchEnter()
     fun onBatchToggle(entry: BookshelfEntry)
     fun onBatchSelectAll()
 
-    /** 多选里的「更多操作」：只对唯一选中那本开放重命名/重识别/删除。 */
+    /** 多选里的「更多操作」：只对唯一选中那本开放打开/重命名/重识别。 */
     fun onBatchMore()
     fun onBatchStart()
     fun onBatchExit()
@@ -289,8 +299,9 @@ private fun BatchBottomBar(
         ) {
             BatchBarButton(batch.selectAll, actions::onBatchSelectAll, Modifier.weight(1f))
             BatchBarButton(batch.start, actions::onBatchStart, Modifier.weight(1f))
+            // 退出多选改走系统返回键；「删除」放在「更多操作」左边，最右留给「更多操作」。
+            BatchBarButton(batch.delete, actions::onBatchDelete, Modifier.weight(1f))
             BatchBarButton(batch.more, actions::onBatchMore, Modifier.weight(1f))
-            BatchBarButton(batch.exit, actions::onBatchExit, Modifier.weight(1f))
         }
     }
 }
@@ -406,7 +417,6 @@ private fun ShelfDialogs(
                     TextButton(onClick = { actions.onMenuRename(dialog.entry) }) { Text(labels.rename) }
                     // 认错字、换引擎档、图片拍糊了：清缓存重认一次，不用删了重导入。
                     TextButton(onClick = { actions.onMenuReocr(dialog.entry) }) { Text(labels.reocr) }
-                    TextButton(onClick = { actions.onMenuDelete(dialog.entry) }) { Text(labels.delete) }
                 }
             },
             // 菜单项已在正文里，确认/取消按钮不再重复，只留一个「取消」出口。

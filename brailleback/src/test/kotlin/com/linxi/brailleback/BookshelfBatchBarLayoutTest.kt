@@ -48,24 +48,45 @@ class BookshelfBatchBarLayoutTest {
     }
 
     @Test
-    fun `02 底部批量栏保留原有四项操作与顺序`() {
+    fun `02 底部批量栏保留四项操作与顺序`() {
         val screen = source("compose/BookshelfScreen.kt")
         val bar = slice(screen, "private fun BatchBottomBar(", "private fun RowScope.BatchBarButton(")
         val order = listOf(
             "onBatchSelectAll" to "batch.selectAll",
             "onBatchStart" to "batch.start",
+            "onBatchDelete" to "batch.delete",
             "onBatchMore" to "batch.more",
-            "onBatchExit" to "batch.exit",
         )
         var last = -1
         order.forEach { (callback, label) ->
             val pos = bar.indexOf(callback)
             assertTrue("底部批量栏缺少回调 $callback", pos >= 0)
             assertTrue("底部批量栏缺少文案 $label", bar.contains(label))
-            assertTrue("批量栏操作顺序应保持 全选→导出→更多→退出：$callback", pos > last)
+            assertTrue("批量栏操作顺序应为 全选→导出→删除→更多：$callback", pos > last)
             last = pos
         }
-        // 「更多操作」常驻，不应按选中数显隐。
+        // 「更多操作」常驻，不应按选中数显隐；「退出」不再占底栏，改走系统返回键。
         assertFalse("批量栏不应再显示旧版已选数量格式", bar.contains("batch.start.format"))
+        assertFalse("底栏不应再有退出按钮", bar.contains("onBatchExit"))
+        assertFalse("底栏不应再有退出文案", bar.contains("batch.exit"))
+    }
+
+    @Test
+    fun `03 返回退出多选且删除独立在底栏`() {
+        val screen = source("compose/BookshelfScreen.kt")
+        val menu = slice(screen, "is BookshelfDialog.Menu ->", "is BookshelfDialog.DeleteConfirm")
+        assertFalse("更多菜单里不再放删除", menu.contains("onMenuDelete"))
+        val home = source("HomeContainerActivity.kt")
+        assertTrue("主屏书架多选时按返回应先退出多选",
+            home.contains("onBackPressedDispatcher.addCallback") &&
+                home.contains("bookshelfController.selecting") &&
+                home.contains("actions.onBatchExit()"))
+        val controller = source("compose/BookshelfController.kt")
+        assertTrue("底栏删除入口应存在", controller.contains("override fun onBatchDelete()"))
+        assertTrue("多本一次删完", controller.contains("private fun removeBooks("))
+        assertTrue("多本删除确认带选中本数",
+            controller.contains("R.string.bookshelf_batch_delete_confirm, picked.size"))
+        assertTrue("多本删除后播报本数",
+            controller.contains("R.string.bookshelf_batch_deleted, targets.size"))
     }
 }

@@ -14,6 +14,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import com.linxi.brailleback.compose.BookshelfController
 import com.linxi.brailleback.compose.BookshelfScreen
@@ -27,6 +28,23 @@ class BookshelfActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         controller = BookshelfController(this)
         controller.refreshList()
+        // 多选时按返回先退出多选、清空勾选；其他情况照常返回上一页/退出。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (controller.selecting) {
+                    val actions = controller.actions()
+                    if (controller.dialog != null) {
+                        actions.onDismissDialog()
+                    } else {
+                        actions.onBatchExit()
+                    }
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
 
         setContent {
             BookshelfScreen(

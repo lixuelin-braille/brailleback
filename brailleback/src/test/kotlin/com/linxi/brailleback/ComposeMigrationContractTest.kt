@@ -466,8 +466,12 @@ class ComposeMigrationContractTest {
         assertTrue("删除确认丢了", controller.contains("BookshelfDialog.DeleteConfirm("))
         assertTrue("重命名入口丢了", controller.contains("BookshelfDialog.Rename("))
         assertTrue(
-            "删除确认文案必须带上书名",
-            controller.contains("R.string.bookshelf_delete_confirm, entry.name"),
+            "单本删除确认文案必须带上书名",
+            controller.contains("R.string.bookshelf_delete_confirm, only.name"),
+        )
+        assertTrue(
+            "多本删除确认文案必须带上选中本数",
+            controller.contains("R.string.bookshelf_batch_delete_confirm, picked.size"),
         )
         // 「清空书架」已按用户要求去掉：一次抹掉全部记录不可逆，只保留逐本删除。
         assertTrue("清空入口又回来了",
@@ -481,9 +485,11 @@ class ComposeMigrationContractTest {
         assertTrue("批量按钮应固定在屏幕底部栏",
             screen.contains("bottomBar = {") && screen.contains("BatchBottomBar("))
         assertTrue("底部栏应横向等宽排四个按钮",
-            listOf("batch.selectAll", "batch.start", "batch.more", "batch.exit").all {
+            listOf("batch.selectAll", "batch.start", "batch.delete", "batch.more").all {
                 screen.contains("BatchBarButton($it")
             } && screen.contains("Modifier.weight(1f)"))
+        assertTrue("删除入口应在底栏独立存在", screen.contains("actions::onBatchDelete"))
+        assertFalse("更多菜单里不再出现删除", screen.contains("actions.onMenuDelete"))
         assertFalse("开始导出按钮不应再带已选数量格式", screen.contains("labels.batch.start.format"))
         val enterSelection = controller
             .substringAfter("override fun onEnterSelection(entry: BookshelfEntry)")

@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -168,6 +169,23 @@ class HomeContainerActivity : AppCompatActivity(),
 
         bookshelfController = BookshelfController(this)
         bookshelfController.refreshList()
+        // 书架多选时按返回先退出多选、清空勾选；其他情况照常交给系统。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (selectedTab == HomeTab.READING && bookshelfController.selecting) {
+                    val actions = bookshelfController.actions()
+                    if (bookshelfController.dialog != null) {
+                        actions.onDismissDialog()
+                    } else {
+                        actions.onBatchExit()
+                    }
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
 
         // 外部「用其他应用打开 / 分享到」：只在首次创建时解析一次。
         // 旋转重建沿用 savedInstanceState，不会把用户从阅读器再拽回来。
