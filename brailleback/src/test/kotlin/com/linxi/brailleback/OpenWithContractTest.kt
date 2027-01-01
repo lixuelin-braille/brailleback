@@ -107,7 +107,12 @@ class OpenWithContractTest {
             val from = source.indexOf(anchor)
             assertTrue("$label 缺少锚点 $anchor", from >= 0)
             val tail = source.substring(from)
-            for (key in listOf("open_with_unnamed", "open_with_no_file", "open_with_failed")) {
+            for (key in listOf(
+                "open_with_unnamed", "open_with_no_file", "open_with_failed",
+                "open_with_save_title", "open_with_save_message",
+                "open_with_save_confirm", "open_with_save_cancel",
+                "open_with_saved", "open_with_save_failed",
+            )) {
                 assertTrue("$label 缺少 $key", tail.contains("name=\"$key\""))
             }
             // 顺序：新键紧跟锚点，避免与并行分支的插入位置冲突。
@@ -123,7 +128,12 @@ class OpenWithContractTest {
 
     @Test
     fun chineseStringsAreChinese() {
-        for (key in listOf("open_with_unnamed", "open_with_no_file", "open_with_failed")) {
+        for (key in listOf(
+            "open_with_unnamed", "open_with_no_file", "open_with_failed",
+            "open_with_save_title", "open_with_save_message",
+            "open_with_save_confirm", "open_with_save_cancel",
+            "open_with_saved", "open_with_save_failed",
+        )) {
             val start = stringsZh.indexOf("name=\"$key\"")
             assertTrue("中文缺少 $key", start >= 0)
             val line = stringsZh.substring(start).lineSequence().first()
@@ -138,10 +148,48 @@ class OpenWithContractTest {
         assertTrue("主屏未接入外部打开解析", homeActivity.contains("OpenWithIntake.parse"))
         assertTrue("主屏未转交文件", homeActivity.contains("OpenWithIntake.open"))
         assertTrue("缺少 onNewIntent（singleTop 复用）", homeActivity.contains("override fun onNewIntent"))
-        // 复用既有书架写入与阅读器加载通道，不另拼偏好键。
-        assertTrue("未复用 recordRecent", intake.contains("BookshelfActivity.recordRecent"))
+        // 走统一阅读器路由，不另拼偏好键；暂存期间不直接入架，退出确认后才写书架。
         assertTrue("未走统一阅读器路由", intake.contains("BookshelfController.readerIntent("))
+        assertFalse("暂存期间不得直接入架", intake.contains("BookshelfActivity.recordRecent("))
         assertFalse("禁止自己拼书架偏好", intake.contains("PREFS_NAME"))
+    }
+
+    @Test
+    fun externalFilesAreStagedPrivatelyUntilConfirmed() {
+        assertTrue("外部文件必须先复制到应用私有暂存目录",
+            intake.contains("ExternalFileStore.copyToPending("))
+        assertFalse("不得把外部临时 URI 直接记进书架",
+            intake.contains("BookshelfActivity.recordRecent(activity, file.uri.toString()"))
+        assertTrue("阅读器必须知道自己打开的是待确认暂存书",
+            intake.contains("EXTRA_PENDING_EXTERNAL_SAVE"))
+        val paths = text(base + "res/xml/file_paths.xml")
+        assertTrue("FileProvider 必须暴露暂存目录",
+            paths.contains("path=\"open-with-pending/\""))
+        assertTrue("FileProvider 必须暴露长期保存目录",
+            paths.contains("path=\"open-with/\""))
+    }
+
+    @Test
+    fun exitAsksToSaveAndOnlySaveAddsToShelf() {
+        val reader = text(base + "java/com/linxi/brailleback/BrailleReaderActivity.kt")
+        assertTrue("阅读器要识别待保存标记", reader.contains("EXTRA_PENDING_EXTERNAL_SAVE"))
+        assertTrue("返回要拦下来问保存", reader.contains("onBackPressedDispatcher.addCallback"))
+        assertTrue("保存时把暂存文件移入长期目录",
+            reader.contains("ExternalFileStore.promotePending("))
+        assertTrue("取消时删掉暂存副本",
+            reader.contains("ExternalFileStore.discardPending("))
+        assertTrue("确认保存才写书架",
+            reader.contains("BookshelfActivity.recordRecent(this, permanentUri.toString(), name)"))
+        val loader = text(base + "java/com/linxi/brailleback/ReaderFileLoader.kt")
+        assertTrue("自动入架处必须避开待确认暂存书",
+            loader.contains("if (!mPendingExternalSave)"))
+        val progress = text(base + "java/com/linxi/brailleback/ReaderProgressStore.kt")
+        assertTrue("保存后要把暂存进度迁到长期 URI",
+            progress.contains("fun BrailleReaderActivity.migrateProgressKeys"))
+        assertTrue("取消后要清掉暂存进度",
+            progress.contains("fun BrailleReaderActivity.clearProgressKeys"))
+        assertTrue("取消后不再回写进度",
+            progress.contains("if (mSkipProgressSave) return"))
     }
 
     @Test

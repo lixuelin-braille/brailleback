@@ -341,6 +341,14 @@ internal sealed interface ReaderDialog {
         val offsets: List<Int>,
         val current: Int = 0,
     ) : ReaderDialog
+
+    /** 外部应用打开、尚未入架的书：退出前询问是否保存到书架。 */
+    data class OpenWithSave(
+        val title: String,
+        val message: String,
+        val saveLabel: String,
+        val cancelLabel: String,
+    ) : ReaderDialog
 }
 
 /** 翻译菜单里的动作。条目按当前状态动态生成，序号与这里一一对应。 */
@@ -513,6 +521,8 @@ private fun ReaderDialogHost(
         is ReaderDialog.PageLine -> PageDialogHost(dialog, labels, actions, scroll)
         is ReaderDialog.OpenFailed -> OpenFailedDialog(
             dialog, actions.dialogs.onRetryOpen, actions.dialogs.onBackToShelf)
+        is ReaderDialog.OpenWithSave -> OpenWithSaveDialog(
+            dialog, actions.dialogs.onPendingExternalSave, actions.dialogs.onPendingExternalDiscard)
         is ReaderDialog.ExportFormat, is ReaderDialog.ExportFormatChoices,
         is ReaderDialog.ExportCells, is ReaderDialog.ExportCustomGeometry,
         is ReaderDialog.ExportProgress, is ReaderDialog.ExportDone ->

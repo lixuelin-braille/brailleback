@@ -211,6 +211,12 @@
     <string name="open_with_unnamed">Untitled</string>
     <string name="open_with_no_file">No readable file came with that request</string>
     <string name="open_with_failed">Could not hand the file to the reader: %1$s</string>
+    <string name="open_with_save_title">Save to bookshelf?</string>
+    <string name="open_with_save_message">Save this book to read it from the bookshelf next time. If you choose Cancel, it will not be saved.</string>
+    <string name="open_with_save_confirm">Save</string>
+    <string name="open_with_save_cancel">Cancel</string>
+    <string name="open_with_saved">Saved to bookshelf</string>
+    <string name="open_with_save_failed">Could not save the book: %1$s</string>
     <string name="braille_reader_page">Page %1$d / %2$d</string>
     <string name="braille_reader_page_cells">Page %1$d / %2$d · %3$d cells</string>
     <string name="braille_reader_loaded">Loaded, %1$d pages</string>

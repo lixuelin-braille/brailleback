@@ -103,6 +103,10 @@ internal class ReaderDialogActions(
     val onBackToShelf: () -> Unit = {},
     /** 内嵌图 OCR 进度弹窗的取消按钮：停止后续图片识别并关闭弹窗。 */
     val onOcrCancel: () -> Unit = {},
+    /** 外部打开的书退出前确认保存：移入长期目录并写书架后退出。 */
+    val onPendingExternalSave: () -> Unit = {},
+    /** 外部打开的书退出前取消保存：删掉暂存副本、不进书架并退出。 */
+    val onPendingExternalDiscard: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
 )
 

@@ -182,6 +182,7 @@ internal fun BrailleReaderActivity.currentProgressOffset(): Int {
 }
 
 private fun BrailleReaderActivity.writeProgressNow() {
+        if (mSkipProgressSave) return
         if (mStream.isEmpty()) return
         val resumeOffset = currentProgressOffset()
         val anchor = progressAnchorAt(mStream, resumeOffset)
@@ -207,6 +208,59 @@ private fun BrailleReaderActivity.writeProgressNow() {
         }
         editor.apply()
     }
+
+/**
+ * 外部打开的书确认保存后，把进度、总长、锚点和书签从暂存 URI 迁到长期 URI。
+ * 两边键都按单本书各自独立，逐个改名即可，不丢读到的位置。
+ */
+internal fun BrailleReaderActivity.migrateProgressKeys(oldUri: Uri, newUri: Uri) {
+        val old = oldUri.toString()
+        val new = newUri.toString()
+        if (old == new) return
+        val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        var changed = false
+        if (prefs.getString(BrailleReaderActivity.KEY_URI, null) == old) {
+            editor.putString(BrailleReaderActivity.KEY_URI, new)
+            changed = true
+        }
+        for (key in prefs.all.keys.toList()) {
+            val prefix = PER_BOOK_KEY_PREFIXES.firstOrNull { key == it + old } ?: continue
+            when (val value = prefs.all[key]) {
+                is Int -> editor.putInt(prefix + new, value)
+                is Long -> editor.putLong(prefix + new, value)
+                is Float -> editor.putFloat(prefix + new, value)
+                is Boolean -> editor.putBoolean(prefix + new, value)
+                is String -> editor.putString(prefix + new, value)
+                is Set<*> -> editor.putStringSet(prefix + new, value.filterIsInstance<String>().toSet())
+            }
+            editor.remove(key)
+            changed = true
+        }
+        if (changed) editor.apply()
+    }
+
+/** 外部打开后取消保存：清掉暂存 URI 的进度、锚点和书签，不留半截记录。 */
+internal fun BrailleReaderActivity.clearProgressKeys(uri: Uri) {
+        val target = uri.toString()
+        val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        var changed = false
+        if (prefs.getString(BrailleReaderActivity.KEY_URI, null) == target) {
+            editor.remove(BrailleReaderActivity.KEY_URI)
+                .remove(BrailleReaderActivity.KEY_OFFSET)
+            changed = true
+        }
+        for (key in prefs.all.keys.toList()) {
+            if (PER_BOOK_KEY_PREFIXES.any { key == it + target }) {
+                editor.remove(key)
+                changed = true
+            }
+        }
+        if (changed) editor.apply()
+    }
+
+private val PER_BOOK_KEY_PREFIXES = listOf("off_", "tot_", "anc_", "bm_")
 
 internal fun BrailleReaderActivity.restoreProgress() {
         val prefs = getSharedPreferences(BrailleReaderActivity.PREFS_NAME, Context.MODE_PRIVATE)

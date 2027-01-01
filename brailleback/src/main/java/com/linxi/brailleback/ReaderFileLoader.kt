@@ -470,8 +470,11 @@ val layout = document?.render()?.layout
                         val shelfUri = mProgressKeyUri ?: uri.toString()
                         // 普通文档：先记书进书架，标题才落得住（recordTitle 只更新已存在的条目）；
                         // setBrailleStream 里还会再记一次，两次写的是同一条记录。
-                        BookshelfController.recordRecent(
-                            this, shelfUri, name ?: readerBookTitle(name))
+                        // 外部打开、还没确认保存的暂存书不记书架：退出时点「取消」不能多出书名。
+                        if (!mPendingExternalSave) {
+                            BookshelfController.recordRecent(
+                                this, shelfUri, name ?: readerBookTitle(name))
+                        }
                         // 文件自带书名（EPUB/Word）比正文首行可靠：先记它，首行就盖不动了。
                         metadataTitle?.let {
                             BookshelfController.recordTitle(this, shelfUri, it, TitleSource.METADATA)
@@ -713,8 +716,11 @@ val preserve = preserveLayout ?: isPreserveLayoutEnabled()
         // 记录最近打开（书架「最近」列表数据源），解码/翻译成功才算真正打开。
         // 扫描件的正文落在临时 txt 上，但书架身份是原 PDF：只更新原书那条，不再新增临时书。
         val shelfUri = mProgressKeyUri ?: uri.toString()
-        BookshelfActivity.recordRecent(this, shelfUri,
-            name ?: uri.lastPathSegment ?: "file")
+        // 外部打开、尚未确认保存的暂存书不进书架；退出时点「保存」才由阅读器写入长期副本。
+        if (!mPendingExternalSave) {
+            BookshelfActivity.recordRecent(this, shelfUri,
+                name ?: uri.lastPathSegment ?: "file")
+        }
         mRawScreenHistory.clear()
         if (effectiveTarget != null) {
             mOffset = effectiveTarget.coerceIn(0, maxOffset())

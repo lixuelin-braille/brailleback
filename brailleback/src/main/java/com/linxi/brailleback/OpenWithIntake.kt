@@ -4,13 +4,14 @@
  * 外部打开：文件管理器 / 微信 / QQ 里「用其他应用打开」或「分享到」送进来的文件。
  *
  * 只有两条动作被接受：ACTION_VIEW + data，ACTION_SEND + EXTRA_STREAM（单个）。
- * 认到的文件先落地成一次普通的「书架 → 阅读器」打开——不新写任何解析/存储逻辑，
- * 复用 [BrailleReaderActivity] 的 loadFile 与 [BookshelfActivity.recordRecent]。
+ * 微信/QQ 的 FileProvider 常只给临时读权限，离开后原 URI 就失效；所以刚收到文件时
+ * 先复制进应用私有暂存目录（[ExternalFileStore]），用自家 URI 交给阅读器，**不立刻进书架**。
+ * 用户退出阅读器时再问是否保存：保存才移进长期目录并写书架，取消就删掉暂存副本。
  *
  * 安全边界：
  * - 只接受 content:// 与 file://，别的一律忽略；
  * - 只拿读权限，从不申请写；
- * - 不做任何路径拼接，URI 原样交给阅读器，杜绝目录穿越与任意路径读取。
+ * - 只通过 ContentResolver 读流复制到应用私有目录，不把来源 URI 当文件路径。
  */
 
 package com.linxi.brailleback
@@ -80,8 +81,9 @@ internal object OpenWithIntake {
     }
 
     /**
-     * 把文件交给阅读器：持久化读权限 → 记进书架 → 按类型走统一阅读器路由加载。
+     * 把文件交给阅读器：先复制到应用私有暂存目录，再按类型走统一阅读器路由加载。
      *
+     * 暂存期间不写书架；用户退出阅读器时再确认是否保存。
      * 不支持的格式在这里就用中文提示挡住，不进阅读器，避免用户听一串加载失败。
      */
     fun open(activity: Activity, file: OpenWithFile) {
@@ -114,19 +116,39 @@ internal object OpenWithIntake {
             ext = file.ext,
             fallbackBase = activity.getString(R.string.open_with_unnamed),
         )
-        // 书架「最近」先落一条：解码/翻译要跑一会儿，用户此刻就想在书架里看到这本书。
-        // 阅读器解码成功后还会再记一次（同一 uri 去重置顶），不影响数据。
-        BookshelfActivity.recordRecent(activity, file.uri.toString(), name)
         // 与书架 / 工具导入同一路由：按扩展名判定的通道拼阅读器 Intent，统一落到
         // BrailleReaderActivity，不另起阅读界面；记不住的类型留给阅读器通道再补。
         val kind = BookKinds.of(file.ext, null)
-        val intent = BookshelfController.readerIntent(activity, file.uri, kind)
-        try {
-            activity.startActivity(intent)
-        } catch (e: Exception) {
-            LogUtils.logWithTag(Log.ERROR, TAG, "转交阅读器失败：%s", e.toString())
-            feedback(activity, activity.getString(R.string.open_with_failed, e.message ?: ""))
-        }
+        // 复制可能几十 MB，放到后台线程，避免卡住主线程；完成后回主线程直接打开阅读器。
+        Thread {
+            val pendingUri = try {
+                ExternalFileStore.copyToPending(activity, file.uri, name, file.ext)
+            } catch (e: Exception) {
+                LogUtils.logWithTag(Log.ERROR, TAG, "暂存外部文件失败：%s", e.toString())
+                activity.runOnUiThread {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        feedback(activity, activity.getString(R.string.open_with_failed, e.message ?: ""))
+                    }
+                }
+                return@Thread
+            }
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) {
+                    ExternalFileStore.discardPending(activity, pendingUri)
+                    return@runOnUiThread
+                }
+                val intent = BookshelfController.readerIntent(activity, pendingUri, kind).apply {
+                    putExtra(BrailleReaderActivity.EXTRA_PENDING_EXTERNAL_SAVE, true)
+                }
+                try {
+                    activity.startActivity(intent)
+                } catch (e: Exception) {
+                    LogUtils.logWithTag(Log.ERROR, TAG, "转交阅读器失败：%s", e.toString())
+                    ExternalFileStore.discardPending(activity, pendingUri)
+                    feedback(activity, activity.getString(R.string.open_with_failed, e.message ?: ""))
+                }
+            }
+        }.start()
     }
 
     /** 统一反馈：读屏走 announce，无读屏才弹 Toast；与阅读器 notifyUser 同一口径。 */
@@ -146,10 +168,10 @@ internal object OpenWithIntake {
         intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
 
     /**
-     * 持久化读权限。
+     * 尽量持久化读权限。
      *
-     * 外部应用给的是一次性授予，持久化失败就意味着「重启后这本书打不开」，
-     * 必须留痕；但失败本身不该拦住本次打开，也不该弹窗吓用户。
+     * 图片 OCR 仍直接用来源 URI；普通文件随后会复制到应用私有目录，不再依赖它。
+     * 持久化失败只留痕，不拦住本次打开。
      */
     private fun takeReadPermission(activity: Activity, uri: Uri) {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return

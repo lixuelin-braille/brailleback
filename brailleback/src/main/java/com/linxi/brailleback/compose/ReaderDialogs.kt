@@ -190,6 +190,31 @@ internal fun ListDialog(
  * 以前失败只弹一句转瞬即逝的 Toast，盲人用户听不到、也没有下一步可点；
  * 这里把原因常驻在屏上，重试直接再加载当前书，回书架则退出阅读器。
  */
+/**
+ * 外部打开的书退出前问一句：保存才进书架，取消就删掉暂存副本。
+ * 两个按钮都退出阅读页；按返回键等同取消（不保存）。
+ */
+@Composable
+internal fun OpenWithSaveDialog(
+    dialog: ReaderDialog.OpenWithSave,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(dialog.title) },
+        text = {
+            Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
+        },
+        confirmButton = {
+            Button(onClick = onSave) { Text(dialog.saveLabel) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onCancel) { Text(dialog.cancelLabel) }
+        },
+    )
+}
+
 @Composable
 internal fun OpenFailedDialog(
     dialog: ReaderDialog.OpenFailed,

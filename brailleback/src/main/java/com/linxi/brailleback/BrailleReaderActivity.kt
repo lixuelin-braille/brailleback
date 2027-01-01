@@ -26,6 +26,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import com.linxi.brailleback.compose.ReaderScrollState
 import com.linxi.brailleback.compose.ReaderUiState
 import com.linxi.brailleback.compose.MoreAction
 import com.linxi.brailleback.compose.TranslateAction
+import com.linxi.brailleback.reader.OpenWithFormats
 import com.linxi.brailleback.reader.ReaderChapters
 import com.linxi.brailleback.reader.ReaderDisplayAction
 import com.linxi.brailleback.reader.ReaderDisplayKey
@@ -150,6 +152,15 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     internal var cursorBlinkJob: Job? = null
     internal var mConnected = false
     internal var mFileUri: Uri? = null
+
+    /**
+     * 本次打开是否来自外部应用（微信/QQ/文件管理器）的「用其他应用打开」。
+     * 这类书先以暂存副本阅读，不立刻进书架；退出时问是否保存，保存才移入长期目录。
+     */
+    internal var mPendingExternalSave = false
+
+    /** 取消保存后不再回写进度，避免已删掉的暂存 URI 又被记录成「最近一本」。 */
+    internal var mSkipProgressSave = false
 
     /**
      * 加载代际号：每次打开/换书/重读递增，旧后台线程回到主线程发现代际已变就丢弃回调，
@@ -536,6 +547,77 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         finish()
     }
 
+    /** 外部打开的书退出前询问：保存才进书架。 */
+    private fun pendingExternalSaveDialog(): ReaderDialog.OpenWithSave =
+        ReaderDialog.OpenWithSave(
+            title = getString(R.string.open_with_save_title),
+            message = getString(R.string.open_with_save_message),
+            saveLabel = getString(R.string.open_with_save_confirm),
+            cancelLabel = getString(R.string.open_with_save_cancel),
+        )
+
+    /**
+     * 外部打开的书点「保存」：把暂存副本移进长期目录、迁移进度并记入书架，然后退出。
+     * 移动失败就留在当前弹窗改显示错误原因，用户可再点保存重试或取消。
+     */
+    internal fun onPendingExternalSave() {
+        if (!mPendingExternalSave) return
+        val pendingUri = mFileUri ?: run {
+            onPendingExternalDiscard()
+            return
+        }
+        readerDialog = null
+        flushProgress()
+        val name = mFileName ?: pendingUri.lastPathSegment ?: "book"
+        val ext = OpenWithFormats.extOfName(name)
+        val permanentUri = try {
+            ExternalFileStore.promotePending(this, pendingUri, name, ext)
+        } catch (e: Exception) {
+            LogUtils.logWithTag(Log.ERROR, LOG_TAG, "保存外部文件失败：%s", e.toString())
+            readerDialog = ReaderDialog.OpenWithSave(
+                title = getString(R.string.open_with_save_title),
+                message = getString(R.string.open_with_save_failed, e.message ?: ""),
+                saveLabel = getString(R.string.open_with_save_confirm),
+                cancelLabel = getString(R.string.open_with_save_cancel),
+            )
+            return
+        }
+        migrateProgressKeys(pendingUri, permanentUri)
+        if (mProgressKeyUri == pendingUri.toString()) {
+            mProgressKeyUri = permanentUri.toString()
+        }
+        if (mTranslationCacheUri == pendingUri) {
+            mTranslationCacheUri = permanentUri
+        }
+        mSkipProgressSave = true
+        mPendingExternalSave = false
+        mFileUri = permanentUri
+        takeReadGrant(permanentUri)
+        BookshelfActivity.recordRecent(this, permanentUri.toString(), name)
+        notifyUser(R.string.open_with_saved, Toast.LENGTH_SHORT)
+        finish()
+    }
+
+    /**
+     * 外部打开的书点「取消」（或按返回）：删掉暂存副本、清掉对应进度，不写书架，然后退出。
+     */
+    internal fun onPendingExternalDiscard() {
+        if (!mPendingExternalSave) {
+            finish()
+            return
+        }
+        readerDialog = null
+        mPendingExternalSave = false
+        mSkipProgressSave = true
+        progressSaveJob?.cancel()
+        progressSaveJob = null
+        mFileUri?.let { uri ->
+            clearProgressKeys(uri)
+            ExternalFileStore.discardPending(this, uri)
+        }
+        finish()
+    }
+
     private fun showExportMenu() {
         if (mStream.isEmpty()) {
             notifyUser(R.string.braille_reader_export_empty, Toast.LENGTH_SHORT)
@@ -604,8 +686,25 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mPendingExternalSave = intent.getBooleanExtra(EXTRA_PENDING_EXTERNAL_SAVE, false)
         // 阅读器可独立于无障碍服务使用，单独初始化文件日志
         LogFileWriter.init(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    readerDialog is ReaderDialog.OpenWithSave -> onPendingExternalDiscard()
+                    readerDialog != null -> readerDialog = null
+                    mPendingExternalSave && mStream.isNotEmpty() -> {
+                        readerDialog = pendingExternalSaveDialog()
+                    }
+                    mPendingExternalSave -> onPendingExternalDiscard()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
 
         setContent {
             BrailleReaderScreen(
@@ -763,6 +862,15 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         BrailleBackService.setReaderRawMode(false)
         progressSaveJob?.cancel()
         progressSaveJob = null
+        // 用户直接退出/加载失败退出的暂存书：删掉暂存副本，不留在书架里。
+        if (isFinishing && mPendingExternalSave) {
+            mPendingExternalSave = false
+            mSkipProgressSave = true
+            mFileUri?.let { uri ->
+                clearProgressKeys(uri)
+                ExternalFileStore.discardPending(this, uri)
+            }
+        }
         mTranslatorManager.removeOnTablesChangedListener(mTranslationReadyListener)
         mTranslatorManager.shutdown()
     }
@@ -1175,6 +1283,8 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
 
         /** 书架/最近打开跳转时携带待打开文件 uri（见 BookshelfActivity）。 */
         const val EXTRA_URI = "com.linxi.brailleback.extra.OPEN_URI"
+        /** 外部应用打开、尚未确认保存的暂存书：退出前问「保存 / 取消」。 */
+        const val EXTRA_PENDING_EXTERNAL_SAVE = "com.linxi.brailleback.extra.PENDING_EXTERNAL_SAVE"
 
         /**
          * 题目文档按「虚拟书」打开：uri 指向 .docx/.epub/.txt 等，进来后整篇出盲文，
@@ -1336,6 +1446,8 @@ ReaderTranslationCache.clear(this, cacheUri, translationTableName())
             onRetryOpen = ::onRetryOpen,
             onBackToShelf = ::onBackToShelf,
             onOcrCancel = ::cancelEmbeddedOcr,
+            onPendingExternalSave = ::onPendingExternalSave,
+            onPendingExternalDiscard = ::onPendingExternalDiscard,
             onDismissDialog = {
                 // 目录识别占位被关闭 = 取消后台检测，旧结果不再弹回来。
                 if (readerDialog is ReaderDialog.Loading) cancelTocDetect()

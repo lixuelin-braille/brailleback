@@ -88,13 +88,17 @@ class ToolImportShelfContractTest {
     }
 
     @Test
-    fun `外部打开仍记最近并走统一路由`() {
+    fun `外部打开先暂存确认保存并走统一路由`() {
         val intake = read("OpenWithIntake.kt")
 
-        assertTrue("仍 recordRecent 入架",
-            intake.contains("BookshelfActivity.recordRecent("))
+        assertTrue("先复制到暂存区",
+            intake.contains("ExternalFileStore.copyToPending("))
+        assertTrue("标记退出前确认保存",
+            intake.contains("EXTRA_PENDING_EXTERNAL_SAVE"))
         assertTrue("走统一 readerIntent",
             intake.contains("BookshelfController.readerIntent("))
+        assertTrue("暂存期间不直接入架",
+            !intake.contains("BookshelfActivity.recordRecent("))
         assertTrue("不直接读书架偏好", !intake.contains("PREFS_NAME"))
     }
 }
