@@ -544,7 +544,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
     /** 失败弹窗「返回书架」：放弃本次打开，退出阅读器。 */
     internal fun onBackToShelf() {
         readerDialog = null
-        finish()
+        // 外部打开进来的：主屏只是转交文件的中间页，一起收掉回到来源应用（微信/QQ）。
+        if (mPendingExternalSave) finishAffinity() else finish()
     }
 
     /** 外部打开的书退出前询问：保存才进书架。 */
@@ -595,7 +596,8 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
         takeReadGrant(permanentUri)
         BookshelfActivity.recordRecent(this, permanentUri.toString(), name)
         notifyUser(R.string.open_with_saved, Toast.LENGTH_SHORT)
-        finish()
+        // 外部打开时主屏留在阅读器下面：一起收掉整个自家任务栈，回到微信/QQ 等来源应用。
+        finishAffinity()
     }
 
     /**
@@ -615,7 +617,7 @@ class BrailleReaderActivity : ComponentActivity(), Display.OnConnectionStateChan
             clearProgressKeys(uri)
             ExternalFileStore.discardPending(this, uri)
         }
-        finish()
+        finishAffinity()
     }
 
     private fun showExportMenu() {

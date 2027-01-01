@@ -180,6 +180,8 @@ class OpenWithContractTest {
             reader.contains("ExternalFileStore.discardPending("))
         assertTrue("确认保存才写书架",
             reader.contains("BookshelfActivity.recordRecent(this, permanentUri.toString(), name)"))
+        assertTrue("保存/取消后把自家主屏一并收掉，回到来源应用",
+            reader.contains("finishAffinity()"))
         val loader = text(base + "java/com/linxi/brailleback/ReaderFileLoader.kt")
         assertTrue("自动入架处必须避开待确认暂存书",
             loader.contains("if (!mPendingExternalSave)"))
